@@ -144,4 +144,6 @@
     <string name="gpu_driver_remove_confirm">Tap again to remove %1$s</string>
     <string name="gpu_driver_removed">Driver removed: %1$s. The system driver is used again.</string>
     <string name="gpu_driver_none_selected">No custom driver is selected.</string>
+    <string name="perf_on">Maximum performance: on (fast cores)</string>
+    <string name="perf_off">Maximum performance: off</string>
 </resources>

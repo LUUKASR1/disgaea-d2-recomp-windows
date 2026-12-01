@@ -7,6 +7,10 @@
 #include <android/log.h>
 #include <android/native_window.h>
 #include <sys/stat.h>
+#include <dirent.h>
+#include <dlfcn.h>
+#include <sched.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -238,8 +242,9 @@ static bool window_force_resize = false;
 //                     it up). Only logged here.
 //   earlyflip=<0|1>   release the game right after the vertex copy (default 1)
 //   showfps=<0|1>     FPS counter in the top-left corner
+//   perfmode=<0|1>    keep every game thread on the fast CPU cores and ask Android for clocks each frame (default 1)
 //   sharpen/scanlines/crtmask/vignette/vivid=<0..3>, aa=<0|1>   image filters (the same post pass as the Windows panel)
-struct AndroidSettings { unsigned scale_pct = 100, buffer_pct = 100; bool show_fps = false, early_flip = true;
+struct AndroidSettings { unsigned scale_pct = 100, buffer_pct = 100; bool show_fps = false, early_flip = true, perf_mode = true;
                          unsigned sharpen = 0, scanlines = 0, crt_mask = 0, vignette = 0, vivid = 0, aa = 0; };
 static AndroidSettings load_android_settings() {
   AndroidSettings st;
@@ -251,6 +256,7 @@ static AndroidSettings load_android_settings() {
       else if (std::sscanf(line, "bufscale=%u", &v) == 1 && v >= 25 && v <= 200) st.buffer_pct = v;
       else if (std::sscanf(line, "earlyflip=%u", &v) == 1) st.early_flip = v != 0;
       else if (std::sscanf(line, "showfps=%u", &v) == 1) st.show_fps = v != 0;
+      else if (std::sscanf(line, "perfmode=%u", &v) == 1) st.perf_mode = v != 0;
       else if (std::sscanf(line, "sharpen=%u", &v) == 1 && v <= 3) st.sharpen = v;
       else if (std::sscanf(line, "scanlines=%u", &v) == 1 && v <= 3) st.scanlines = v;
       else if (std::sscanf(line, "crtmask=%u", &v) == 1 && v <= 3) st.crt_mask = v;
@@ -282,6 +288,125 @@ static void draw_fps_counter(uint32_t w, uint32_t h) {
   tr::ui_begin(w, h);
   tr::ui_text_outline(14.f * s, 10.f * s, text, 22.f * s, shown >= 28 ? good : warn, ink, 1.5f * s);
 }
+
+}  // extern "C" (the performance helpers below keep C++ linkage)
+
+// ---- Performance mode (perfmode=1) ----
+// 1) Affinity: phones have slow "little" cores; the scheduler often parks game threads there at low clocks (logs showed
+//    1.2-1.4 cores used with the fast cores at 1-1.9 GHz). Every second, every thread of the process is pinned to the
+//    cores whose maximum clock is above the slowest cluster.
+// 2) ADPF (Android 13+): a performance hint session reports each frame's real duration against a 60 FPS target, so the
+//    CPU governor raises clocks as soon as a frame runs late instead of after a long hitch. Loaded with dlsym, so older
+//    Android versions simply skip it.
+namespace perf {
+std::atomic<bool> enabled{true};
+std::atomic<bool> affinity_started{false};
+
+cpu_set_t fast_cores(unsigned *count, unsigned *slowest, unsigned *fastest) {
+  cpu_set_t set; CPU_ZERO(&set);
+  std::vector<std::pair<int, unsigned>> cores;
+  for (int cpu = 0; cpu < CPU_SETSIZE && cpu < 64; ++cpu) {
+    char path[96];
+    std::snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", cpu);
+    FILE *f = std::fopen(path, "r");
+    if (!f) { if (cpu > 16) break; continue; }
+    unsigned khz = 0;
+    if (std::fscanf(f, "%u", &khz) == 1 && khz) cores.emplace_back(cpu, khz);
+    std::fclose(f);
+  }
+  unsigned lo = ~0u, hi = 0;
+  for (auto &c : cores) { lo = std::min(lo, c.second); hi = std::max(hi, c.second); }
+  *count = 0; *slowest = lo == ~0u ? 0 : lo; *fastest = hi;
+  for (auto &c : cores)
+    if (lo == hi || c.second > lo) { CPU_SET(c.first, &set); ++*count; }
+  return set;
+}
+
+void affinity_loop() {
+  unsigned count = 0, lo = 0, hi = 0;
+  const cpu_set_t set = fast_cores(&count, &lo, &hi);
+  if (count == 0) { D2LOG("[perf] could not read CPU clusters; affinity off\n"); return; }
+  D2LOG("[perf] fast cores: %u (max %u MHz; slowest cluster %u MHz left out)\n", count, hi / 1000, lo / 1000);
+  bool logged = false;
+  while (enabled.load()) {
+    if (DIR *dir = opendir("/proc/self/task")) {
+      unsigned pinned = 0;
+      while (dirent *e = readdir(dir)) {
+        const int tid = std::atoi(e->d_name);
+        if (tid > 0 && sched_setaffinity(tid, sizeof set, &set) == 0) ++pinned;
+      }
+      closedir(dir);
+      if (!logged) { D2LOG("[perf] %u threads pinned to the fast cores\n", pinned); logged = true; }
+    }
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+  }
+  cpu_set_t all; CPU_ZERO(&all);
+  for (int cpu = 0; cpu < 64; ++cpu) CPU_SET(cpu, &all);
+  if (DIR *dir = opendir("/proc/self/task")) {
+    while (dirent *e = readdir(dir)) { const int tid = std::atoi(e->d_name); if (tid > 0) sched_setaffinity(tid, sizeof all, &all); }
+    closedir(dir);
+  }
+  affinity_started = false;
+  D2LOG("[perf] performance mode off: threads may use every core again\n");
+}
+
+struct Hint {
+  void *session = nullptr;
+  void (*report)(void *, int64_t) = nullptr;
+  bool tried = false;
+  std::chrono::steady_clock::time_point last{};
+};
+Hint hint;
+
+void hint_frame() {
+  const auto now = std::chrono::steady_clock::now();
+  if (!hint.tried) {
+    hint.tried = true;
+    void *lib = dlopen("libandroid.so", RTLD_NOW | RTLD_LOCAL);
+    auto get_manager = lib ? reinterpret_cast<void *(*)()>(dlsym(lib, "APerformanceHint_getManager")) : nullptr;
+    auto create = lib ? reinterpret_cast<void *(*)(void *, const int32_t *, size_t, int64_t)>(dlsym(lib, "APerformanceHint_createSession")) : nullptr;
+    hint.report = lib ? reinterpret_cast<void (*)(void *, int64_t)>(dlsym(lib, "APerformanceHint_reportActualWorkDuration")) : nullptr;
+    void *manager = get_manager ? get_manager() : nullptr;
+    if (manager && create && hint.report) {
+      std::vector<int32_t> tids;
+      if (DIR *dir = opendir("/proc/self/task")) {
+        while (dirent *e = readdir(dir)) {
+          const int tid = std::atoi(e->d_name);
+          if (tid <= 0) continue;
+          char path[64], name[32] = {};
+          std::snprintf(path, sizeof path, "/proc/self/task/%d/comm", tid);
+          if (FILE *f = std::fopen(path, "r")) { if (!std::fgets(name, sizeof name, f)) name[0] = 0; std::fclose(f); }
+          if (!std::strncmp(name, "binder", 6) || !std::strncmp(name, "HwBinder", 8) || !std::strncmp(name, "Jit", 3) ||
+              !std::strncmp(name, "Signal", 6) || !std::strncmp(name, "Heap", 4) || !std::strncmp(name, "Reference", 9) ||
+              !std::strncmp(name, "Finalizer", 9) || !std::strncmp(name, "Profile", 7) || !std::strncmp(name, "ADB", 3))
+            continue;
+          tids.push_back(tid);
+        }
+        closedir(dir);
+      }
+      if (std::find(tids.begin(), tids.end(), int32_t(gettid())) == tids.end()) tids.push_back(gettid());
+      hint.session = create(manager, tids.data(), tids.size(), 16666667);
+    }
+    D2LOG("[perf] Android performance hints (ADPF): %s\n", hint.session ? "on, 60 FPS target" : "not available on this system");
+    hint.last = now;
+    return;
+  }
+  if (hint.session && hint.report) {
+    const int64_t ns = std::chrono::duration_cast<std::chrono::nanoseconds>(now - hint.last).count();
+    if (ns > 0 && ns < 2000000000LL) hint.report(hint.session, ns);
+  }
+  hint.last = now;
+}
+
+void on_present(bool want) {
+  enabled = want;
+  if (want && !affinity_started.exchange(true)) std::thread(affinity_loop).detach();
+  if (want) hint_frame();
+  else hint.last = std::chrono::steady_clock::now();
+}
+}  // namespace perf
+
+extern "C" {
 
 void rsx_vulkan_backend_present(void) {
   if (!g.initialized || g.closed || !g.renderer) return;
@@ -342,6 +467,7 @@ void rsx_vulkan_backend_present(void) {
         if (::stat("d2_android.cfg", &cfg) == 0 && cfg.st_mtime != cfg_time) { cfg_time = cfg.st_mtime; settings = load_android_settings(); }
       }
     }
+    perf::on_present(settings.perf_mode);
     {   // image filters: same strengths as the Windows panel (apply_filters in rsx_vulkan_backend.cpp)
       static const float sharpen[4] = {0.f, 0.3f, 0.6f, 1.0f}, scan[4] = {0.f, 0.2f, 0.4f, 0.6f}, mask[4] = {0.f, 0.25f, 0.5f, 0.75f},
                          vig[4] = {0.f, 0.3f, 0.55f, 0.8f}, sat[4] = {1.f, 1.15f, 1.3f, 1.5f}, con[4] = {1.f, 1.05f, 1.1f, 1.15f};

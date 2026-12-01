@@ -394,7 +394,7 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
 
     private File gameRoot() { return new File(getExternalFilesDir(null), "game"); }
 
-    private static final String KEY_SCALE = "scale_pct", KEY_FPS = "show_fps", KEY_EARLY = "early_flip", KEY_TROPHY_LOCK = "trophy_lock", KEY_GPU_DRIVER = "gpu_driver";
+    private static final String KEY_SCALE = "scale_pct", KEY_FPS = "show_fps", KEY_EARLY = "early_flip", KEY_TROPHY_LOCK = "trophy_lock", KEY_GPU_DRIVER = "gpu_driver", KEY_PERF = "perf_mode";
     private static final int[] SCALES = {50, 60, 75, 100};
 
     private SurfaceView surfaceView;
@@ -432,6 +432,8 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
 
     private boolean showFps() { return getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_FPS, false); }
 
+    private boolean perfMode() { return getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_PERF, true); }
+    private String perfLabel() { return getString(perfMode() ? R.string.perf_on : R.string.perf_off); }
     private boolean earlyFlip() { return getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_EARLY, true); }
 
     private String earlyLabel() { return getString(earlyFlip() ? R.string.early_on : R.string.early_off); }
@@ -443,7 +445,7 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
     // The core reads this file from its working directory (next to the log) when the first frame is presented.
     private void writeSettings() {
         try (OutputStream out = new FileOutputStream(new File(getExternalFilesDir(null), "d2_android.cfg"))) {
-            StringBuilder text = new StringBuilder("scale=100\nbufscale=" + scalePct() + "\nearlyflip=" + (earlyFlip() ? 1 : 0) + "\nshowfps=" + (showFps() ? 1 : 0) + "\ntrophylock=" + (trophyLock() ? 1 : 0) + "\n");
+            StringBuilder text = new StringBuilder("scale=100\nbufscale=" + scalePct() + "\nearlyflip=" + (earlyFlip() ? 1 : 0) + "\nshowfps=" + (showFps() ? 1 : 0) + "\ntrophylock=" + (trophyLock() ? 1 : 0) + "\nperfmode=" + (perfMode() ? 1 : 0) + "\n");
             for (String key : FILTER_KEYS) text.append(key).append('=').append(filterLevel(key)).append('\n');
             out.write(text.toString().getBytes("UTF-8"));
         } catch (java.io.IOException ignored) { }
@@ -1646,6 +1648,13 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
                     writeSettings();
                 });
                 addRow(content, resolution); addRow(content, fps); addRow(content, early);
+                final Button perf = glassButton(perfLabel(), false, accent);
+                perf.setOnClickListener(v -> {
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PERF, !perfMode()).apply();
+                    perf.setText(perfLabel());
+                    writeSettings();   // applied by the running game within a couple of seconds
+                });
+                addRow(content, perf);
                 final Button gpuDriver = glassButton(gpuDriverLabel(), false, accent);
                 gpuDriver.setOnClickListener(v -> {
                     java.util.List<String> options = new java.util.ArrayList<>();
