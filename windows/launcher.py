@@ -625,10 +625,17 @@ class Backend:
         # The build workspace is a copy made when the game was prepared (it may predate the Android tools), so the
         # tool and the port sources come from this launcher; the SDK and the lift must be the ones they were made with.
         workspace_lock = repo / 'patches/SDK-WINDOWS.lock'
+        env = self.compiler_environment()
+        if workspace_lock.is_file() and workspace_lock.read_bytes() != (ROOT / 'payload/patches/SDK-WINDOWS.lock').read_bytes():
+            # Runtime-only SDK changes are applied in place (verified); otherwise the check below asks for a new preparation.
+            try:
+                self.run([sys.executable, ROOT / 'payload/tools/sdk_upgrade.py', '--source', ROOT / 'payload',
+                          '--workspace', repo, '--profile', profile_name(config)], env, label='Atualizar SDK da preparação')
+            except Exception:
+                pass
         if not workspace_lock.is_file() or workspace_lock.read_bytes() != (ROOT / 'payload/patches/SDK-WINDOWS.lock').read_bytes():
             raise RuntimeError('Esta preparação do jogo é de uma versão anterior do launcher. Prepare o jogo novamente '
                                'com esta versão (a europeia por "Preparar versão europeia") e tente de novo.')
-        env = self.compiler_environment()
         output = self.home / 'android-core' / profile_name(config)
         self.notify('Núcleo Android: baixando o NDK (uma vez, ~750 MB) e compilando para ARM64. Pode demorar bastante.')
         self.run([sys.executable, ROOT / 'payload/tools/build_android_core.py', '--sdk', repo / 'ps3recomp',
