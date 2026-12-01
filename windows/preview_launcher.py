@@ -20,7 +20,11 @@ $bitmap.Save('TARGET', [System.Drawing.Imaging.ImageFormat]::Png)
 $graphics.Dispose()
 $bitmap.Dispose()
 """.replace('WIDTH', str(app.winfo_width())).replace('HEIGHT', str(app.winfo_height())).replace('X', str(app.winfo_rootx())).replace('Y', str(app.winfo_rooty())).replace('TARGET', str(target.resolve()).replace("'", "''"))
-    subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script], check=True, timeout=30)
+    # A screenshot is only a preview for review: a stalled PowerShell on the CI desktop must not fail the build.
+    try:
+        subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script], check=True, timeout=30)
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as error:
+        print('Aviso: captura de tela ignorada (%s): %s' % (target.name, error), flush=True)
 
 
 def main():
