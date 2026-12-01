@@ -144,6 +144,6 @@
     <string name="gpu_driver_remove_confirm">Toque de novo para remover %1$s</string>
     <string name="gpu_driver_removed">Driver removido: %1$s. O driver do sistema volta a ser usado.</string>
     <string name="gpu_driver_none_selected">Nenhum driver personalizado está selecionado.</string>
-    <string name="perf_on">Desempenho máximo: ligado (núcleos rápidos)</string>
+    <string name="perf_on">Desempenho máximo: ligado</string>
     <string name="perf_off">Desempenho máximo: desligado</string>
 </resources>

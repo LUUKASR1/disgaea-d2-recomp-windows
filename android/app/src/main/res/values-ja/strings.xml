@@ -144,6 +144,6 @@
     <string name="gpu_driver_remove_confirm">もう一度タップすると %1$s を削除します</string>
     <string name="gpu_driver_removed">%1$s を削除しました。システムのドライバーに戻ります。</string>
     <string name="gpu_driver_none_selected">カスタムドライバーが選択されていません。</string>
-    <string name="perf_on">最大パフォーマンス：オン（高速コア）</string>
+    <string name="perf_on">最大パフォーマンス：オン</string>
     <string name="perf_off">最大パフォーマンス：オフ</string>
 </resources>

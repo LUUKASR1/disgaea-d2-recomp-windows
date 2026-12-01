@@ -242,7 +242,7 @@ static bool window_force_resize = false;
 //                     it up). Only logged here.
 //   earlyflip=<0|1>   release the game right after the vertex copy (default 1)
 //   showfps=<0|1>     FPS counter in the top-left corner
-//   perfmode=<0|1>    keep every game thread on the fast CPU cores and ask Android for clocks each frame (default 1)
+//   perfmode=<0|1>    report each frame to Android (ADPF) so the CPU governor keeps clocks up (default 1)
 //   sharpen/scanlines/crtmask/vignette/vivid=<0..3>, aa=<0|1>   image filters (the same post pass as the Windows panel)
 struct AndroidSettings { unsigned scale_pct = 100, buffer_pct = 100; bool show_fps = false, early_flip = true, perf_mode = true;
                          unsigned sharpen = 0, scanlines = 0, crt_mask = 0, vignette = 0, vivid = 0, aa = 0; };
@@ -292,9 +292,8 @@ static void draw_fps_counter(uint32_t w, uint32_t h) {
 }  // extern "C" (the performance helpers below keep C++ linkage)
 
 // ---- Performance mode (perfmode=1) ----
-// 1) Affinity: phones have slow "little" cores; the scheduler often parks game threads there at low clocks (logs showed
-//    1.2-1.4 cores used with the fast cores at 1-1.9 GHz). Every second, every thread of the process is pinned to the
-//    cores whose maximum clock is above the slowest cluster.
+// 1) Affinity (opt-in, D2_PERF_AFFINITY=1): every second, every thread of the process is pinned to the cores whose
+//    maximum clock is above the slowest cluster. Off by default: see on_present().
 // 2) ADPF (Android 13+): a performance hint session reports each frame's real duration against a 60 FPS target, so the
 //    CPU governor raises clocks as soon as a frame runs late instead of after a long hitch. Loaded with dlsym, so older
 //    Android versions simply skip it.
@@ -398,9 +397,13 @@ void hint_frame() {
   hint.last = now;
 }
 
+// Pinning every thread to the fast cores starved the vertex-fetch helpers (record() waited ~330 ms on them while
+// spinning threads held the 5 fast cores), and ADPF alone already brings every cluster to its top clock. Affinity is
+// therefore opt-in for experiments only: D2_PERF_AFFINITY=1.
 void on_present(bool want) {
   enabled = want;
-  if (want && !affinity_started.exchange(true)) std::thread(affinity_loop).detach();
+  static const bool affinity_wanted = std::getenv("D2_PERF_AFFINITY") != nullptr;
+  if (want && affinity_wanted && !affinity_started.exchange(true)) std::thread(affinity_loop).detach();
   if (want) hint_frame();
   else hint.last = std::chrono::steady_clock::now();
 }

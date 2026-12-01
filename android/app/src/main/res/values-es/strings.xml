@@ -144,6 +144,6 @@
     <string name="gpu_driver_remove_confirm">Toca de nuevo para quitar %1$s</string>
     <string name="gpu_driver_removed">Controlador quitado: %1$s. Se vuelve a usar el del sistema.</string>
     <string name="gpu_driver_none_selected">No hay ningún controlador personalizado seleccionado.</string>
-    <string name="perf_on">Rendimiento máximo: activado (núcleos rápidos)</string>
+    <string name="perf_on">Rendimiento máximo: activado</string>
     <string name="perf_off">Rendimiento máximo: desactivado</string>
 </resources>
