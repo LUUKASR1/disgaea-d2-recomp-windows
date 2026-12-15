@@ -15,6 +15,8 @@ class NativeLzsTests(unittest.TestCase):
     def test_guest_copy_rejects_overlap_assumption_and_accepts_new_compression(self):
         if not shutil.which('clang++'):self.skipTest('clang++ unavailable')
         repo=Path(__file__).resolve().parents[2]
+        # The probe compiles the guest decoder out of the code generated from the user's game: a clean checkout has none.
+        if not (repo/'port/src/recomp-140').is_dir():self.skipTest('generated 1.40 lift unavailable')
         with tempfile.TemporaryDirectory(prefix='d2-native-lzs-') as tmp:
             p=Path(tmp);expected=p/'expected';packed=p/'packed'
             raw=b'abcdefgh'+b'h'*24;expected.write_bytes(raw)
