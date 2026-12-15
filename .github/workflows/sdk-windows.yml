@@ -5,9 +5,9 @@ name: Pinned SDK on Windows (bootstrap, runtime build, lifter tests)
 on:
   push:
     branches: [eu-preview, main]
-    paths: ['patches/SDK-WINDOWS.lock', 'patches/ps3recomp-d2-windows.diff', 'tools/bootstrap_windows.py', '.github/workflows/sdk-windows.yml']
+    paths: ['patches/SDK-WINDOWS.lock', 'patches/ps3recomp-d2-windows.diff', 'tools/bootstrap_windows.py', 'tools/package_launcher.py', '.github/workflows/sdk-windows.yml']
   pull_request:
-    paths: ['patches/SDK-WINDOWS.lock', 'patches/ps3recomp-d2-windows.diff', 'tools/bootstrap_windows.py', '.github/workflows/sdk-windows.yml']
+    paths: ['patches/SDK-WINDOWS.lock', 'patches/ps3recomp-d2-windows.diff', 'tools/bootstrap_windows.py', 'tools/package_launcher.py', '.github/workflows/sdk-windows.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -55,3 +55,33 @@ jobs:
             echo "--- $test"
             python "$test"
           done
+  test-launcher:
+    # A launcher with this SDK for testing on a real PC: official channel (DirectX 12), but every file goes to
+    # 'dados-teste' next to the executable, so the player's installed profile, saves and trophies stay untouched.
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r tools/requirements-lifts.txt pyinstaller==6.22.0 py7zr==1.0.0 cmake==3.31.6 ninja==1.11.1.4
+      - name: Package the test launcher
+        run: python tools/package_launcher.py --onefile --official --test-channel
+      - name: Self-test, isolated from LOCALAPPDATA
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path dist/DisgaeaD2Launcher-Teste.exe).Path
+          $process = Start-Process $exe -ArgumentList '--self-test' -PassThru
+          if (!$process.WaitForExit(300000)) { Stop-Process -Id $process.Id -Force; throw 'self-test timed out' }
+          $process.Refresh()
+          if ($process.ExitCode -ne 0) { throw "self-test failed: $($process.ExitCode)" }
+          if (!(Test-Path 'dist/dados-teste/DisgaeaD2Recomp-Graphics-Preview/self-test-ok.txt')) { throw 'Test channel did not write next to the executable' }
+          if (Test-Path "$env:LOCALAPPDATA/DisgaeaD2Recomp-Graphics-Preview/self-test-ok.txt") { throw 'Test channel wrote into LOCALAPPDATA' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DisgaeaD2Launcher-Teste-SDK
+          path: dist/DisgaeaD2Launcher-Teste.exe
+          if-no-files-found: error
