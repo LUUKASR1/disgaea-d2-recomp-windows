@@ -173,6 +173,7 @@
 !/.github/
 !/.github/workflows/
 !/.github/workflows/windows-launcher.yml
+!/.github/workflows/python-tests.yml
 
 # Asset-free UDF reader and native regression fixtures (generated ISO files stay out).
 !/port/vfs/
@@ -196,6 +197,7 @@
 !/windows/locales/
 /windows/locales/*
 !/windows/locales/en.json
+!/windows/locales/es.json
 
 # Vulkan M1 probe
 build-vulkan-m1/
@@ -211,3 +213,8 @@ vulkan-dump/
 vulkan-shader-cache/
 build-vulkan-m2/
 vulkan-m2-log.txt
+
+# Python bytecode is never part of the sources (it was committed by mistake and changed on every run).
+__pycache__/
+*.pyc
+!/VERSION
