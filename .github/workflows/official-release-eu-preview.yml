@@ -55,7 +55,7 @@ jobs:
         shell: pwsh
         run: |
           $exe = (Resolve-Path dist/DisgaeaD2Launcher.exe).Path
-          foreach ($argument in @('--self-test', '--native-preparation-test', '--toolchain-test')) {
+          foreach ($argument in @('--self-test', '--parallel-lift-test', '--native-preparation-test', '--toolchain-test')) {
             $process = Start-Process $exe -ArgumentList $argument -PassThru
             if (!$process.WaitForExit(780000)) { Stop-Process -Id $process.Id -Force; throw "$argument timed out" }
             $process.Refresh()
@@ -64,7 +64,7 @@ jobs:
               throw "$argument failed: $($process.ExitCode)"
             }
           }
-          foreach ($name in @('self-test-ok.txt', 'toolchain-test-ok.txt', 'native-preparation-test.log')) {
+          foreach ($name in @('self-test-ok.txt', 'parallel-lift-test-ok.txt', 'toolchain-test-ok.txt', 'native-preparation-test.log')) {
             if (!(Test-Path "$env:LOCALAPPDATA/DisgaeaD2Recomp-Graphics-Preview/$name")) { throw "Missing $name" }
           }
       - name: Build and verify installer with preservation of saves

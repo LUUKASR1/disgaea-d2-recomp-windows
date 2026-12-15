@@ -854,6 +854,15 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     button(page, 'Abrir pasta de saves', open_saves)
     button(page, 'Como usar meu save', save_help)
     button(page, 'Backups de saves', manage_saves)
+    space = card(page)
+    label(space, 'Espaço em disco', 13, TEXT)
+    label(space, 'Cada nova preparação e cada atualização do launcher criam uma build nova; as antigas ficam ocupando espaço. Liberar espaço apaga só o que nenhum perfil usa. Saves e troféus são preservados.', 10, MUTED)
+    def free_space():
+        def work():
+            stale = backend.storage_report()
+            events.put(('storage_report', [(str(path), size) for path, size in stale]))
+        task(work)
+    button(space, 'Liberar espaço', free_space)
     button(page, 'Abrir pasta local do aplicativo', lambda: open_path(home))
     button(page, 'Abrir logs do jogo', lambda: open_path(home / 'logs'))
     capture_button = None
@@ -926,6 +935,25 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
                     widget.configure(state='readonly' if isinstance(widget, ttk.Combobox) else 'normal')
                 download_button.configure(state='normal' if update_state['url'] else 'disabled')
                 update_summary()
+            elif kind == 'storage_report':
+                from storage import human_size
+                total = sum(size for _, size in message)
+                if not message:
+                    messagebox.showinfo('Liberar espaço', 'Nenhuma preparação antiga encontrada.')
+                elif messagebox.askyesno('Liberar espaço', 'Apagar {count} preparação(ões) antiga(s) ({size})? Saves e troféus são preservados; a build em uso não é apagada.'.format(count=len(message), size=human_size(total))):
+                    def work():
+                        freed, backup, failures = backend.free_disk_space()
+                        events.put(('storage_freed', (freed, str(backup) if backup else '', len(failures))))
+                    # The report task's own 'done' event follows in this same poll; start after it.
+                    app.after(250, lambda: task(work))
+            elif kind == 'storage_freed':
+                from storage import human_size
+                freed, backup, failures = message
+                text = 'Espaço liberado: {size}.'.format(size=human_size(freed))
+                if failures:
+                    text += ' ' + 'Algumas pastas estavam em uso e ficaram para depois ({count}).'.format(count=failures)
+                status.set(text)
+                messagebox.showinfo('Liberar espaço', text)
             elif kind == 'android_ready':
                 status.set('Núcleo Android pronto: ' + message)
                 open_path(Path(message).parent)

@@ -205,13 +205,86 @@ def worker_mode():
     else:
         script = Path(arg).resolve()
         sys.argv = sys.argv[1:]
-        # Frozen multiprocessing cannot import dynamic __main__ worker functions.
-        # Use the lifter's serial path until a dedicated worker module is shipped.
-        if script.name == 'ppu_lifter.py' and '--jobs' in sys.argv:
-            sys.argv[sys.argv.index('--jobs') + 1] = '1'
         sys.path.insert(0, str(script.parent))
-        runpy.run_path(str(script), run_name='__main__')
+        if script.name == 'ppu_lifter.py':
+            run_parallel_lifter(script)
+        else:
+            runpy.run_path(str(script), run_name='__main__')
     return True
+
+
+def lift_jobs(requested):
+    """Lifter worker count: the manifest's value, capped by the CPU count. D2_LIFT_JOBS overrides it."""
+    override = os.environ.get('D2_LIFT_JOBS', '')
+    if override.isdigit() and int(override) > 0:
+        return int(override)
+    return max(1, min(requested, os.cpu_count() or 1))
+
+
+def run_parallel_lifter(script):
+    """Run ppu_lifter.py with its process pool, also inside the frozen launcher.
+
+    Under runpy the lifter's functions belong to a temporary __main__, and a Windows child process of the
+    frozen executable cannot find them (it has no path to the script), so the pool could not start and the
+    lift ran on one core. Importing the script as the real module 'ppu_lifter' gives its functions an
+    importable name; the child finds the module through the same path (D2_WORKER_PATH is a fallback).
+    If the pool fails for any reason, the lift is repeated on one core so preparation still completes."""
+    import importlib.util
+    os.environ['D2_WORKER_PATH'] = str(script.parent)
+    spec = importlib.util.spec_from_file_location('ppu_lifter', script)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules['ppu_lifter'] = module
+    spec.loader.exec_module(module)
+    arguments = list(sys.argv)
+    if '--jobs' in arguments:
+        index = arguments.index('--jobs') + 1
+        arguments[index] = str(lift_jobs(int(arguments[index])))
+    sys.argv = arguments
+    try:
+        module.main()
+    except (SystemExit, KeyboardInterrupt):
+        raise
+    except Exception as error:
+        if '--jobs' not in arguments or arguments[arguments.index('--jobs') + 1] == '1':
+            raise
+        print('[launcher] parallel lift failed (' + type(error).__name__ + ': ' + str(error) +
+              '); repeating it on one core.', flush=True)
+        arguments[arguments.index('--jobs') + 1] = '1'
+        sys.argv = arguments
+        module.main()
+
+
+def build_jobs():
+    """Parallel compile jobs from CPU count and RAM (about 2.5 GB per clang-cl job on the large generated
+    files). Previously fixed at 4: slow on big CPUs, too much for 8 GB PCs. D2_BUILD_JOBS overrides it."""
+    override = os.environ.get('D2_BUILD_JOBS', '')
+    if override.isdigit() and int(override) > 0:
+        return int(override)
+    cpus = os.cpu_count() or 4
+    memory = total_memory()
+    by_memory = int(memory / (2.5 * 1024 ** 3)) if memory else 4
+    return max(1, min(cpus, by_memory, 32))
+
+
+def total_memory():
+    """Installed physical memory in bytes, or 0 when it cannot be read."""
+    try:
+        if os.name == 'nt':
+            import ctypes
+            class MemoryStatus(ctypes.Structure):
+                _fields_ = [('dwLength', ctypes.c_ulong), ('dwMemoryLoad', ctypes.c_ulong),
+                            ('ullTotalPhys', ctypes.c_ulonglong), ('ullAvailPhys', ctypes.c_ulonglong),
+                            ('ullTotalPageFile', ctypes.c_ulonglong), ('ullAvailPageFile', ctypes.c_ulonglong),
+                            ('ullTotalVirtual', ctypes.c_ulonglong), ('ullAvailVirtual', ctypes.c_ulonglong),
+                            ('ullAvailExtendedVirtual', ctypes.c_ulonglong)]
+            status = MemoryStatus()
+            status.dwLength = ctypes.sizeof(MemoryStatus)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+                return int(status.ullTotalPhys)
+            return 0
+        return os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES')
+    except (OSError, ValueError, AttributeError):
+        return 0
 
 
 def build_environment():
@@ -503,40 +576,80 @@ class Backend:
             inputs_record.unlink(missing_ok=True)
             self.notify('Conteudo importado. Build local existente pronta para jogar.')
             return
-        env = self.compiler_environment()
+        repo = self.build_workspace('us140', elf, iso_vfs=bool(iso_path), label='Gerar e compilar jogo Windows',
+                                    message='Preparando fontes e compilando. A primeira vez pode demorar bastante.')
+        self.save(dict(workspace=str(repo), game_root=str(game), hdd0_root=str(hdd),
+                       iso_path=str(iso_path) if iso_path else None, native_iso=bool(iso_path), standalone=self.standalone))
+        self.finish_workspace()
+        inputs_record.unlink(missing_ok=True)
+        self.notify('Preparação concluída.')
+
+    def resumable_workspace(self, profile, env):
+        """The interrupted preparation of this profile, when it can be resumed with these sources and tools."""
         pending = self.home / 'build-pendente.json'
-        repo = None
-        if pending.is_file():
-            try:
-                pending_config = json.loads(pending.read_text(encoding='utf-8'))
-                candidate = Path(pending_config['workspace'])
-                receipt = candidate / 'port-140-windows-generated/windows-generation.json'
-                if (pending_config.get('toolchain') == env.get('D2_TOOLCHAIN_ID') and
-                        receipt.is_file() and build_source_signature(candidate) == build_source_signature(ROOT / 'payload')):
-                    repo = candidate
-            except (OSError, ValueError, KeyError, TypeError):
-                pass
+        try:
+            record = json.loads(pending.read_text(encoding='utf-8'))
+            candidate = Path(record['workspace'])
+            receipt = candidate / PROFILE_LAYOUT[profile][0] / 'windows-generation.json'
+            if (record.get('profile', 'us140') == profile and record.get('toolchain') == env.get('D2_TOOLCHAIN_ID') and
+                    receipt.is_file() and build_source_signature(candidate) == build_source_signature(ROOT / 'payload')):
+                return candidate
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        return None
+
+    def build_workspace(self, profile, elf, iso_vfs, label, message):
+        """Copy the sources, prepare the SDK and generate/compile one profile; resumes an interrupted run.
+
+        Returns the workspace. The caller saves the profile and then calls finish_workspace()."""
+        env = self.compiler_environment()
+        repo = self.resumable_workspace(profile, env)
         resume = repo is not None
         if resume:
-            self.notify('Retomando a compilacao interrompida; arquivos gerados serao verificados.')
+            self.notify('Retomando a compilação interrompida; os arquivos gerados serão verificados.')
         else:
-            repo = self.home / ('builds/' + uuid.uuid4().hex)
-            self.notify('Preparando fontes e compilando. A primeira vez pode demorar bastante.')
+            prefix = '' if profile == 'us140' else profile[:2] + '-'
+            repo = self.home / ('builds/' + prefix + uuid.uuid4().hex)
+            self.notify(message)
             shutil.copytree(ROOT / 'payload', repo)
-            pending.write_text(json.dumps(dict(workspace=str(repo), toolchain=env.get('D2_TOOLCHAIN_ID'))), encoding='utf-8')
+            record = self.home / 'build-pendente.json'
+            temporary = record.with_suffix('.tmp')
+            temporary.write_text(json.dumps(dict(workspace=str(repo), toolchain=env.get('D2_TOOLCHAIN_ID'), profile=profile)),
+                                 encoding='utf-8')
+            temporary.replace(record)
             self.run([sys.executable, repo / 'tools/bootstrap_windows.py'], env, label='Preparar SDK Windows')
-        command = [sys.executable, repo / 'tools/build_windows.py', '--elf', elf,
-                   '--json-include', ROOT / 'vendor/include', '--jobs', '4']
-        if iso_path:
+        command = [sys.executable, repo / 'tools/build_windows.py', '--profile', profile, '--elf', elf,
+                   '--json-include', ROOT / 'vendor/include', '--jobs', str(build_jobs())]
+        if iso_vfs:
             command.append('--iso-vfs')
         if resume:
             command.append('--resume')
-        self.run(command, env, label='Gerar e compilar jogo Windows')
-        self.save(dict(workspace=str(repo), game_root=str(game), hdd0_root=str(hdd),
-                       iso_path=str(iso_path) if iso_path else None, native_iso=bool(iso_path), standalone=self.standalone))
-        pending.unlink(missing_ok=True)
-        inputs_record.unlink(missing_ok=True)
-        self.notify('Preparação concluída.')
+        self.run(command, env, label=label)
+        try:
+            from storage import carry_trophies
+            copied = carry_trophies(self.home, repo)
+            if copied:
+                self.notify('Progresso de troféus trazido da preparação anterior: ' + str(copied) + ' arquivo(s).')
+        except OSError as error:
+            self.log_note('Não foi possível copiar os troféus da preparação anterior: ' + str(error))
+        return repo
+
+    def finish_workspace(self):
+        """Forget the finished preparation and report how much space older ones still use."""
+        (self.home / 'build-pendente.json').unlink(missing_ok=True)
+        try:
+            stale = self.storage_report()
+        except OSError:
+            return
+        if stale:
+            from storage import human_size
+            self.notify('Preparações antigas ocupam ' + human_size(sum(size for _, size in stale)) +
+                        '. Use "Liberar espaço" em Arquivos e suporte para apagá-las.')
+
+    def log_note(self, message):
+        self.home.mkdir(parents=True, exist_ok=True)
+        with (self.home / 'preparacao.log').open('a', encoding='utf-8') as log:
+            log.write(datetime.now().isoformat(timespec='seconds') + ' ' + message + '\n')
 
     def prepare_eu(self, source, elf):
         """Preview: build the European (BLES01939) game from the user's game folder or ISO plus decrypted EBOOT.elf."""
@@ -553,21 +666,14 @@ class Backend:
                 raise ValueError('A pasta selecionada não é Disgaea D2 europeu (BLES01939).')
         else:
             game = self.prepare_iso_source(source)
-        env = self.compiler_environment()
-        repo = self.home / ('builds/eu-' + uuid.uuid4().hex)
-        self.notify('Prévia europeia: preparando fontes e compilando. Pode demorar bastante.')
-        shutil.copytree(ROOT / 'payload', repo)
-        self.run([sys.executable, repo / 'tools/bootstrap_windows.py'], env, label='Preparar SDK Windows')
-        command = [sys.executable, repo / 'tools/build_windows.py', '--profile', 'eu100', '--elf', elf,
-                   '--json-include', ROOT / 'vendor/include', '--jobs', '4']
-        if not folder_mode:
-            command.append('--iso-vfs')
-        self.run(command, env, label='Gerar e compilar jogo europeu (prévia)')
+        repo = self.build_workspace('eu100', elf, iso_vfs=not folder_mode, label='Gerar e compilar jogo europeu (prévia)',
+                                    message='Prévia europeia: preparando fontes e compilando. Pode demorar bastante.')
         hdd = self.home / 'hdd0'
         hdd.mkdir(parents=True, exist_ok=True)
         self.save(dict(workspace=str(repo), game_root=str(game), hdd0_root=str(hdd),
                        iso_path=None if folder_mode else str(source), native_iso=not folder_mode,
                        standalone=self.standalone, profile='eu100'))
+        self.finish_workspace()
         self.notify('Prévia europeia pronta.')
 
     def prepare_jp(self, folder, packages):
@@ -598,16 +704,11 @@ class Backend:
                  timeout=180, label='Preparar o executável japonês 1.30')
         if not elf.is_file() or digest(elf) != JP_ELF_SHA:
             raise RuntimeError('Executável diferente da versão japonesa 1.30 suportada. Nenhuma build foi criada.')
-        env = self.compiler_environment()
-        repo = self.home / ('builds/jp-' + uuid.uuid4().hex)
-        self.notify('Prévia japonesa: preparando fontes e compilando. Pode demorar bastante.')
-        shutil.copytree(ROOT / 'payload', repo)
-        self.run([sys.executable, repo / 'tools/bootstrap_windows.py'], env, label='Preparar SDK Windows')
-        self.run([sys.executable, repo / 'tools/build_windows.py', '--profile', 'jp130', '--elf', elf,
-                  '--json-include', ROOT / 'vendor/include', '--jobs', '4'], env,
-                 label='Gerar e compilar jogo japonês (prévia)')
+        repo = self.build_workspace('jp130', elf, iso_vfs=False, label='Gerar e compilar jogo japonês (prévia)',
+                                    message='Prévia japonesa: preparando fontes e compilando. Pode demorar bastante.')
         self.save(dict(workspace=str(repo), game_root=str(game), hdd0_root=str(hdd), iso_path=None, native_iso=False,
                        standalone=self.standalone, profile='jp130'))
+        self.finish_workspace()
         self.notify('Prévia japonesa pronta.')
 
     def prepare_android_core(self):
@@ -631,8 +732,9 @@ class Backend:
             try:
                 self.run([sys.executable, ROOT / 'payload/tools/sdk_upgrade.py', '--source', ROOT / 'payload',
                           '--workspace', repo, '--profile', profile_name(config)], env, label='Atualizar SDK da preparação')
-            except Exception:
-                pass
+            except Exception as error:
+                # The check below explains what to do; keep the reason for the log.
+                self.log_note('Atualização do SDK da preparação não aplicada: ' + type(error).__name__ + ': ' + str(error))
         if not workspace_lock.is_file() or workspace_lock.read_bytes() != (ROOT / 'payload/patches/SDK-WINDOWS.lock').read_bytes():
             raise RuntimeError('Esta preparação do jogo é de uma versão anterior do launcher. Prepare o jogo novamente '
                                'com esta versão (a europeia por "Preparar versão europeia") e tente de novo.')
@@ -757,9 +859,7 @@ class Backend:
             self.play(iso_path=image, iso_executable=profile_files(config, config['workspace'])[0], iso_root=metadata)
             return
         source = ROOT / 'payload'
-        identity = build_source_signature(source) + digest(source / 'tools/build_iso_preview.py') + str(Path(config['workspace']).resolve())
-        key = hashlib.sha256(identity.encode()).hexdigest()[:24]
-        preview = self.home / 'iso-builds' / key
+        preview = self.runtime_folder('iso-builds', config)
         env = self.compiler_environment()
         self.notify('Preparando o modo ISO. Na primeira vez, aguarde a compilação automática.')
         self.run([sys.executable, source / 'tools/build_iso_preview.py', '--source', source,
@@ -778,12 +878,51 @@ class Backend:
                 digest(repo / 'work/v140/EBOOT.elf') == ELF_SHA):
             self.save(config)
 
-    def graphics_runtime(self, config):
+    def runtime_folder(self, kind, config):
+        """graphics-builds/<key> or iso-builds/<key>: the runtime this launcher version compiles for config."""
         source = ROOT / 'payload'
         identity = build_source_signature(source) + digest(source / 'tools/build_iso_preview.py') + str(Path(config['workspace']).resolve())
-        if profile_name(config) != 'us140': identity += profile_name(config)
-        key = hashlib.sha256(identity.encode()).hexdigest()[:24]
-        output = self.home / 'graphics-builds' / key
+        if kind == 'graphics-builds' and profile_name(config) != 'us140': identity += profile_name(config)
+        return self.home / kind / hashlib.sha256(identity.encode()).hexdigest()[:24]
+
+    def saved_configs(self):
+        configs = []
+        for record in [self.home / 'build-atual.json', *sorted(self.home.glob('build-atual-*.json'))]:
+            try:
+                config = json.loads(record.read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                continue
+            if isinstance(config, dict) and config.get('workspace'):
+                configs.append(config)
+        return configs
+
+    def active_runtimes(self):
+        folders = []
+        for config in self.saved_configs():
+            for kind in ('graphics-builds', 'iso-builds'):
+                try:
+                    folders.append(self.runtime_folder(kind, config))
+                except OSError:
+                    pass
+        return folders
+
+    def storage_report(self):
+        """Old preparations and runtimes no saved profile uses: [(path, bytes)]."""
+        from storage import stale_items
+        return stale_items(self.home, self.active_runtimes())
+
+    def free_disk_space(self):
+        """Delete what storage_report() lists; trophy progress is merged forward or backed up, never deleted."""
+        from storage import free_space, human_size
+        freed, backup, failures = free_space(self.home, self.active_runtimes())
+        self.log_note('liberar_espaco=' + str(freed) + ' bytes falhas=' + str(len(failures)))
+        for path, error in failures:
+            self.log_note('falha_ao_apagar=' + str(path) + ': ' + str(error))
+        return freed, backup, failures
+
+    def graphics_runtime(self, config):
+        source = ROOT / 'payload'
+        output = self.runtime_folder('graphics-builds', config)
         env = self.compiler_environment()
         self.run([sys.executable, source / 'tools/build_iso_preview.py', '--source', source,
                   '--workspace', config['workspace'], '--preview', output, '--profile', profile_name(config),
@@ -892,6 +1031,9 @@ def main():
         # External compilers/helpers must use their own DLLs, not frozen Python's.
         ctypes.windll.kernel32.SetDllDirectoryW(None)
         ctypes.windll.kernel32.SetErrorMode(0x0001 | 0x0002 | 0x8000)
+    # A pool child of the frozen lifter starts here: let it import the lifter module (see run_parallel_lifter).
+    if os.environ.get('D2_WORKER_PATH') and os.environ['D2_WORKER_PATH'] not in sys.path:
+        sys.path.insert(0, os.environ['D2_WORKER_PATH'])
     import multiprocessing
     multiprocessing.freeze_support()
     if len(sys.argv) > 2 and sys.argv[1] == '-c':
@@ -920,6 +1062,34 @@ def main():
                 raise RuntimeError('Official release identity/profile mismatch')
         (HOME / 'self-test-ok.txt').parent.mkdir(parents=True, exist_ok=True)
         (HOME / 'self-test-ok.txt').write_text('OK')
+    elif '--parallel-lift-test' in sys.argv:
+        # The frozen executable must run the lifter's process pool (see run_parallel_lifter).
+        import tempfile, textwrap
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory) / 'ppu_lifter.py'
+            script.write_text(textwrap.dedent('''
+                import argparse, multiprocessing, os
+                def square(value):
+                    return value * value, os.getpid()
+                def main():
+                    parser = argparse.ArgumentParser()
+                    parser.add_argument('--jobs', type=int)
+                    jobs = parser.parse_args().jobs
+                    pool = multiprocessing.Pool(jobs)
+                    results = pool.map(square, range(8))
+                    pool.close(); pool.join()
+                    print('jobs=%d sum=%d workers=%d' % (jobs, sum(r for r, _ in results), len({p for _, p in results})))
+                if __name__ == '__main__':
+                    main()
+            '''), encoding='utf-8')
+            result = subprocess.run([sys.executable, str(script), '--jobs', '2'], capture_output=True, text=True,
+                                    timeout=180, env=dict(os.environ, D2_LIFT_JOBS='2'),
+                                    creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        HOME.mkdir(parents=True, exist_ok=True)
+        (HOME / 'parallel-lift-test.log').write_text(result.stdout + result.stderr, encoding='utf-8')
+        if result.returncode or 'jobs=2 sum=140' not in result.stdout or 'repeating it on one core' in result.stdout:
+            raise RuntimeError('Parallel lifter pool did not run in the frozen launcher')
+        (HOME / 'parallel-lift-test-ok.txt').write_text('OK')
     elif '--native-preparation-test' in sys.argv:
         import unittest
         sys.path.insert(0, str(ROOT / 'payload/tools'))
