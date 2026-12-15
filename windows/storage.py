@@ -93,17 +93,31 @@ def carry_trophies(home, target, sources=None):
     return copied
 
 
+def last_played_runtime(home):
+    """The runtime folder whose DisgaeaD2.ini was written last: a desktop shortcut to its exe keeps working."""
+    newest = None
+    for folder in RUNTIME_FOLDERS:
+        for ini in Path(home).glob(folder + '/*/build/DisgaeaD2.ini'):
+            stamp = ini.stat().st_mtime
+            if newest is None or stamp > newest[0]:
+                newest = (stamp, ini.parents[1])
+    return newest[1] if newest else None
+
+
 def stale_items(home, keep_runtimes=()):
     """Old workspaces and runtimes that no saved profile uses: [(path, size in bytes)]."""
     home = Path(home)
     keep = referenced_workspaces(home) + [Path(p) for p in keep_runtimes]
+    if last_played_runtime(home):
+        keep.append(last_played_runtime(home))
     items = []
     for folder in ('builds', *RUNTIME_FOLDERS):
         parent = home / folder
         if not parent.is_dir():
             continue
         for child in sorted(parent.iterdir()):
-            if child.is_dir() and not child.is_symlink() and not any(_same(child, known) for known in keep):
+            linked = child.is_symlink() or (hasattr(child, 'is_junction') and child.is_junction())
+            if child.is_dir() and not linked and not any(_same(child, known) for known in keep):
                 items.append((child, folder_size(child)))
     return items
 

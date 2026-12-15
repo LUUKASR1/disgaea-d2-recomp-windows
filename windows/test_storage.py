@@ -56,6 +56,16 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(stale[old], 1000)
         self.assertEqual(stale[previous], 500)
 
+    def test_runtime_of_the_last_played_shortcut_is_kept(self):
+        record(self.home, 'build-atual.json', workspace(self.home, 'active'))
+        older, newer = (self.home / 'graphics-builds' / name / 'build' for name in ('older', 'newer'))
+        for folder, age in ((older, 200), (newer, 100)):
+            folder.mkdir(parents=True)
+            (folder / 'DisgaeaD2.ini').write_text('eboot=x\n')
+            os.utime(folder / 'DisgaeaD2.ini', (time.time() - age,) * 2)
+        stale = [path for path, _ in storage.stale_items(self.home)]
+        self.assertEqual(stale, [older.parent])
+
     def test_free_space_merges_trophies_forward_and_backs_up_the_rest(self):
         active = workspace(self.home, 'active', {'NPWR1.json': 'active'})
         old = workspace(self.home, 'old', {'NPWR1.json': 'older', 'NPWR2.json': 'only-old'})

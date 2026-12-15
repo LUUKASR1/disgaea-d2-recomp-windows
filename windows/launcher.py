@@ -881,10 +881,10 @@ class Backend:
                 digest(repo / 'work/v140/EBOOT.elf') == ELF_SHA):
             self.save(config)
 
-    def runtime_folder(self, kind, config):
+    def runtime_folder(self, kind, config, signature=None):
         """graphics-builds/<key> or iso-builds/<key>: the runtime this launcher version compiles for config."""
         source = ROOT / 'payload'
-        identity = build_source_signature(source) + digest(source / 'tools/build_iso_preview.py') + str(Path(config['workspace']).resolve())
+        identity = (signature or build_source_signature(source)) + digest(source / 'tools/build_iso_preview.py') + str(Path(config['workspace']).resolve())
         if kind == 'graphics-builds' and profile_name(config) != 'us140': identity += profile_name(config)
         return self.home / kind / hashlib.sha256(identity.encode()).hexdigest()[:24]
 
@@ -901,10 +901,14 @@ class Backend:
 
     def active_runtimes(self):
         folders = []
+        try:
+            signature = build_source_signature(ROOT / 'payload')
+        except OSError:
+            return folders
         for config in self.saved_configs():
             for kind in ('graphics-builds', 'iso-builds'):
                 try:
-                    folders.append(self.runtime_folder(kind, config))
+                    folders.append(self.runtime_folder(kind, config, signature))
                 except OSError:
                     pass
         return folders
