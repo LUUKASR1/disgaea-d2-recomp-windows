@@ -18,7 +18,10 @@ import uuid
 
 ROOT = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parents[1]))
 OFFICIAL_RELEASE = (ROOT / 'vendor/official-release.json').is_file()
-VERSION = '1.0.54' if OFFICIAL_RELEASE else '0.1.51-vulkan-mixed-sequence-preview'
+# The release number lives in VERSION at the repository root (copied into the package payload).
+RELEASE_VERSION = next((p.read_text(encoding='utf-8').strip() for p in (ROOT / 'VERSION', ROOT / 'payload/VERSION')
+                        if p.is_file()), '0.0.0')
+VERSION = RELEASE_VERSION if OFFICIAL_RELEASE else '0.1.51-vulkan-mixed-sequence-preview'
 _standalone = '--standalone-test' in sys.argv or (ROOT / 'vendor/standalone.json').is_file()
 _clean_iso = '--iso-clean-test' in sys.argv or (getattr(sys, 'frozen', False) and 'ISO-Clean' in Path(sys.executable).stem)
 HOME = Path(os.environ.get('LOCALAPPDATA', Path.home())) / (
@@ -1060,7 +1063,8 @@ def main():
             if not (ROOT / 'windows/assets' / asset).is_file():
                 raise RuntimeError('Arte do launcher ausente: ' + asset)
         if OFFICIAL_RELEASE:
-            if VERSION != '1.0.54' or not _standalone or HOME.name != 'DisgaeaD2Recomp-Graphics-Preview':
+            marker = json.loads((ROOT / 'vendor/official-release.json').read_text(encoding='utf-8'))
+            if VERSION != marker.get('version') or not re.fullmatch(r'\d+\.\d+\.\d+', VERSION) or not _standalone or HOME.name != 'DisgaeaD2Recomp-Graphics-Preview':
                 raise RuntimeError('Official release identity/profile mismatch')
         (HOME / 'self-test-ok.txt').parent.mkdir(parents=True, exist_ok=True)
         (HOME / 'self-test-ok.txt').write_text('OK')

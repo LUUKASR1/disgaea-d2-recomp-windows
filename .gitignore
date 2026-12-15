@@ -212,3 +212,8 @@ vulkan-dump/
 vulkan-shader-cache/
 build-vulkan-m2/
 vulkan-m2-log.txt
+
+# Python bytecode is never part of the sources (it was committed by mistake and changed on every run).
+__pycache__/
+*.pyc
+!/VERSION

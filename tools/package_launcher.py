@@ -30,7 +30,9 @@ for directory in ('tools', 'port', 'patches', 'windows'):
         destination.parent.mkdir(parents=True, exist_ok=True)
         # Read committed bytes, preserving patch hashes across Windows CRLF checkout.
         destination.write_bytes(subprocess.check_output(['git', '-C', str(root), 'show', 'HEAD:' + name]))
-for name in ('LICENSE', 'NOTICE.md', 'THIRD_PARTY_NOTICES.md'):
+release = (root / 'VERSION').read_text(encoding='utf-8').strip()
+release_numbers = tuple(int(part) for part in release.split('.'))
+for name in ('LICENSE', 'NOTICE.md', 'THIRD_PARTY_NOTICES.md', 'VERSION'):
     if (root / name).is_file():
         shutil.copy2(root / name, payload / name)
 vendor = staging / 'vendor'
@@ -39,7 +41,7 @@ if onefile:
     (vendor / 'standalone.json').write_text(json.dumps({'version': 1}), encoding='utf-8')
     (vendor / 'graphics.json').write_text(json.dumps({'version': 1}), encoding='utf-8')
 if official:
-    (vendor / 'official-release.json').write_text(json.dumps({'version': '1.0.54', 'graphics_api': 'd3d12'}), encoding='utf-8')
+    (vendor / 'official-release.json').write_text(json.dumps({'version': release, 'graphics_api': 'd3d12'}), encoding='utf-8')
 for name in ('cmake', 'ninja'):
     tool = shutil.which(name)
     if not tool:
@@ -64,21 +66,21 @@ header.write_bytes(data)
 # antivirus heuristics distrust a PyInstaller launcher.
 version_file = staging / 'version-info.txt'
 version_file.write_text('''VSVersionInfo(
-  ffi=FixedFileInfo(filevers=(1, 0, 54, 0), prodvers=(1, 0, 54, 0), mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1, subtype=0x0, date=(0, 0)),
+  ffi=FixedFileInfo(filevers=%(numbers)s, prodvers=%(numbers)s, mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1, subtype=0x0, date=(0, 0)),
   kids=[
     StringFileInfo([StringTable('040904B0', [
       StringStruct('CompanyName', 'Disgaea D2 PC Port (open source community project)'),
       StringStruct('FileDescription', 'Disgaea D2 PC Port launcher'),
-      StringStruct('FileVersion', '1.0.54.0'),
+      StringStruct('FileVersion', '%(release)s.0'),
       StringStruct('InternalName', 'DisgaeaD2Launcher'),
       StringStruct('LegalCopyright', 'Open source, see LICENSE. No game content is included.'),
       StringStruct('OriginalFilename', 'DisgaeaD2Launcher.exe'),
       StringStruct('ProductName', 'Disgaea D2 PC Port'),
-      StringStruct('ProductVersion', '1.0.54')])]),
+      StringStruct('ProductVersion', '%(release)s')])]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])
   ]
 )
-''', encoding='utf-8')
+''' % dict(numbers=release_numbers + (0,), release=release), encoding='utf-8')
 subprocess.run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean',
                 '--onefile' if onefile else '--onedir', '--windowed', '--name', package_name,
                 '--version-file', str(version_file),
