@@ -67,6 +67,11 @@ jobs:
           $process = Run-Launcher '--self-test'
           if ($process.ExitCode -ne 0) { throw 'Bundled self-test failed' }
           if (!(Test-Path "$env:LOCALAPPDATA/DisgaeaD2Recomp/self-test-ok.txt")) { throw 'Self-test marker missing' }
+          $process = Run-Launcher '--parallel-lift-test'
+          if ($process.ExitCode -ne 0 -or !(Test-Path "$env:LOCALAPPDATA/DisgaeaD2Recomp/parallel-lift-test-ok.txt")) {
+            Get-Content "$env:LOCALAPPDATA/DisgaeaD2Recomp/parallel-lift-test.log" -ErrorAction SilentlyContinue
+            throw 'Parallel lifter pool failed in the packaged launcher'
+          }
           $probe = Join-Path $env:RUNNER_TEMP 'probe.txt'
           $process = Start-Process $exe -ArgumentList '-c', '"import sys; print(sys.version_info[:3])"' -RedirectStandardOutput $probe -PassThru
           if (!$process.WaitForExit(15000)) { Stop-Process -Id $process.Id -Force; throw 'Worker timed out' }
