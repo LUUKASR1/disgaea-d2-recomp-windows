@@ -36,7 +36,11 @@ class LanguageTests(unittest.TestCase):
                        'Cenário — girar câmera', 'Sprites — movimentar personagem',
                        'Shaders — preparar Vulkan', 'Desenho real — comparar Vulkan'):
             self.assertEqual(t.source(t(choice)), choice)
-        self.assertEqual(set(LANGUAGES), {'pt-BR', 'en'})
+        self.assertEqual(set(LANGUAGES), {'pt-BR', 'en', 'es'})
+        spanish = Localizer('es')
+        self.assertEqual(spanish('Salvar configurações'), 'Guardar ajustes')
+        for choice in ('Janela', 'Tela cheia sem bordas', 'Nativo', 'Desligado'):
+            self.assertEqual(spanish.source(spanish(choice)), choice)
 
     def test_nested_status_and_errors_preserve_paths_and_technical_details(self):
         t = Localizer('en')
@@ -70,6 +74,10 @@ class LanguageTests(unittest.TestCase):
         t.language = 'en'; mode.refresh(); status.set('Jogo em execução.')
         self.assertEqual(interpreter.globalgetvar(str(mode)), 'Borderless fullscreen')
         self.assertEqual(interpreter.globalgetvar(str(status)), 'Game running.')
+        t.language = 'es'; mode.refresh(); status.refresh()
+        self.assertEqual(interpreter.globalgetvar(str(mode)), 'Pantalla completa sin bordes')
+        self.assertEqual(mode.get(), 'Tela cheia sem bordas')
+        self.assertEqual(interpreter.globalgetvar(str(status)), 'Juego en ejecución.')
 
     def test_dialogs_translate_titles_and_filters_not_selected_paths(self):
         calls = []

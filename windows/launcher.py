@@ -629,7 +629,7 @@ class Backend:
             from storage import carry_trophies
             copied = carry_trophies(self.home, repo)
             if copied:
-                self.notify('Progresso de troféus trazido da preparação anterior: ' + str(copied) + ' arquivo(s).')
+                self.notify('Progresso de troféus trazido da preparação anterior: {count} arquivo(s).'.format(count=copied))
         except OSError as error:
             self.log_note('Não foi possível copiar os troféus da preparação anterior: ' + str(error))
         return repo
@@ -643,8 +643,8 @@ class Backend:
             return
         if stale:
             from storage import human_size
-            self.notify('Preparações antigas ocupam ' + human_size(sum(size for _, size in stale)) +
-                        '. Use "Liberar espaço" em Arquivos e suporte para apagá-las.')
+            self.notify('Preparações antigas ocupam {size}. Use "Liberar espaço" em Arquivos e suporte para apagá-las.'.format(
+                size=human_size(sum(size for _, size in stale))))
 
     def log_note(self, message):
         self.home.mkdir(parents=True, exist_ok=True)
@@ -745,7 +745,7 @@ class Backend:
                   '--out-dir', out, '--spu-dir', spu, '--game-version', game_version,
                   '--json-include', ROOT / 'vendor/include', '--output', output], env,
                  label='Compilar núcleo Android (ARM64)')
-        self.notify('Núcleo Android pronto: ' + str(output / 'libd2core.so'))
+        self.notify('Núcleo Android pronto: {path}'.format(path=output / 'libd2core.so'))
         return output / 'libd2core.so'
 
     def prepare_and_play(self, folder, packages=(), firmware=None, on_prepared=None):
@@ -1049,6 +1049,8 @@ def main():
         from launcher_i18n import Localizer
         if Localizer('en')('Salvar configurações') != 'Save settings':
             raise RuntimeError('Bundled English catalog is unavailable')
+        if Localizer('es')('Salvar configurações') != 'Guardar ajustes':
+            raise RuntimeError('Bundled Spanish catalog is unavailable')
         if not (ROOT / 'payload/patches/SDK-WINDOWS.lock').is_file():
             raise RuntimeError('Payload ausente')
         lock = json.loads((ROOT / 'payload/patches/SDK-WINDOWS.lock').read_text())

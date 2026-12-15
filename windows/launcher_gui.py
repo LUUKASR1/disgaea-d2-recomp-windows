@@ -955,7 +955,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
                 status.set(text)
                 messagebox.showinfo('Liberar espaço', text)
             elif kind == 'android_ready':
-                status.set('Núcleo Android pronto: ' + message)
+                status.set('Núcleo Android pronto: {path}'.format(path=message))
                 open_path(Path(message).parent)
             elif kind == 'eu_ready':
                 config = json.loads((home / 'build-atual.json').read_text(encoding='utf-8'))
