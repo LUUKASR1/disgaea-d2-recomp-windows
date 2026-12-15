@@ -21,7 +21,10 @@ OFFICIAL_RELEASE = (ROOT / 'vendor/official-release.json').is_file()
 VERSION = '1.0.54' if OFFICIAL_RELEASE else '0.1.51-vulkan-mixed-sequence-preview'
 _standalone = '--standalone-test' in sys.argv or (ROOT / 'vendor/standalone.json').is_file()
 _clean_iso = '--iso-clean-test' in sys.argv or (getattr(sys, 'frozen', False) and 'ISO-Clean' in Path(sys.executable).stem)
-HOME = Path(os.environ.get('LOCALAPPDATA', Path.home())) / (
+# Test channel (package_launcher.py --test-channel): everything lives in 'dados-teste' next to the executable,
+# so testing a new SDK never touches the player's real profile, saves or trophies in LOCALAPPDATA.
+TEST_CHANNEL = getattr(sys, 'frozen', False) and (ROOT / 'vendor/test-channel.json').is_file()
+HOME = (Path(sys.executable).resolve().parent / 'dados-teste' if TEST_CHANNEL else Path(os.environ.get('LOCALAPPDATA', Path.home()))) / (
     'DisgaeaD2Recomp-Graphics-Preview' if (ROOT / 'vendor/graphics.json').is_file() else 'DisgaeaD2Recomp-Standalone' if _standalone else 'DisgaeaD2Recomp-ISO-Clean' if _clean_iso else 'DisgaeaD2Recomp')
 ELF_SHA = '0ec183e580a270b0bb1b3a554794a9e4ec2d57a2be251ebdcf81fe21b78d225c'
 # European disc/update executable (BLES01939). Same code layout as the US 1.00 build; preview support.

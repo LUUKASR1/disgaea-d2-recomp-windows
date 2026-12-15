@@ -9,9 +9,12 @@ import urllib.request
 
 onefile = '--onefile' in sys.argv
 official = '--official' in sys.argv
+test_channel = '--test-channel' in sys.argv
 if official and not onefile:
     raise RuntimeError('Official releases require --onefile.')
 package_name = 'DisgaeaD2Launcher-HUD-Output-Preview' if onefile and not official else 'DisgaeaD2Launcher'
+if test_channel:
+    package_name = 'DisgaeaD2Launcher-Teste'
 
 root = Path(__file__).resolve().parents[1]
 staging = root / 'launcher-package'
@@ -38,6 +41,8 @@ vendor = staging / 'vendor'
 if onefile:
     (vendor / 'standalone.json').write_text(json.dumps({'version': 1}), encoding='utf-8')
     (vendor / 'graphics.json').write_text(json.dumps({'version': 1}), encoding='utf-8')
+if test_channel:
+    (vendor / 'test-channel.json').write_text(json.dumps({'version': 1}), encoding='utf-8')
 if official:
     (vendor / 'official-release.json').write_text(json.dumps({'version': '1.0.54', 'graphics_api': 'd3d12'}), encoding='utf-8')
 for name in ('cmake', 'ninja'):
