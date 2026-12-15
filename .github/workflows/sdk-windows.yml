@@ -1,0 +1,46 @@
+name: Pinned SDK on Windows (bootstrap, runtime build, lifter tests)
+# Every change to the SDK pin or the D2 patch: fetch the SDK exactly as the launcher does
+# (tools/bootstrap_windows.py checks the patch checksum and the resulting tree), compile the runtime
+# with clang-cl and run the lifter suites, including the instruction conformance run. No game files.
+on:
+  push:
+    branches: [eu-preview, main]
+    paths: ['patches/SDK-WINDOWS.lock', 'patches/ps3recomp-d2-windows.diff', 'tools/bootstrap_windows.py', '.github/workflows/sdk-windows.yml']
+  pull_request:
+    paths: ['patches/SDK-WINDOWS.lock', 'patches/ps3recomp-d2-windows.diff', 'tools/bootstrap_windows.py', '.github/workflows/sdk-windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sdk-windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  sdk:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r tools/requirements-lifts.txt cmake==3.31.6 ninja==1.11.1.4
+      - name: Fetch and verify the pinned SDK (same steps as the launcher)
+        run: python tools/bootstrap_windows.py sdk
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Compile the SDK runtime with clang-cl
+        run: |
+          cmake -S sdk -B sdk-build -G Ninja -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=Release
+          cmake --build sdk-build
+      - name: Lifter suites (instruction conformance included)
+        shell: bash
+        env:
+          CI: "1"
+        run: |
+          set -e
+          cd sdk
+          for test in tools/test_*.py; do
+            echo "--- $test"
+            python "$test"
+          done
