@@ -173,6 +173,7 @@
 !/.github/
 !/.github/workflows/
 !/.github/workflows/windows-launcher.yml
+!/.github/workflows/sdk-windows.yml
 
 # Asset-free UDF reader and native regression fixtures (generated ISO files stay out).
 !/port/vfs/
