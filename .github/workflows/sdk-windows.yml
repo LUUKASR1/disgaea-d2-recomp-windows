@@ -1,7 +1,7 @@
 name: Pinned SDK on Windows (bootstrap, runtime build, lifter tests)
 # Every change to the SDK pin or the D2 patch: fetch the SDK exactly as the launcher does
 # (tools/bootstrap_windows.py checks the patch checksum and the resulting tree), compile the runtime
-# with clang-cl and run the lifter suites, including the instruction conformance run. No game files.
+# with the launcher's portable llvm-mingw (what players use) and run the lifter suites, including the instruction conformance run. No game files.
 on:
   push:
     branches: [eu-preview, main]
@@ -26,12 +26,23 @@ jobs:
       - run: python -m pip install -r tools/requirements-lifts.txt cmake==3.31.6 ninja==1.11.1.4
       - name: Fetch and verify the pinned SDK (same steps as the launcher)
         run: python tools/bootstrap_windows.py sdk
-      - uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
-      - name: Compile the SDK runtime with clang-cl
+      - name: Fetch the launcher's portable compiler (pinned llvm-mingw, same download and checksum)
+        shell: bash
         run: |
-          cmake -S sdk -B sdk-build -G Ninja -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=Release
+          python - <<'PY' >> "$GITHUB_PATH"
+          import sys
+          sys.path.insert(0, 'windows')
+          from portable_tools import ensure_tool
+          from launcher import download
+          print(ensure_tool('portable-tools', 'llvm', download, lambda text: None) / 'bin')
+          PY
+      - name: Compile the SDK runtime with the players' compiler
+        shell: bash
+        run: |
+          cmake -S sdk -B sdk-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=x86_64-w64-mingw32-clang -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-clang++ \
+            -DCMAKE_RC_COMPILER=x86_64-w64-mingw32-windres \
+            "-DCMAKE_C_FLAGS=-D_WIN32_WINNT=0x0A00 -fms-extensions" "-DCMAKE_CXX_FLAGS=-D_WIN32_WINNT=0x0A00 -fms-extensions"
           cmake --build sdk-build
       - name: Lifter suites (instruction conformance included)
         shell: bash
