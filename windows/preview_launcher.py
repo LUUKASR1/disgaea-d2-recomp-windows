@@ -6,7 +6,7 @@ import sys
 
 from launcher import Backend, RELEASE_VERSION, VERSION
 from launcher_gui import run_gui
-from launcher_i18n import load_language
+from launcher_i18n import LANGUAGES, load_language
 
 
 def capture(app, target):
@@ -40,12 +40,12 @@ def main():
                 for child in widget.winfo_children(): yield from all_widgets(child)
             app.geometry('1040x640+0+0'); app.update(); app.update_idletasks()
             language_picker = next(w for w in all_widgets(app) if 'values' in w.keys()
-                and tuple(w.cget('values')) == ('Português (Brasil)', 'English'))
+                and tuple(w.cget('values')) == tuple(LANGUAGES.values()))
             picker_bottom = language_picker.winfo_rooty() - app.winfo_rooty() + language_picker.winfo_height()
             assert picker_bottom <= app.winfo_height() - 20, 'Language picker clipped at minimum height'
             # Keep the whole client area above the taskbar on the CI desktop.
             app.geometry('1040x640+0+0')
-            for language in ('pt-BR', 'en'):
+            for language in LANGUAGES:
                 choose_language(language)
                 assert load_language(Path(root) / 'DisgaeaD2Recomp-Graphics-Preview') == language
                 assert app._launcher_get_settings() == original_settings, 'Language changed graphics values'
@@ -56,7 +56,7 @@ def main():
                 assert translate('▶  JOGAR DISGAEA D2') in all_text(app), 'Play button was not localized'
                 assert translate('Arquivos e suporte') in all_text(app), 'Navigation was not localized'
                 assert translate('Controles') in all_text(app), 'Controls navigation was not localized'
-                target = out if language == 'pt-BR' else out / 'en'
+                target = out if language == 'pt-BR' else out / language
                 target.mkdir(exist_ok=True)
                 for page, name in [('Início', 'inicio'), ('Vídeo', 'video'), ('Controles', 'controles'), ('Preparação', 'preparacao'), ('Arquivos e suporte', 'capturas')]:
                     show(page); app.update(); app.update_idletasks()
@@ -74,7 +74,7 @@ def main():
             for name, size in (('Disgaea D2 (USA).iso', 4300), ('Disgaea 2 backup.iso', 4300), ('ubuntu-24.04-desktop-amd64.iso', 6200)):
                 (isos / name).parent.mkdir(exist_ok=True)
                 with open(isos / name, 'wb') as f: f.truncate(size * 1024 * 1024)
-            for language in ('pt-BR', 'en'):
+            for language in LANGUAGES:
                 choose_language(language)
                 picker = GlassIsoPicker(app, translate, Path(root) / 'DisgaeaD2Recomp-Graphics-Preview', str(isos / 'Disgaea D2 (USA).iso'), None, [isos])
                 picker.win.update()
