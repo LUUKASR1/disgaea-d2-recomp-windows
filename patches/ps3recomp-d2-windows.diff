@@ -30234,6 +30234,30 @@ index de3a1ced..d231f257 100644
      pthread_mutex_unlock(&s_lock);
      if (result == WAIT_TIMEOUT) SetLastError(ERROR_TIMEOUT);
      return result;
+diff --git a/runtime/platform/win32_compat.h b/runtime/platform/win32_compat.h
+index c6c804fe..6817f2ee 100644
+--- a/runtime/platform/win32_compat.h
++++ b/runtime/platform/win32_compat.h
+@@ -464,10 +464,17 @@ static inline pthread_rwlock_t* ps3_srw(SRWLOCK* l)
+ { return (pthread_rwlock_t*)ps3_lazy_obj((void**)l, sizeof(pthread_rwlock_t), ps3__rwl_init); }
+ 
+ static inline void InitializeSRWLock(SRWLOCK* l)          { *l = NULL; }
+-static inline void AcquireSRWLockExclusive(SRWLOCK* l)    { pthread_rwlock_wrlock(ps3_srw(l)); }
++/* D2: a thread that takes the lock twice hangs forever on Windows, while pthread answers EDEADLK and the test
++ * suites went on. PS3_SRW_CHECK (tests) turns that answer into a failure. */
++#ifdef PS3_SRW_CHECK
++#define PS3_SRW_TAKE(call) do { if (call) { fprintf(stderr, "[srw] lock taken twice by one thread: %s:%d\n", __FILE__, __LINE__); abort(); } } while (0)
++#else
++#define PS3_SRW_TAKE(call) ((void)(call))
++#endif
++static inline void AcquireSRWLockExclusive(SRWLOCK* l)    { PS3_SRW_TAKE(pthread_rwlock_wrlock(ps3_srw(l))); }
+ static inline void ReleaseSRWLockExclusive(SRWLOCK* l)    { pthread_rwlock_unlock(ps3_srw(l)); }
+ static inline BOOL TryAcquireSRWLockExclusive(SRWLOCK* l) { return pthread_rwlock_trywrlock(ps3_srw(l)) == 0; }
+-static inline void AcquireSRWLockShared(SRWLOCK* l)       { pthread_rwlock_rdlock(ps3_srw(l)); }
++static inline void AcquireSRWLockShared(SRWLOCK* l)       { PS3_SRW_TAKE(pthread_rwlock_rdlock(ps3_srw(l))); }
+ static inline void ReleaseSRWLockShared(SRWLOCK* l)       { pthread_rwlock_unlock(ps3_srw(l)); }
+ static inline BOOL TryAcquireSRWLockShared(SRWLOCK* l)    { return pthread_rwlock_tryrdlock(ps3_srw(l)) == 0; }
+ 
 diff --git a/runtime/ppu/d2_sample_exact.h b/runtime/ppu/d2_sample_exact.h
 new file mode 100644
 index 00000000..009c0c32
@@ -34256,7 +34280,7 @@ index 1d37e05d..a2b11a98 100644
               * the SPU queue number to its out-mailbox, stops, and lv2 replies
               * with {CELL_OK, data1, data2, data3} in the in-mailbox -- which is
 diff --git a/runtime/spu/spu_lifted_thread.c b/runtime/spu/spu_lifted_thread.c
-index e18d9bde..149cc6c8 100644
+index e18d9bde..9a7618b6 100644
 --- a/runtime/spu/spu_lifted_thread.c
 +++ b/runtime/spu/spu_lifted_thread.c
 @@ -3,6 +3,9 @@
@@ -34320,7 +34344,7 @@ index e18d9bde..149cc6c8 100644
 +     * content, rather than whichever image registered that LS address first
 +     * (D2). Upstream's content id from the lv2 layer, then the entry point's
 +     * owner, only when the ELF match finds nothing. */
-+    int img = spu_thread_image(ctx->pc, d->img_ea);
++    int img = d->img_ea ? spu_thread_image(ctx->pc, d->img_ea) : -1;
 +    if (img < 0) img = d->image_id > 0 ? d->image_id : spu_image_of_function(ctx->pc);
 +    ctx->image_id = img >= 0 ? img : 0;
  
@@ -34612,6 +34636,28 @@ index 195c75e3..bae3fc2a 100644
      return 0;
 -#endif
  }
+diff --git a/runtime/spu/tests/test_spu_user_event_port.c b/runtime/spu/tests/test_spu_user_event_port.c
+index 26e7db33..265c15e7 100644
+--- a/runtime/spu/tests/test_spu_user_event_port.c
++++ b/runtime/spu/tests/test_spu_user_event_port.c
+@@ -12,6 +12,7 @@
+  */
+ /* Syscall 14's classifier (#341) lives in lv2_lock_line.c, which pulls in the
+  * VM map table; nothing here issues syscall 14. */
++#include <stdint.h>
+ int64_t lv2_spu_lock_line_classify(uint32_t a, uint64_t f) { (void)a; (void)f; return 0; }
+ #include "../../syscalls/lv2_register.c"
+ #include <assert.h>
+@@ -21,7 +22,9 @@ int64_t lv2_spu_lock_line_classify(uint32_t a, uint64_t f) { (void)a; (void)f; r
+ 
+ uint8_t* vm_base;
+ uint32_t ppu_vm_size;
++#ifndef _WIN32
+ void SetLastError(DWORD e) { (void)e; }                       /* the POSIX shim's condition variable reports a timeout */
++#endif
+ uint32_t spurs_port_queue(uint32_t port) { (void)port; return 0; }
+ int64_t sys_event_flag_set(ppu_context* c) { (void)c; return 0; }
+ 
 diff --git a/runtime/spu/tests/test_spu_vector_lanes.c b/runtime/spu/tests/test_spu_vector_lanes.c
 new file mode 100644
 index 00000000..5241148d
@@ -34719,7 +34765,7 @@ index 00000000..f576adba
 +    return 0;
 +}
 diff --git a/runtime/syscalls/lv2_register.c b/runtime/syscalls/lv2_register.c
-index 6879b0ea..ecf65a6a 100644
+index 6879b0ea..39901bf1 100644
 --- a/runtime/syscalls/lv2_register.c
 +++ b/runtime/syscalls/lv2_register.c
 @@ -10,6 +10,7 @@
@@ -34872,15 +34918,18 @@ index 6879b0ea..ecf65a6a 100644
  static int64_t sys_spu_thread_group_disconnect_event_handler(ppu_context* ctx)
  {
      uint32_t group_id = (uint32_t)ctx->gpr[3];
-@@ -1786,6 +1883,7 @@ static int64_t sys_spu_thread_connect_event_handler(ppu_context* ctx)
+@@ -1786,9 +1883,9 @@ static int64_t sys_spu_thread_connect_event_handler(ppu_context* ctx)
      spu_thread_t* t = spu_find_thread(tid);
      uint32_t spup = (uint32_t)ctx->gpr[6];
      if (t) {
 +        AcquireSRWLockExclusive(&s_spu_port_lock);
          /* First binding stays the default for anything we cannot port-route. */
          if (!t->connected_queue) { t->connected_queue = eq; t->connect_spup = spup; }
-         AcquireSRWLockExclusive(&s_spu_port_lock);
-@@ -2639,6 +2737,8 @@ void lv2_register_all_syscalls(lv2_syscall_table* tbl)
+-        AcquireSRWLockExclusive(&s_spu_port_lock);
+         int slot = -1;
+         for (int i = 0; i < t->evt_bind_n; i++)
+             if (t->evt_bind[i].spup == spup) { slot = i; break; }
+@@ -2639,6 +2736,8 @@ void lv2_register_all_syscalls(lv2_syscall_table* tbl)
        g_spu_out_mbox_hook = ydkj_spu_out_mbox_deliver; }
      { extern int (*g_spu_user_event_hook)(spu_context*, uint32_t);
        g_spu_user_event_hook = spu_deliver_user_event; }
@@ -34889,7 +34938,7 @@ index 6879b0ea..ecf65a6a 100644
      lv2_syscall_register(tbl, SYS_SPU_THREAD_DISCONNECT_EVENT,sys_spu_thread_stub);
      lv2_syscall_register(tbl, SYS_SPU_THREAD_GROUP_CONNECT_EVENT, sys_spu_thread_group_connect_event_handler);
      lv2_syscall_register(tbl, SYS_SPU_THREAD_GROUP_DISCONNECT_EVENT, sys_spu_thread_group_disconnect_event_handler);
-@@ -2648,8 +2748,8 @@ void lv2_register_all_syscalls(lv2_syscall_table* tbl)
+@@ -2648,8 +2747,8 @@ void lv2_register_all_syscalls(lv2_syscall_table* tbl)
      lv2_syscall_register(tbl, SYS_SPU_THREAD_SET_SPU_CFG,    sys_spu_thread_set_spu_cfg_handler);
      lv2_syscall_register(tbl, SYS_SPU_THREAD_GET_SPU_CFG,    sys_spu_thread_get_spu_cfg_handler);
      lv2_syscall_register(tbl, SYS_SPU_THREAD_WRITE_SPU_MB,  sys_spu_thread_write_spu_mb_handler);
@@ -34947,7 +34996,7 @@ index 9041b409..17f8421e 100644
      struct sys_cond_waiter** link = &c->waiters;
      while (*link != &waiter) link = &(*link)->next;
 diff --git a/runtime/syscalls/sys_event.c b/runtime/syscalls/sys_event.c
-index 25bca77a..368c1dac 100644
+index 25bca77a..4716a26a 100644
 --- a/runtime/syscalls/sys_event.c
 +++ b/runtime/syscalls/sys_event.c
 @@ -18,6 +18,7 @@ extern int ps3_sync_test_hook(const char* point, uint32_t id);
@@ -34958,27 +35007,27 @@ index 25bca77a..368c1dac 100644
  /* Recorded by sys_spu_thread_initialize (lv2_register.c): the SPURS kernel
   * context EA the title's SPU task runtime is dispatched against. */
  uint32_t g_ydkj_spurs_ctx_ea = 0;
-@@ -439,6 +440,36 @@ void sys_event_queue_cancel_by_id(uint32_t queue_id)
+@@ -439,6 +440,37 @@ void sys_event_queue_cancel_by_id(uint32_t queue_id)
                  queue_id);
  }
  
 +uint32_t sys_event_queue_receive_spu(uint32_t queue_id, sys_event_t* event)
 +{
 +    if (!queue_id || queue_id > SYS_EVENT_QUEUE_MAX) return CELL_ESRCH;
-+    sys_event_queue_info* q = &g_sys_event_queues[queue_id - 1];
-+    if (!q->active) return CELL_ESRCH;
-+    if (q->type != SYS_SPU_QUEUE) return CELL_EINVAL;
++    sys_event_queue_info* q;
++    if (!event_queue_begin(queue_id, &q)) return CELL_ESRCH;
++    if (q->type != SYS_SPU_QUEUE) { event_queue_end(queue_id); return CELL_EINVAL; }
 +#ifdef _WIN32
 +    EnterCriticalSection(&q->lock);
-+    while (!q->count && !q->cancelled)
++    while (!q->count && !q->cancelled && q->active)
 +        SleepConditionVariableCS(&q->not_empty, &q->lock, INFINITE);
 +#else
 +    pthread_mutex_lock(&q->lock);
-+    while (!q->count && !q->cancelled)
++    while (!q->count && !q->cancelled && q->active)
 +        pthread_cond_wait(&q->not_empty, &q->lock);
 +#endif
 +    uint32_t result = CELL_ECANCELED;
-+    if (!q->cancelled) {
++    if (!q->cancelled && q->active) {
 +        *event = q->buffer[q->head];
 +        q->head = (q->head + 1) % q->capacity;
 +        q->count--;
@@ -34989,13 +35038,14 @@ index 25bca77a..368c1dac 100644
 +#else
 +    pthread_mutex_unlock(&q->lock);
 +#endif
++    event_queue_end(queue_id);
 +    return result;
 +}
 +
  /* Diagnostic gates polled on every receive (~140k/s in GH3): read once. */
  static int s_ps3_waitbt = -1, s_ydkj_sputask = -1, s_ydkj_spurs_ready = -1, s_ydkj_fakecomplete = -1, s_ydkj_hle_draw = -1;
  
-@@ -456,7 +487,7 @@ int64_t sys_event_queue_receive(ppu_context* ctx)
+@@ -456,7 +488,7 @@ int64_t sys_event_queue_receive(ppu_context* ctx)
       * (PS3 priority semantics). Their job objects are fully initialized by now. */
      { extern void ydkj_release_pending_threads(void); ydkj_release_pending_threads(); }
      ppu_thread_note_block(ctx->thread_id);   /* PS3_PRIO_START */
@@ -35004,7 +35054,7 @@ index 25bca77a..368c1dac 100644
          fprintf(stderr, "[WAIT] event_queue_receive(q=%u timeout=%llu) tid=%llu cia=0x%08X lr=0x%08X\n",
                  queue_id, (unsigned long long)timeout_us,
                  (unsigned long long)ctx->thread_id, (uint32_t)ctx->cia, (uint32_t)ctx->lr);
-@@ -835,7 +866,7 @@ static int64_t event_queue_receive_pinned(ppu_context* ctx, sys_event_queue_info
+@@ -835,7 +867,7 @@ static int64_t event_queue_receive_pinned(ppu_context* ctx, sys_event_queue_info
          static int _sel = -2;
          if (_sel == -2) { const char* e = getenv("PS3_EVT_RECV");
                            _sel = !e ? 1 : (strcmp(e, "all") == 0 ? -1 : atoi(e)); }
@@ -35013,7 +35063,7 @@ index 25bca77a..368c1dac 100644
          static int _r = 0;
          if (PS3_LOG_FIRST(_r, 64))
              fprintf(stderr, "[evt] q=%u receive RETURNED to tid=%llu: src=0x%llX d1=0x%llX d2=0x%llX d3=0x%llX (qcount now %u)\n",
-@@ -1228,7 +1259,7 @@ int64_t sys_event_port_send(ppu_context* ctx)
+@@ -1228,7 +1260,7 @@ int64_t sys_event_port_send(ppu_context* ctx)
      if (s_send_stack) { static unsigned char seen[8]={0}; unsigned pk=port_id&7;
          if(!seen[pk]){ seen[pk]=1; extern void ppu_dump_guest_stack(ppu_context*,const char*);
              char tag[40]; snprintf(tag,sizeof tag,"port_send producer port=%u",port_id); ppu_dump_guest_stack(ctx,tag); } }
@@ -35022,7 +35072,7 @@ index 25bca77a..368c1dac 100644
              port_id, (unsigned long long)data1, (unsigned long long)data2, (unsigned long long)data3);
  
      if (port_id == 0 || port_id > SYS_EVENT_PORT_MAX)
-@@ -1455,9 +1486,9 @@ int64_t sys_event_flag_wait(ppu_context* ctx)
+@@ -1455,9 +1487,9 @@ int64_t sys_event_flag_wait(ppu_context* ctx)
      uint64_t bitpat     = LV2_ARG_U64(ctx, 1);
      uint32_t mode       = LV2_ARG_U32(ctx, 2);
      uint32_t result_addr = LV2_ARG_PTR(ctx, 3);
@@ -36071,6 +36121,48 @@ index 1602cc7b..87fe5c48 100644
      lifter.reloc = args.reloc
      lifter.bi_r0_jump = compute_bi_r0_jumps(insns, bounds)
      if lifter.bi_r0_jump:
+diff --git a/tools/test_d2_spu_event_port.py b/tools/test_d2_spu_event_port.py
+new file mode 100644
+index 00000000..f44c0d37
+--- /dev/null
++++ b/tools/test_d2_spu_event_port.py
+@@ -0,0 +1,36 @@
++#!/usr/bin/env python3
++"""sys_spu_thread_connect_event binds a port and returns. A merge once took its
++SRW lock twice: Windows blocked forever (the game stopped on its first black
++screen) while pthread only answered EDEADLK, so no suite noticed. Windows runs
++the real lock; elsewhere PS3_SRW_CHECK makes the shim abort. Synthetic."""
++import os
++from pathlib import Path
++import shutil
++import subprocess
++import tempfile
++import unittest
++
++ROOT = Path(__file__).resolve().parents[1]
++
++
++class SpuEventPortTests(unittest.TestCase):
++    def test_binding_and_delivery(self):
++        cc = shutil.which(os.environ.get('CC', 'clang')) or shutil.which('cc')
++        if not cc or Path(cc).stem.lower() in ('clang-cl', 'cl'):
++            self.skipTest('GCC-style C compiler required')
++        with tempfile.TemporaryDirectory() as tmp:
++            exe = Path(tmp) / 'event-port.exe'
++            cmd = [cc, '-std=gnu17', '-O2', '-w', '-DPS3_SRW_CHECK', '-ffunction-sections', '-fdata-sections', '-pthread',
++                   *[f'-I{ROOT / d}' for d in ('include', 'runtime', 'runtime/syscalls', 'runtime/spu', 'libs/video')],
++                   str(ROOT / 'runtime/spu/tests/test_spu_user_event_port.c'), '-o', str(exe), '-Wl,--gc-sections']
++            # The test includes one syscall file whose unused handlers reference the rest of the runtime.
++            cmd += ['-D_WIN32_WINNT=0x0A00', '-fms-extensions', '-static', '-Wl,-Xlink=-force:unresolved'] if os.name == 'nt' else ['-lm']
++            build = subprocess.run(cmd, capture_output=True, text=True, errors='replace')
++            self.assertEqual(build.returncode, 0, build.stderr[-3000:])
++            run = subprocess.run([str(exe)], capture_output=True, text=True, errors='replace', timeout=60)
++            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
++            self.assertIn('PASS', run.stdout)
++
++
++if __name__ == '__main__':
++    unittest.main()
 diff --git a/tools/test_gcm_spu_put_kick.py b/tools/test_gcm_spu_put_kick.py
 index 36be538c..837390ab 100644
 --- a/tools/test_gcm_spu_put_kick.py
