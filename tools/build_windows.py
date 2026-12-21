@@ -74,10 +74,14 @@ def main():
     # using an isolated temporary index; never mutate the user's SDK index.
     import tempfile
     with tempfile.TemporaryDirectory() as tmp:
-        env = dict(os.environ, GIT_INDEX_FILE=str(Path(tmp) / 'verify.index'))
-        subprocess.run(['git', '-C', str(sdk), 'read-tree', lock['base']], env=env, check=True)
-        subprocess.run(['git', '-C', str(sdk), 'add', '-A'], env=env, check=True)
-        tree = subprocess.check_output(['git', '-C', str(sdk), 'write-tree'], env=env, text=True).strip()
+        # The player's own git settings (fsmonitor, autocrlf, hooks) must not change or break the check.
+        env = dict(os.environ, GIT_INDEX_FILE=str(Path(tmp) / 'verify.index'),
+                   GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
+        git = ['git', '-C', str(sdk), '-c', 'core.fsmonitor=false', '-c', 'core.untrackedCache=false',
+               '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false']
+        subprocess.run(git + ['read-tree', lock['base']], env=env, check=True, stdin=subprocess.DEVNULL)
+        subprocess.run(git + ['add', '-A'], env=env, check=True, stdin=subprocess.DEVNULL)
+        tree = subprocess.check_output(git + ['write-tree'], env=env, text=True).strip()
         if tree != lock['tree']:
             p.error('SDK sources differ from SDK-WINDOWS.lock.')
     build = root / profile['build']
