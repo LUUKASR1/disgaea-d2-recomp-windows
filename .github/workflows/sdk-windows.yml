@@ -26,6 +26,12 @@ jobs:
       - run: python -m pip install -r tools/requirements-lifts.txt cmake==3.31.6 ninja==1.11.1.4
       - name: Fetch and verify the pinned SDK (same steps as the launcher)
         run: python tools/bootstrap_windows.py sdk
+      - name: Port adapters accept this SDK (pinned renderer, GCM pacing, ISO filesystem)
+        shell: bash
+        run: |
+          python port/graphics/adapt_graphics.py sdk/libs/video/rsx_d3d12_backend.c "$RUNNER_TEMP/rsx_d3d12_backend.c"
+          python port/graphics/adapt_pacing.py sdk/libs/video/cellGcmSys.c "$RUNNER_TEMP/cellGcmSys.c"
+          python port/vfs/adapt_sdk.py sdk "$RUNNER_TEMP/vfs"
       - name: Fetch the launcher's portable compiler (pinned llvm-mingw, same download and checksum)
         shell: bash
         run: |
