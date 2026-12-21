@@ -63,11 +63,17 @@ def main():
                     if page == 'Controles':
                         assert translate('Direcional / analógico esquerdo') in all_text(app)
                         assert translate('Cruz (×) — confirmar') in all_text(app)
-                        titles = [w.itemcget(i, 'text') for w in all_widgets(app)
-                                  if w.winfo_class() == 'Canvas' for i in w.find_all()
-                                  if w.type(i) == 'text']
-                        assert translate('Guia de comandos') in titles, 'Outlined title was not localized'
+                        assert translate('Guia de comandos') in all_text(app), 'Page title was not localized'
                     capture(app, target / (name + '.png'))
+            # The same pages in the other theme.
+            choose_language('pt-BR')
+            ui, choose_theme = app._launcher_theme
+            other = 'light' if ui.theme == 'dark' else 'dark'
+            choose_theme(other)
+            (out / other).mkdir(exist_ok=True)
+            for page, name in [('Início', 'inicio'), ('Novidades', 'novidades'), ('Vídeo', 'video'), ('Arquivos e suporte', 'capturas')]:
+                show(page); app.update(); app.update_idletasks()
+                capture(app, out / other / (name + '.png'))
             # Glass ISO picker, with a few sparse placeholder files so the list is populated.
             from glass_picker import GlassIsoPicker
             isos = Path(root) / 'ISOs'
