@@ -33,9 +33,9 @@ class SdkUpgradeTests(unittest.TestCase):
 
         def patch_and_tree(path, text):
             (upstream / path).write_bytes(text.encode())  # LF, as the SDK is checked out
-            diff = subprocess.run(['git', '-C', str(upstream), 'diff', '--binary'], check=True,
-                                  stdout=subprocess.PIPE).stdout
             git(upstream, 'add', '-A')
+            diff = subprocess.run(['git', '-C', str(upstream), 'diff', '--cached', '--binary'], check=True,
+                                  stdout=subprocess.PIPE).stdout
             tree = git(upstream, 'write-tree')
             git(upstream, 'reset', '-q', '--hard', base)
             return diff, tree
