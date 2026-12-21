@@ -41,3 +41,4 @@ test_lwmutex_trylock_busy.py  D2 keeps its own sysPrxForUser lwmutex (it already
 test_pamf_uninit_reader.py  D2 keeps its own cellPamf (movie player)
 test_ppu_fs_errors.py  edat_resolve_key (D2 EDAT cache) not linked by the harness; the error codes themselves are in
 test_ppu_primary_priority.py  D2 keeps its ppu_loader and PPU thread lifecycle (primary thread priority not taken)
+test_spu_event_producers.py  links the SPU DMA path, whose weak ps3_spu_poll_idle_graphics fallback mingw gcc does not resolve; a busy-wait fixture that also stalls on 2-core hosts upstream
