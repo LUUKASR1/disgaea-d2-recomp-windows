@@ -79,9 +79,17 @@ def main():
                    GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
         git = ['git', '-C', str(sdk), '-c', 'core.fsmonitor=false', '-c', 'core.untrackedCache=false',
                '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false']
-        subprocess.run(git + ['read-tree', lock['base']], env=env, check=True, stdin=subprocess.DEVNULL)
-        subprocess.run(git + ['add', '-A'], env=env, check=True, stdin=subprocess.DEVNULL)
-        tree = subprocess.check_output(git + ['write-tree'], env=env, text=True).strip()
+        def verify_git(*args):
+            # No console input and no window; a git interrupted by its console (0xC000013A) is retried once.
+            for attempt in (1, 2):
+                result = subprocess.run(git + list(args), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                        text=True, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+                if result.returncode != 0xC000013A or attempt == 2: break
+            if result.returncode: raise subprocess.CalledProcessError(result.returncode, git + list(args))
+            return result.stdout
+        verify_git('read-tree', lock['base'])
+        verify_git('add', '-A')
+        tree = verify_git('write-tree').strip()
         if tree != lock['tree']:
             p.error('SDK sources differ from SDK-WINDOWS.lock.')
     build = root / profile['build']
