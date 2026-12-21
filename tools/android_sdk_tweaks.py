@@ -103,14 +103,13 @@ extern unsigned long long d2_guest_ns(unsigned long long real_ns);
 # this the game sees one frame that lasted seconds and its timers, loaders and animations jump ahead.
 CLOCK_FILES = {
     'runtime/syscalls/sys_timer.c': [(
-        """    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (uint64_t)ts.tv_sec * PS3_TIMEBASE_FREQ +
-           (uint64_t)ts.tv_nsec * PS3_TIMEBASE_FREQ / 1000000000ull;""",
-        """    clock_gettime(CLOCK_MONOTONIC, &ts);
-    {
-        const uint64_t ns = d2_guest_ns((uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec);
-        return (ns / 1000000000ull) * PS3_TIMEBASE_FREQ + (ns % 1000000000ull) * PS3_TIMEBASE_FREQ / 1000000000ull;
-    }"""),
+        # SDK v0.18+: one host clock (host_monotonic_ns) behind the timebase; only the timebase pauses, as before.
+        """#else
+    const uint64_t ns = host_monotonic_ns();
+    return (ns / 1000000000ull) * PS3_TIMEBASE_FREQ +""",
+        """#else
+    const uint64_t ns = d2_guest_ns(host_monotonic_ns());
+    return (ns / 1000000000ull) * PS3_TIMEBASE_FREQ +"""),
         ('uint64_t ppu_timebase_now(void)\n{', CLOCK_DECL + 'uint64_t ppu_timebase_now(void)\n{')],
     'runtime/ppu/ppu_sysprx.cpp': [(
         "    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);\n    ctx->gpr[3] = (uint64_t)ts.tv_sec * 1000000ull + (uint64_t)ts.tv_nsec / 1000ull;",

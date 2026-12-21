@@ -2,15 +2,10 @@
 # The sdk-windows workflow runs every other tools/test_*.py and fails on any failure.
 # Link harnesses: these build runtime pieces without runtime/platform/guest_poll.c (D2's spin-poll
 # detector), so they stop at undefined ps3_poll_* symbols. Follow-up: add guest_poll.c to their sources.
-test_mfc_resume_elements.py  guest_poll not linked by the harness
 test_ppu_dispatch_depth.py  guest_poll not linked by the harness
 test_ppu_entry_arguments.py  guest_poll not linked by the harness
 test_spu_context_registries.py  guest_poll not linked by the harness
-test_spu_interpreter_handoff.py  guest_poll not linked by the harness
 test_spu_interpreter_ilh.py  g_spu_stop_hook (D2) not linked by the harness
-test_spu_machine_status.py  guest_poll not linked by the harness
-test_spu_sdcrz.py  guest_poll not linked by the harness
-test_spurs_scheduler.py  guest_poll not linked by the harness
 test_ppu_fs_imports.py  edat_resolve_key (D2 EDAT cache) not linked by the harness
 test_ppu_fs_large_file.py  edat_resolve_key (D2 EDAT cache) not linked by the harness
 test_savedata_user_autosave.py  ps3_overlay_wait (D2 save dialog overlay) not linked by the harness
@@ -23,8 +18,19 @@ test_spinlock_word_width.py  the harness extracts the spinlock section, which in
 test_gcm_flip_stream.py  D2 keeps its own GCM flip queue and FIFO pacing (upstream #343 not taken); the harness also lacks guest_poll and the Win32 shims
 test_gcm_get_on_jump.py  D2's FIFO walker publishes get at the end of a pass (upstream #347 not taken); the harness also lacks guest_poll and the Win32 shims
 test_loaded_image_memory.py  guest_poll not linked by the harness (the ELF segment ranges themselves are in)
-test_spurs_queue_size.py  guest_poll not linked by the harness
 test_ppu_thread_slots.py  D2 keeps every PPU thread joinable: its guest worker registry joins host threads (upstream 0ba1229e not taken)
 test_gcm_get_on_release.py  D2's FIFO walker publishes get at the end of a pass; the harness also lacks guest_poll and the Win32 shims
 test_gcm_io_alloc.py  D2 keeps its GCM IO allocator (upstream 0bd8f343 not taken)
 test_gcm_io_mappings.py  D2 keeps its GCM IO allocator (upstream 0bd8f343 not taken)
+test_gcm_ea2io_range.py  the harness lacks the Win32 shims D2's GCM uses (SetEvent); the bounded lookup itself is in
+test_gcm_legacy_state_filter.py  D2 keeps its own GCM FIFO walker (upstream v0.18 walker changes not taken)
+test_gcm_nop_runs.py  D2 keeps its own GCM FIFO walker (upstream v0.18 walker changes not taken)
+test_gcm_park_reuse.py  D2 keeps its own GCM FIFO walker (upstream v0.18 walker changes not taken)
+test_gcm_resync_labels.py  D2 keeps its own GCM FIFO walker (upstream v0.18 walker changes not taken)
+test_gcm_walker_prof.py  D2 keeps its own GCM FIFO walker (upstream v0.18 walker changes not taken)
+test_rsx_legacy_effect_methods.py  D2 keeps its own GCM FIFO walker (gcm_legacy_method_has_effect not taken)
+test_ppu_fs_rw_switch.py  edat_resolve_key (D2 EDAT cache) not linked by the harness; the read/write switch fix itself is in
+test_ppu_guest_call_stack.py  D2 keeps its own per-thread callback stacks (ppu_loader)
+test_ppu_prio_start.py  D2 keeps its PPU thread lifecycle (guest worker registry); PS3_PRIO_START not taken
+test_ppu_stack_info.py  D2 keeps its PPU thread lifecycle (guest worker registry)
+test_spu_dma_repeat.py  D2 keeps its opt-in repeated-DMA watchdog (no 2 ms back-off)

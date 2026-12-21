@@ -4,7 +4,7 @@ import hashlib
 import re
 import sys
 
-EXPECTED = '2ffbfd107bbd7282a997984c3a9972d81e19ead7bd9d8d0dfb5f1581280b9c45'
+EXPECTED = '8445c54b70946783cd8dc8492501d7211a77e8dd2e2b503f71bda7a5b0629b45'
 
 def replace(text, old, new):
     if text.count(old) != 1:
