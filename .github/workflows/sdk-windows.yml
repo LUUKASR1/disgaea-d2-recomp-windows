@@ -5,9 +5,9 @@ name: Pinned SDK on Windows (bootstrap, runtime build, lifter tests)
 on:
   push:
     branches: [eu-preview, main]
-    paths: ['patches/SDK-WINDOWS.lock', 'patches/ps3recomp-d2-windows.diff', 'tools/bootstrap_windows.py', 'tools/package_launcher.py', '.github/workflows/sdk-windows.yml']
+    paths: ['patches/SDK-WINDOWS.lock', 'patches/SDK-TESTS-SKIP.txt', 'patches/ps3recomp-d2-windows.diff', 'tools/bootstrap_windows.py', 'tools/package_launcher.py', '.github/workflows/sdk-windows.yml']
   pull_request:
-    paths: ['patches/SDK-WINDOWS.lock', 'patches/ps3recomp-d2-windows.diff', 'tools/bootstrap_windows.py', 'tools/package_launcher.py', '.github/workflows/sdk-windows.yml']
+    paths: ['patches/SDK-WINDOWS.lock', 'patches/SDK-TESTS-SKIP.txt', 'patches/ps3recomp-d2-windows.diff', 'tools/bootstrap_windows.py', 'tools/package_launcher.py', '.github/workflows/sdk-windows.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -57,7 +57,9 @@ jobs:
         run: |
           set -e
           cd sdk
+          skip=$(grep -v '^#' ../patches/SDK-TESTS-SKIP.txt | awk 'NF {print $1}')
           for test in tools/test_*.py; do
+            if echo "$skip" | grep -qx "$(basename "$test")"; then echo "--- skip $test (patches/SDK-TESTS-SKIP.txt)"; continue; fi
             echo "--- $test"
             python "$test"
           done
