@@ -44,7 +44,7 @@ if onefile:
 if test_channel:
     (vendor / 'test-channel.json').write_text(json.dumps({'version': 1}), encoding='utf-8')
 if official:
-    (vendor / 'official-release.json').write_text(json.dumps({'version': '1.0.54', 'graphics_api': 'd3d12'}), encoding='utf-8')
+    (vendor / 'official-release.json').write_text(json.dumps({'version': '1.0.55', 'graphics_api': 'd3d12'}), encoding='utf-8')
 for name in ('cmake', 'ninja'):
     tool = shutil.which(name)
     if not tool:
@@ -74,12 +74,12 @@ version_file.write_text('''VSVersionInfo(
     StringFileInfo([StringTable('040904B0', [
       StringStruct('CompanyName', 'Disgaea D2 PC Port (open source community project)'),
       StringStruct('FileDescription', 'Disgaea D2 PC Port launcher'),
-      StringStruct('FileVersion', '1.0.54.0'),
+      StringStruct('FileVersion', '1.0.55.0'),
       StringStruct('InternalName', 'DisgaeaD2Launcher'),
       StringStruct('LegalCopyright', 'Open source, see LICENSE. No game content is included.'),
       StringStruct('OriginalFilename', 'DisgaeaD2Launcher.exe'),
       StringStruct('ProductName', 'Disgaea D2 PC Port'),
-      StringStruct('ProductVersion', '1.0.54')])]),
+      StringStruct('ProductVersion', '1.0.55')])]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])
   ]
 )
