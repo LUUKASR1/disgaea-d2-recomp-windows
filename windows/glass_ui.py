@@ -389,8 +389,11 @@ class GlassButton(_Stateful, tk.Button):
         key = (state, self._focused and not self._off)
         if key not in self._pictures:
             x, y, w, h = self._where
+            left, top, width, height = self._inner()
+            if state == 'p':   # Tk may nudge a pressed button by a pixel: a slightly larger picture leaves no gap
+                x, y, w, h, left, top = x - 1, y - 1, w + 2, h + 2, left + 1, top + 1
             picture = self._surface.slice(x, y, w, h)
-            inner = self._inner()
+            inner = (left, top, width, height)
             self.ui.nine(picture, ('primary-' if self._primary else 'ghost-') + state, *inner, (16, 0, 16, 0))
             if key[1]:
                 self.ui.nine(picture, 'ring', *inner, (16, 0, 16, 0))
@@ -454,9 +457,13 @@ class _Choice(_Stateful):
             x, y, w, h = self._where
             pair = []
             for state in ('off', 'on'):
-                picture = self._surface.slice(x, y, w, h)
+                # Windows draws the picture of a selected button one pixel down and to the right, which would leave a
+                # line at the top and left: that picture is two pixels larger and drawn one pixel back to make up for it.
+                grow = 2 if state == 'on' else 0
+                back = 1 if grow and os.name != 'nt' else 0
+                picture = self._surface.slice(x - back, y - back, w + grow, h + grow)
                 sx, sy, sw, sh = SPRITES['%s-%s%s' % (self.SPRITE, state, '-d' if self._off else '')]
-                _copy(picture, self.ui.sheet(), (sx, sy, sx + sw, sy + sh), self._inner()[0], (h - sh) // 2)
+                _copy(picture, self.ui.sheet(), (sx, sy, sx + sw, sy + sh), self._inner()[0] + back, (h - sh) // 2 + back)
                 if key[1]:   # a short underline marks the keyboard focus
                     picture.put(self.ui.color('GOLD'), to=(self.BOX[0] + 12, h - 3, w - self.BOX[0] - 12, h - 1))
                 pair.append(picture)

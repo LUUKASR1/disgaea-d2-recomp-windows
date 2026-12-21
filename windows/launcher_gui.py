@@ -355,7 +355,8 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     language_text = sidebar.create_text(26, 520, text='Idioma / Language', anchor='nw', font=(FONT, 9))
     theme_track = sidebar.create_image(24, 470, anchor='nw')
     footer_text = sidebar.create_text(118, 600, anchor='n', justify='center', font=(FONT, 9),
-        text=version + '  •  ' + ('Stable / DX12' if official else 'Experimental') + '\nLUUKASR1  •  Windows x64')
+        text=version.split('-')[0] + '  •  ' +   # the window title has the full name
+         ('Stable / DX12' if official else 'Experimental') + '\nLUUKASR1  •  Windows x64')
 
     main = tk.Frame(app)
     ui.track(main, bg=BG)
