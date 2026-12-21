@@ -38,6 +38,9 @@ release_numbers = tuple(int(part) for part in release.split('.'))
 for name in ('LICENSE', 'NOTICE.md', 'THIRD_PARTY_NOTICES.md', 'VERSION'):
     if (root / name).is_file():
         shutil.copy2(root / name, payload / name)
+# The launcher's "Novidades" page shows the notes of the version it was built as.
+if (root / 'docs' / ('RELEASE-' + release + '.md')).is_file():
+    shutil.copy2(root / 'docs' / ('RELEASE-' + release + '.md'), payload / 'NOVIDADES.md')
 vendor = staging / 'vendor'
 (vendor / 'bin').mkdir(parents=True)
 if onefile:

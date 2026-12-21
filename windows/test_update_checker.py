@@ -105,3 +105,92 @@ class UpdateCheckerTests(unittest.TestCase):
                 self.assertEqual(str(button('▶  PLAY DISGAEA D2')['state']), 'normal')
             finally:
                 app.destroy()
+
+
+NOTES = '''# Disgaea D2 — 1.0.2
+
+![banner](https://example.invalid/a.png)
+
+## Novidades da 1.0.2 (Windows)
+
+- **Save** corrigido: veja [o guia](https://example.invalid).
+- Testado com `git` isolado.
+
+## Novidades da 1.0.1 (Windows)
+
+- Correção antiga.
+
+## Instalação
+
+- Não é novidade.
+
+# Disgaea D2 — 1.0.2 (English)
+
+## What's new in 1.0.2 (Windows)
+
+- Save **fixed**.
+
+## What's new in 1.0.1 (Windows)
+
+- Old fix.
+'''
+
+
+class NewsTests(unittest.TestCase):
+    def test_sections_follow_language_and_installed_version(self):
+        self.assertEqual(updates.news_sections(NOTES, 'pt-BR'), [
+            ('Novidades da 1.0.2 (Windows)', ['•  Save corrigido: veja o guia.', '•  Testado com git isolado.']),
+            ('Novidades da 1.0.1 (Windows)', ['•  Correção antiga.'])])
+        self.assertEqual(updates.news_sections(NOTES, 'en', newer_than='1.0.1'),
+                         [("What's new in 1.0.2 (Windows)", ['•  Save fixed.'])])
+        self.assertEqual([title for title, _ in updates.news_sections(NOTES, 'es')],
+                         ["What's new in 1.0.2 (Windows)", "What's new in 1.0.1 (Windows)"])
+        self.assertEqual(updates.news_sections('', 'pt-BR'), [])
+        self.assertEqual(updates.news_sections('texto solto sem seções', 'en'), [])
+
+    def test_release_notes_are_bounded(self):
+        parsed = updates.parse_release(release(body='x' * (updates.MAX_NOTES + 10)), '0.0.1')
+        self.assertEqual(len(parsed['notes']), updates.MAX_NOTES)
+        self.assertEqual(updates.parse_release(release(body=None), '0.0.1')['notes'], '')
+
+    def test_seen_version_keeps_other_preferences(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            self.assertIsNone(updates.seen_version(home))
+            updates.save_auto_check(home, False)
+            updates.save_seen_version(home, '1.0.2')
+            self.assertEqual(updates.seen_version(home), '1.0.2')
+            self.assertFalse(updates.auto_check_enabled(home))
+            (home / 'launcher-updates.json').write_text('{quebrado', encoding='utf-8')
+            self.assertIsNone(updates.seen_version(home))
+
+    @unittest.skipUnless(os.name == 'nt' or os.environ.get('DISPLAY'), 'Launcher UI needs a display')
+    def test_ui_announces_new_launcher_once_and_not_on_fresh_install(self):
+        from launcher import Backend
+        from launcher_gui import run_gui
+        def banner_shown(home, open_news=False):
+            app, show = run_gui(Backend, home, '1.0.2', lambda p: False, preview=True, official=True)
+            try:
+                app.update()
+                def widgets(w):
+                    yield w
+                    for child in w.winfo_children(): yield from widgets(child)
+                banner = next(w for w in widgets(app) if w.winfo_class() == 'Button'
+                              and w.cget('text') == 'Ver novidades').master
+                shown = banner.winfo_manager() == 'pack'
+                if open_news:
+                    show('Novidades'); app.update()
+                    self.assertEqual(banner.winfo_manager(), '')
+                return shown
+            finally:
+                app.destroy()
+        with tempfile.TemporaryDirectory() as tmp:
+            fresh = Path(tmp) / 'fresh'
+            self.assertFalse(banner_shown(fresh))
+            self.assertEqual(updates.seen_version(fresh), '1.0.2')
+            existing = Path(tmp) / 'existing'; existing.mkdir()
+            (existing / 'build-atual.json').write_text('{}', encoding='utf-8')
+            updates.save_seen_version(existing, '1.0.1')
+            self.assertTrue(banner_shown(existing, open_news=True))
+            self.assertEqual(updates.seen_version(existing), '1.0.2')
+            self.assertFalse(banner_shown(existing))

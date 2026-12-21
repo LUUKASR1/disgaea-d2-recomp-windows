@@ -394,5 +394,14 @@
   "Upscaling": "Reescalado",
   "A preparação atual não tem o executável do jogo; prepare o jogo novamente.": "La preparación actual no tiene el ejecutable del juego; prepara el juego de nuevo.",
   "SDK novo: gerando e compilando o jogo de novo a partir da sua preparação (sem escolher arquivos).": "SDK nuevo: generando y compilando el juego de nuevo a partir de tu preparación (sin elegir archivos).",
-  "Jogo atualizado para o SDK novo.": "Juego actualizado al SDK nuevo."
+  "Jogo atualizado para o SDK novo.": "Juego actualizado al SDK nuevo.",
+  "Novidades": "Novedades",
+  "O QUE MUDOU": "QUÉ HA CAMBIADO",
+  "O que chegou nesta versão do launcher e, quando houver, o que vem na próxima.": "Lo que llegó en esta versión del launcher y, cuando la haya, lo que trae la próxima.",
+  "Ver novidades": "Ver novedades",
+  "Nesta versão ({version})": "En esta versión ({version})",
+  "Launcher atualizado para {version}. Veja o que mudou.": "Launcher actualizado a {version}. Mira qué ha cambiado.",
+  "A instalação é manual: feche o jogo e o launcher antes de executar o novo instalador.": "La instalación es manual: cierra el juego y el launcher antes de ejecutar el nuevo instalador.",
+  "As notas desta versão estão na página do lançamento no GitHub.": "Las notas de esta versión están en su página de lanzamiento en GitHub.",
+  "Veja as notas completas na página do lançamento no GitHub.": "Mira las notas completas en la página del lanzamiento en GitHub."
 }
