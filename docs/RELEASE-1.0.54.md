@@ -11,6 +11,8 @@ Lançamento oficial do projeto comunitário que roda **Disgaea D2: A Brighter Da
 
 ## Novidades da 1.0.54 (Windows)
 
+- **Save corrigido:** apertar confirmar várias vezes não escolhe mais o slot nem sobrescreve o save antes de o menu aparecer. O menu do sistema ignora os botões no primeiro meio segundo e a pergunta "Sobrescrever?" (e "Apagar?") começa em **Não**. Saves já preparados recebem a correção sem preparar o jogo de novo.
+- **Preparação mais robusta:** a conferência do SDK não depende mais da configuração do git instalado no PC, e a versão americana pode ser preparada pela ISO mesmo com o perfil europeu ativo.
 - **Presets de qualidade gráfica** na aba Vídeo do launcher: **Nativo**, **Nítido — supersampling 2x** (o jogo desenha em 2x a resolução e reduz para a tela, com bordas mais lisas) e **FSR 1 Qualidade / Equilibrado / Desempenho** (desenha em menos pixels e amplia, para PCs mais fracos). **Personalizado** mantém as opções manuais de antes.
 - O supersampling se limita ao máximo de 4096 px do renderer e não é oferecido quando o ganho seria pequeno (por exemplo, tela de 4K).
 - Não é DLSS nem geração de quadros: são técnicas espaciais. O DLSS e o FSR temporal dependem de vetores de movimento que o jogo ainda não fornece e continuam em estudo.
@@ -67,6 +69,8 @@ Official release of the community project that runs a recompiled **Disgaea D2: A
 
 ## What's new in 1.0.54 (Windows)
 
+- **Save fix:** pressing confirm repeatedly no longer picks a slot and overwrites your save before the menu shows up. The system menu ignores buttons for the first half second and the "Overwrite?" (and "Delete?") question starts on **No**. Already prepared games get the fix without preparing again.
+- **Sturdier preparation:** the SDK check no longer depends on the PC's own git settings, and the US version can be prepared from the ISO while the European profile is active.
 - **Graphics quality presets** in the launcher Video tab: **Native**, **Sharp — 2x supersampling** (the game draws at 2x the resolution and scales down to the screen, for smoother edges) and **FSR 1 Quality / Balanced / Performance** (draws fewer pixels and scales up, for weaker PCs). **Custom** keeps the manual options.
 - Supersampling is capped at the renderer's 4096 px limit and is not offered when the gain would be small (for example on a 4K screen).
 - This is not DLSS or frame generation: both are spatial techniques. DLSS and temporal FSR need motion vectors the game does not provide yet and remain under study.
