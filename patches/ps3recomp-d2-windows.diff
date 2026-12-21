@@ -9588,7 +9588,7 @@ index 6392ccd4..50da43ae 100644
  
  s32 cellRtcConvertLocalTimeToUtc(const CellRtcTick* pLocalTime, CellRtcTick* pUtc);
 diff --git a/libs/system/cellSaveData.c b/libs/system/cellSaveData.c
-index 79ea8cab..81c251c1 100644
+index 79ea8cab..07d6fe87 100644
 --- a/libs/system/cellSaveData.c
 +++ b/libs/system/cellSaveData.c
 @@ -2,7 +2,7 @@
@@ -9620,7 +9620,7 @@ index 79ea8cab..81c251c1 100644
  #  define HOST_MKDIR(p) mkdir(p, 0755)
  #  define HOST_STAT     stat
  #  define HOST_STAT_T   struct stat
-@@ -51,6 +57,100 @@
+@@ -51,6 +57,102 @@
   * -----------------------------------------------------------------------*/
  
  static char s_save_root[1024] = "./gamedata/dev_hdd0/home/00000001/savedata";
@@ -9657,6 +9657,8 @@ index 79ea8cab..81c251c1 100644
 +    char path[1024];
 +    snprintf(path, sizeof path, "%s/%s", s_save_root, directory);
 +    int overwrite = !strcmp(action, "Save") && dir_has_save(path);
++    /* Destructive answers start on "No"; confirming one takes a deliberate press. */
++    if (overwrite || !strcmp(action, "Delete")) ui->selected = 1;
 +    snprintf(ui->title, sizeof ui->title, "%s saved data", overwrite ? "Overwrite" : action);
 +    snprintf(ui->message, sizeof ui->message, "%s %s?\n%s", overwrite ? "Overwrite" : action, directory,
 +        !strcmp(action, "Delete") ? "This saved data will be deleted." : overwrite ?
@@ -9721,7 +9723,7 @@ index 79ea8cab..81c251c1 100644
  
  /* Ensure directory (and parents) exist */
  static void ensure_dirs(const char* path)
-@@ -72,6 +172,7 @@ static void ensure_dirs(const char* path)
+@@ -72,6 +174,7 @@ static void ensure_dirs(const char* path)
  
  static void build_save_path(char* buf, size_t buf_size, const char* dirName)
  {
@@ -9729,7 +9731,7 @@ index 79ea8cab..81c251c1 100644
      snprintf(buf, buf_size, "%s/%s", s_save_root, dirName);
  #ifdef _WIN32
      for (char* p = buf; *p; p++) {
-@@ -135,15 +236,14 @@ static int dir_has_save(const char* path)
+@@ -135,15 +238,14 @@ static int dir_has_save(const char* path)
   *
   * Layout (sizes in PS3 ABI, all big-endian, 32-bit pointers):
   *   CellSaveDataCBResult:    4 + 4 + 4 + 4 + 4                = 20 bytes
@@ -9749,7 +9751,7 @@ index 79ea8cab..81c251c1 100644
  #define SAVEDATA_SCRATCH_SIZE  0x00020000u  /* 128 KB */
  
  static uint32_t s_scratch_base = SAVEDATA_SCRATCH_BASE;
-@@ -171,6 +271,7 @@ static uint32_t scratch_alloc(uint32_t size)
+@@ -171,6 +273,7 @@ static uint32_t scratch_alloc(uint32_t size)
      uint32_t addr = s_scratch_next;
      s_scratch_next += size;
      /* Zero-init */
@@ -9757,7 +9759,7 @@ index 79ea8cab..81c251c1 100644
      memset(vm_base + addr, 0, size);
      return addr;
  }
-@@ -246,6 +347,8 @@ static s32 dispatch_func_file(uint32_t func_opd, uint32_t* userdata_ea,
+@@ -246,6 +349,8 @@ static s32 dispatch_func_file(uint32_t func_opd, uint32_t* userdata_ea,
      g_ps3_guest_caller(func_opd, cb_ea, get_ea, set_ea, 0, 0, 0, 0, 0);
      *userdata_ea = vm_read32(cb_ea + 16);
      memset(out, 0, sizeof(*out));
@@ -9766,7 +9768,7 @@ index 79ea8cab..81c251c1 100644
      out->fileOperation = vm_read32(set_ea);
      out->fileType = vm_read32(set_ea + 8);
      memcpy(out->secureFileId, vm_base + set_ea + 12, 16);
-@@ -257,7 +360,9 @@ static s32 dispatch_func_file(uint32_t func_opd, uint32_t* userdata_ea,
+@@ -257,7 +362,9 @@ static s32 dispatch_func_file(uint32_t func_opd, uint32_t* userdata_ea,
      out->fileBuf = buffer ? vm_base + buffer : NULL;
      /* fread/fwrite on fileBuf go through the kernel, which cannot fault in a
       * demand-committed guest page (see sys_fs_read). Commit it first. */
@@ -9777,7 +9779,7 @@ index 79ea8cab..81c251c1 100644
      return marshal_cbresult_read_result(cb_ea);
  }
  
-@@ -346,21 +451,6 @@ static s32 dispatch_func_stat_full(uint32_t func_opd, int is_new, const char* di
+@@ -346,21 +453,6 @@ static s32 dispatch_func_stat_full(uint32_t func_opd, int is_new, const char* di
      return result;
  }
  
@@ -9799,7 +9801,7 @@ index 79ea8cab..81c251c1 100644
  /* List callback. The directory list is marshalled into the title's own
   * CellSaveDataSetBuf (SDK: "dirList uses CellSaveDataSetBuf *buf"), and the
   * directory the title picks is read back out of the GUEST CellSaveDataListSet:
-@@ -376,32 +466,33 @@ static s32 dispatch_func_stat_full(uint32_t func_opd, int is_new, const char* di
+@@ -376,32 +468,33 @@ static s32 dispatch_func_stat_full(uint32_t func_opd, int is_new, const char* di
   *   DirList  { dirName[32]; listParam[8]; reserved[8] }  (48 bytes)
   *   SetBuf   { dirListMax +0; fileListMax +4; reserved[6]; bufSize +32; buf* +36 }
   *
@@ -9840,7 +9842,7 @@ index 79ea8cab..81c251c1 100644
      vm_write32(get_ea + 0, dirCount);        /* dirNum     */
      vm_write32(get_ea + 4, listed);          /* dirListNum */
      vm_write32(get_ea + 8, listed ? buf_ea : 0);
-@@ -411,21 +502,73 @@ static s32 dispatch_func_select(uint32_t func_opd, const CellSaveDataDirList* di
+@@ -411,21 +504,73 @@ static s32 dispatch_func_select(uint32_t func_opd, const CellSaveDataDirList* di
      g_ps3_guest_caller(func_opd, cb_ea, get_ea, set_ea, 0, 0, 0, 0, 0);
  
      s32 result = marshal_cbresult_read_result(cb_ea);
@@ -9924,7 +9926,7 @@ index 79ea8cab..81c251c1 100644
      printf("[cellSaveData] %s returned cbResult.result=%d fixed=%u newData=%s -> '%s'%c",
             who, result, fixed_n, new_name ? "yes" : "no", selected, 10);
      return result;
-@@ -436,6 +579,7 @@ static u32 enumerate_save_dirs(const char* prefix, CellSaveDataDirList* dirList,
+@@ -436,6 +581,7 @@ static u32 enumerate_save_dirs(const char* prefix, CellSaveDataDirList* dirList,
  {
      u32 count = 0;
  
@@ -9932,7 +9934,7 @@ index 79ea8cab..81c251c1 100644
      ensure_dirs(s_save_root);
  
  #ifdef _WIN32
-@@ -454,8 +598,10 @@ static u32 enumerate_save_dirs(const char* prefix, CellSaveDataDirList* dirList,
+@@ -454,8 +600,10 @@ static u32 enumerate_save_dirs(const char* prefix, CellSaveDataDirList* dirList,
          do {
              if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
                  continue;
@@ -9945,7 +9947,7 @@ index 79ea8cab..81c251c1 100644
              if (prefix && prefix[0] && strncmp(fd.cFileName, prefix, strlen(prefix)) != 0)
                  continue;
              if (count < max && dirList) {
-@@ -463,6 +609,13 @@ static u32 enumerate_save_dirs(const char* prefix, CellSaveDataDirList* dirList,
+@@ -463,6 +611,13 @@ static u32 enumerate_save_dirs(const char* prefix, CellSaveDataDirList* dirList,
                  strncpy(dirList[count].dirName, fd.cFileName,
                          CELL_SAVEDATA_DIRNAME_SIZE - 1);
              }
@@ -9959,7 +9961,7 @@ index 79ea8cab..81c251c1 100644
              count++;
          } while (FindNextFileA(hFind, &fd));
  
-@@ -481,7 +634,7 @@ static u32 enumerate_save_dirs(const char* prefix, CellSaveDataDirList* dirList,
+@@ -481,7 +636,7 @@ static u32 enumerate_save_dirs(const char* prefix, CellSaveDataDirList* dirList,
              /* Check it's a directory */
              char full[1024];
              snprintf(full, sizeof(full), "%s/%s", s_save_root, de->d_name);
@@ -9968,7 +9970,7 @@ index 79ea8cab..81c251c1 100644
                  continue;
              if (prefix && prefix[0] && strncmp(de->d_name, prefix, strlen(prefix)) != 0)
                  continue;
-@@ -490,6 +643,13 @@ static u32 enumerate_save_dirs(const char* prefix, CellSaveDataDirList* dirList,
+@@ -490,6 +645,13 @@ static u32 enumerate_save_dirs(const char* prefix, CellSaveDataDirList* dirList,
                  strncpy(dirList[count].dirName, de->d_name,
                          CELL_SAVEDATA_DIRNAME_SIZE - 1);
              }
@@ -9982,7 +9984,7 @@ index 79ea8cab..81c251c1 100644
              count++;
          }
          closedir(dp);
-@@ -515,50 +675,13 @@ static u32 savedata_content_type(const char* name)
+@@ -515,50 +677,13 @@ static u32 savedata_content_type(const char* name)
      return CELL_SAVEDATA_FILETYPE_NORMALFILE;
  }
  
@@ -10040,7 +10042,7 @@ index 79ea8cab..81c251c1 100644
  /* Enumerate files in a save directory. Returns count, fills fileList up to max. */
  static u32 enumerate_save_files(const char* save_path,
                                   CellSaveDataFileStat* fileList, u32 max)
-@@ -579,7 +702,7 @@ static u32 enumerate_save_files(const char* save_path,
+@@ -579,7 +704,7 @@ static u32 enumerate_save_files(const char* save_path,
                  continue;
              if (count < max && fileList) {
                  memset(&fileList[count], 0, sizeof(CellSaveDataFileStat));
@@ -10049,7 +10051,7 @@ index 79ea8cab..81c251c1 100644
                  strncpy(fileList[count].fileName, fd.cFileName,
                          CELL_SAVEDATA_FILENAME_SIZE - 1);
                  ULARGE_INTEGER sz;
-@@ -616,7 +739,7 @@ static u32 enumerate_save_files(const char* save_path,
+@@ -616,7 +741,7 @@ static u32 enumerate_save_files(const char* save_path,
  #endif
              if (count < max && fileList) {
                  memset(&fileList[count], 0, sizeof(CellSaveDataFileStat));
@@ -10058,7 +10060,7 @@ index 79ea8cab..81c251c1 100644
                  strncpy(fileList[count].fileName, de->d_name,
                          CELL_SAVEDATA_FILENAME_SIZE - 1);
                  fileList[count].st_size = (u64)st.st_size;
-@@ -660,7 +783,9 @@ static s32 process_file_op(const char* save_path, CellSaveDataFileSet* set)
+@@ -660,7 +785,9 @@ static s32 process_file_op(const char* save_path, CellSaveDataFileSet* set)
      }
      if (!name || !name[0] || strnlen(name, CELL_SAVEDATA_FILENAME_SIZE) == CELL_SAVEDATA_FILENAME_SIZE ||
          strchr(name, '/') || strchr(name, '\\') || !strcmp(name, ".") || !strcmp(name, "..") ||
@@ -10069,7 +10071,7 @@ index 79ea8cab..81c251c1 100644
          return CELL_SAVEDATA_ERROR_PARAM;
      char file_path[1024];
      snprintf(file_path, sizeof(file_path), "%s/%s", save_path, name);
-@@ -720,83 +845,380 @@ static s32 process_file_op(const char* save_path, CellSaveDataFileSet* set)
+@@ -720,83 +847,380 @@ static s32 process_file_op(const char* save_path, CellSaveDataFileSet* set)
          if (write_size > set->fileBufSize) write_size = set->fileBufSize;
          size_t wrote = fwrite(set->fileBuf, 1, write_size, fp);
          int failed = wrote != write_size;
@@ -10501,7 +10503,7 @@ index 79ea8cab..81c251c1 100644
  }
  
  /* Core save/load implementation shared by List/Fixed/Auto variants */
-@@ -806,9 +1228,10 @@ static s32 savedata_execute(const char* dirName, int is_save,
+@@ -806,9 +1230,10 @@ static s32 savedata_execute(const char* dirName, int is_save,
                               CellSaveDataFileCallback funcFile,
                               void* userdata)
  {
@@ -10513,7 +10515,7 @@ index 79ea8cab..81c251c1 100644
      char save_path[1024];
      build_save_path(save_path, sizeof(save_path), dirName);
  
-@@ -834,14 +1257,13 @@ static s32 savedata_execute(const char* dirName, int is_save,
+@@ -834,14 +1259,13 @@ static s32 savedata_execute(const char* dirName, int is_save,
      if (file_list_max > 0) {
          fileList = (CellSaveDataFileStat*)calloc(file_list_max, sizeof(CellSaveDataFileStat));
          if (!fileList) return CELL_SAVEDATA_ERROR_INTERNAL;
@@ -10531,7 +10533,7 @@ index 79ea8cab..81c251c1 100644
      statGet.isNewData = is_new ? 1 : 0;
      strncpy(statGet.dir.dirName, dirName, CELL_SAVEDATA_DIRNAME_SIZE - 1);
  
-@@ -863,7 +1285,9 @@ static s32 savedata_execute(const char* dirName, int is_save,
+@@ -863,7 +1287,9 @@ static s32 savedata_execute(const char* dirName, int is_save,
              statGet.dir.st_ctime = (s64)hst.st_ctim.tv_sec;
  #endif
          }
@@ -10542,7 +10544,7 @@ index 79ea8cab..81c251c1 100644
      }
  
      statGet.fileNum = fileNum;
-@@ -871,7 +1295,10 @@ static s32 savedata_execute(const char* dirName, int is_save,
+@@ -871,7 +1297,10 @@ static s32 savedata_execute(const char* dirName, int is_save,
      statGet.fileList = fileList;
      statGet.bind = 0;
      statGet.sizeKB = 0;
@@ -10554,7 +10556,7 @@ index 79ea8cab..81c251c1 100644
  
      /* Call stat callback */
      CellSaveDataCBResult cbResult;
-@@ -889,21 +1316,37 @@ static s32 savedata_execute(const char* dirName, int is_save,
+@@ -889,21 +1318,37 @@ static s32 savedata_execute(const char* dirName, int is_save,
      cbResult.result = dispatch_func_stat_full((uint32_t)(uintptr_t)funcStat, is_new,
                           dirName, &callback_userdata, &statGet, &statSet);
  
@@ -10597,7 +10599,7 @@ index 79ea8cab..81c251c1 100644
      }
  
      /* Each NEXT callback requests one operation. LAST ends the sequence;
-@@ -914,154 +1357,102 @@ static s32 savedata_execute(const char* dirName, int is_save,
+@@ -914,154 +1359,102 @@ static s32 savedata_execute(const char* dirName, int is_save,
              CellSaveDataFileSet fileSet;
              cbResult.result = dispatch_func_file((u32)(uintptr_t)funcFile,
                                                   &callback_userdata, exc_size, &fileSet);
@@ -10821,7 +10823,7 @@ index 79ea8cab..81c251c1 100644
  }
  
  /* Fixed callbacks have CellSaveDataFixedSet, not CellSaveDataListSet.
-@@ -1097,6 +1488,8 @@ static s32 savedata_fixed(int is_save, CellSaveDataSetList* setList,
+@@ -1097,6 +1490,8 @@ static s32 savedata_fixed(int is_save, CellSaveDataSetList* setList,
      u32 prefix = vm_read32((u32)(uintptr_t)setList + 8);
      u32 count = enumerate_save_dirs(prefix ? (char*)vm_base + prefix : "", dirs, dir_max);
      u32 listed = count < dir_max ? count : dir_max;
@@ -10830,7 +10832,7 @@ index 79ea8cab..81c251c1 100644
      scratch_reset();
      u32 cb = scratch_alloc(SAVEDATA_CBRESULT_SIZE);
      u32 get = scratch_alloc(0x4C); /* dirNum, dirListNum, dirList, reserved[64] */
-@@ -1144,13 +1537,14 @@ static s32 savedata_fixed(int is_save, CellSaveDataSetList* setList,
+@@ -1144,13 +1539,14 @@ static s32 savedata_fixed(int is_save, CellSaveDataSetList* setList,
      /* The selected string may be inside callback scratch, reused by funcStat. */
      char directory[CELL_SAVEDATA_DIRNAME_SIZE];
      memcpy(directory, name, len + 1);
@@ -10846,7 +10848,7 @@ index 79ea8cab..81c251c1 100644
                              CellSaveDataSetBuf* setBuf,
                              CellSaveDataFixedCallback funcFixed,
                              CellSaveDataStatCallback funcStat,
-@@ -1162,7 +1556,7 @@ s32 cellSaveDataFixedSave2(u32 version, CellSaveDataSetList* setList,
+@@ -1162,7 +1558,7 @@ s32 cellSaveDataFixedSave2(u32 version, CellSaveDataSetList* setList,
      return savedata_fixed(1, setList, setBuf, funcFixed, funcStat, funcFile, userdata);
  }
  
@@ -10855,7 +10857,7 @@ index 79ea8cab..81c251c1 100644
                              CellSaveDataSetBuf* setBuf,
                              CellSaveDataFixedCallback funcFixed,
                              CellSaveDataStatCallback funcStat,
-@@ -1174,7 +1568,7 @@ s32 cellSaveDataFixedLoad2(u32 version, CellSaveDataSetList* setList,
+@@ -1174,7 +1570,7 @@ s32 cellSaveDataFixedLoad2(u32 version, CellSaveDataSetList* setList,
      return savedata_fixed(0, setList, setBuf, funcFixed, funcStat, funcFile, userdata);
  }
  
@@ -10864,7 +10866,7 @@ index 79ea8cab..81c251c1 100644
                              CellSaveDataSetList* setList, CellSaveDataSetBuf* setBuf,
                              CellSaveDataFixedCallback funcFixed,
                              CellSaveDataStatCallback funcStat,
-@@ -1198,30 +1592,18 @@ s32 cellSaveDataAutoSave2(u32 version, const char* dirName,
+@@ -1198,30 +1594,18 @@ s32 cellSaveDataAutoSave2(u32 version, const char* dirName,
      printf("[cellSaveData] AutoSave2(version=%u, dir='%s')\n",
             version, dirName ? dirName : "<null>");
  
@@ -10897,7 +10899,7 @@ index 79ea8cab..81c251c1 100644
      dirName = savedata_host_str(dirName);
      (void)version; (void)errDialog; (void)setBuf; (void)funcFile;
      (void)container;
-@@ -1235,35 +1617,32 @@ s32 cellSaveDataAutoLoad2(u32 version, const char* dirName,
+@@ -1235,35 +1619,32 @@ s32 cellSaveDataAutoLoad2(u32 version, const char* dirName,
       * into guest BE memory and dispatch through g_ps3_guest_caller.
       * Even on first-run-no-data, the game observes funcStat fire with
       * isNewData=1 so its title state machine can advance. */
@@ -10955,7 +10957,7 @@ index 79ea8cab..81c251c1 100644
  }
  
  /* ---------------------------------------------------------------------------
-@@ -1323,13 +1702,14 @@ s32 cellSaveDataFixedLoad(u32 version, CellSaveDataSetList* setList,
+@@ -1323,13 +1704,14 @@ s32 cellSaveDataFixedLoad(u32 version, CellSaveDataSetList* setList,
                                    funcFile, container, NULL);
  }
  
@@ -10971,7 +10973,7 @@ index 79ea8cab..81c251c1 100644
      dirName = savedata_host_str(dirName);
      (void)errDialog; (void)funcFile; (void)container;
      printf("[cellSaveData] AutoSave(version=%u, dir='%s')\n",
-@@ -1337,33 +1717,17 @@ s32 cellSaveDataAutoSave(u32 version, const char* dirName,
+@@ -1337,33 +1719,17 @@ s32 cellSaveDataAutoSave(u32 version, const char* dirName,
      if (!dirName || !setBuf || !funcStat)
          return CELL_SAVEDATA_ERROR_PARAM;
  
@@ -11007,7 +11009,7 @@ index 79ea8cab..81c251c1 100644
      dirName = savedata_host_str(dirName);
      (void)version; (void)errDialog; (void)setBuf; (void)funcFile;
      (void)container;
-@@ -1372,25 +1736,18 @@ s32 cellSaveDataAutoLoad(u32 version, const char* dirName,
+@@ -1372,25 +1738,18 @@ s32 cellSaveDataAutoLoad(u32 version, const char* dirName,
      if (!dirName || !setBuf || !funcStat)
          return CELL_SAVEDATA_ERROR_PARAM;
  
@@ -11040,7 +11042,7 @@ index 79ea8cab..81c251c1 100644
  }
  
  /* ---------------------------------------------------------------------------
-@@ -1513,3 +1870,158 @@ s32 cellSaveDataUserAutoLoad(u32 version, u32 userId, const char* dirName,
+@@ -1513,3 +1872,158 @@ s32 cellSaveDataUserAutoLoad(u32 version, u32 userId, const char* dirName,
      return cellSaveDataAutoLoad(version, dirName, errDialog, setBuf,
                                  funcStat, funcFile, container, NULL);
  }
@@ -11561,10 +11563,10 @@ index f6e4e31f..83a3c9d5 100644
   * -----------------------------------------------------------------------*/
 diff --git a/libs/system/sys_overlay.c b/libs/system/sys_overlay.c
 new file mode 100644
-index 00000000..3bc12179
+index 00000000..41acd157
 --- /dev/null
 +++ b/libs/system/sys_overlay.c
-@@ -0,0 +1,231 @@
+@@ -0,0 +1,236 @@
 +/* System UI state is independent of AppKit and RSX. Save callers may wait on
 + * their guest thread; the renderer/input pump never waits for the guest. */
 +#include "sys_overlay.h"
@@ -11580,7 +11582,7 @@ index 00000000..3bc12179
 +static uint64_t s_serial, s_headless_deadline;
 +static int s_renderer, s_completed, s_result, s_armed, s_auto_result;
 +static uint16_t s_previous, s_repeat_button;
-+static uint64_t s_repeat_deadline;
++static uint64_t s_repeat_deadline, s_input_after;
 +#define OVERLAY_INPUT 0xFFFFu
 +static struct { uint16_t buttons; int selected; } s_actions[32];
 +static unsigned s_action_read, s_action_write;
@@ -11621,6 +11623,11 @@ index 00000000..3bc12179
 +    s_previous = s_repeat_button = 0; s_repeat_deadline = 0;
 +    s_action_read = s_action_write = 0;
 +    s_armed = 0; /* require release of the button that opened the UI */
++    /* Like the PS3's opening animation, ignore input briefly: a player still
++     * mashing confirm through the game's own text must not pick a slot and
++     * overwrite it before the dialog is even visible. */
++    const char* guard = getenv("PS3_OVERLAY_INPUT_GUARD_MS");
++    s_input_after = GetTickCount64() + (guard ? strtoul(guard, NULL, 10) : 600);
 +    s_auto_result = headless_result;
 +    const char* ui = getenv("PS3_SAVEDATA_UI");
 +    const char* headless = getenv("PS3RECOMP_METAL_HEADLESS");
@@ -11648,7 +11655,7 @@ index 00000000..3bc12179
 +{
 +    if (s_ui.active) {
 +        uint16_t current = buttons & OVERLAY_INPUT;
-+        if (!s_armed) { if (!current) s_armed = 1; }
++        if (!s_armed) { if (!current && GetTickCount64() >= s_input_after) s_armed = 1; }
 +        else {
 +            uint16_t pressed = current & ~s_previous;
 +            if (s_ui.kind == SYS_OVERLAY_EDITOR) {
@@ -12132,10 +12139,10 @@ index d5925e12..97c6c855 100644
      strcpy((char*)vm_base + 0x340, "DATA.BIN");
 diff --git a/libs/system/tests/test_savedata_overlay.c b/libs/system/tests/test_savedata_overlay.c
 new file mode 100644
-index 00000000..0f8ddc30
+index 00000000..808861c5
 --- /dev/null
 +++ b/libs/system/tests/test_savedata_overlay.c
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,76 @@
 +/* Exercise SaveData's actual UI adapters without game callbacks or disk I/O. */
 +#include "../cellSaveData.c"
 +#include <assert.h>
@@ -12174,6 +12181,10 @@ index 00000000..0f8ddc30
 +    if (which == 1) assert(!strcmp(ui.message, "There is no saved data."));
 +    if (which == 4) assert(strstr(ui.title, "Overwrite") && strstr(ui.message, "will be replaced"));
 +    if (which == 3) assert(strstr(ui.message, "will be deleted"));
++    if (which == 3 || which == 4) { /* destructive answers start on No */
++        assert(ui.selected == 1);
++        ps3_overlay_input(0); ps3_overlay_input(0x10);
++    }
 +    ps3_overlay_input(0);
 +    if (which == 0) { ps3_overlay_input(0x40); ps3_overlay_input(0); }
 +    ps3_overlay_input(which == 2 ? 0x2000 : 0x4000);
@@ -12195,6 +12206,7 @@ index 00000000..0f8ddc30
 +    assert(write_param_sfo(slot, &param));
 +    unsetenv("PS3_SAVEDATA_UI"); unsetenv("PS3RECOMP_METAL_HEADLESS");
 +    unsetenv("PS3_SAVEDATA_DIR"); unsetenv("PS3_SAVEDATA_CONFIRM");
++    setenv("PS3_OVERLAY_INPUT_GUARD_MS", "0", 1);
 +    ps3_overlay_set_renderer(1);
 +    for (int i = 0; i < 5; i++) test(i);
 +    setenv("PS3_SAVEDATA_DIR", "TEST_01", 1); strcpy(selected, "TEST_01");
@@ -12348,10 +12360,10 @@ index 00000000..001a8825
 +}
 diff --git a/libs/system/tests/test_sys_overlay.c b/libs/system/tests/test_sys_overlay.c
 new file mode 100644
-index 00000000..2e07a6b6
+index 00000000..d69a94a8
 --- /dev/null
 +++ b/libs/system/tests/test_sys_overlay.c
-@@ -0,0 +1,175 @@
+@@ -0,0 +1,186 @@
 +/* State-machine and real sysutil callback regressions, independent of Metal. */
 +#include "../sys_overlay.h"
 +#include "../cellMsgDialog.h"
@@ -12423,6 +12435,17 @@ index 00000000..2e07a6b6
 +    unsetenv("PS3_SAVEDATA_UI"); unsetenv("PS3RECOMP_METAL_HEADLESS");
 +    ps3_overlay_set_renderer(1);
 +    SysOverlaySnapshot ui = {0}, snapshot;
++    /* Mashing confirm while a save dialog opens must not answer it. */
++    setenv("PS3_OVERLAY_INPUT_GUARD_MS", "150", 1);
++    ui.kind = SYS_OVERLAY_YESNO; ui.buttons = 1;
++    uint64_t guarded = ps3_overlay_open(&ui, SYS_OVERLAY_OK); assert(guarded);
++    for (int i = 0; i < 5; i++) { pulse(0x4000); ps3_overlay_input(0); }
++    assert(!ps3_overlay_take_result(guarded, NULL, NULL));
++    ps3_overlay_input(0x4000); usleep(200000);
++    ps3_overlay_input(0x4000); assert(!ps3_overlay_take_result(guarded, NULL, NULL)); /* still held */
++    pulse(0x4000); take(guarded, SYS_OVERLAY_OK, 0);
++    setenv("PS3_OVERLAY_INPUT_GUARD_MS", "0", 1);
++    memset(&ui, 0, sizeof ui);
 +    ui.kind = SYS_OVERLAY_LIST; ui.buttons = 1; ui.count = 8; ui.selected = 3;
 +    strcpy(ui.title, "Load saved data"); strcpy(ui.items[3].label, "Original slot");
 +    uint64_t token = ps3_overlay_open(&ui, SYS_OVERLAY_OK); assert(token && intercepted);
