@@ -4,7 +4,7 @@ name: Pinned SDK on Windows (bootstrap, runtime build, lifter tests)
 # with the launcher's portable llvm-mingw (what players use) and run the lifter suites, including the instruction conformance run. No game files.
 on:
   push:
-    branches: [eu-preview, main]
+    branches: [eu-preview, main, teste/save-guard]
     paths: ['patches/SDK-WINDOWS.lock', 'patches/ps3recomp-d2-windows.diff', 'tools/bootstrap_windows.py', 'tools/package_launcher.py', '.github/workflows/sdk-windows.yml']
   pull_request:
     paths: ['patches/SDK-WINDOWS.lock', 'patches/ps3recomp-d2-windows.diff', 'tools/bootstrap_windows.py', 'tools/package_launcher.py', '.github/workflows/sdk-windows.yml']
