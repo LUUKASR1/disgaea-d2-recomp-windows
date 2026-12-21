@@ -781,6 +781,43 @@ class Backend:
                 digest(repo / 'work/v140/EBOOT.elf') == ELF_SHA):
             self.save(config)
 
+    def sdk_base_changed(self, config):
+        """True when this launcher's SDK has another upstream base than the active preparation (an in-place runtime
+        update is not possible, the game code must be generated again)."""
+        try:
+            new = json.loads((ROOT / 'payload/patches/SDK-WINDOWS.lock').read_text(encoding='utf-8'))
+            old = json.loads((Path(config['workspace']) / 'patches/SDK-WINDOWS.lock').read_text(encoding='utf-8'))
+            return (new['repository'], new['base']) != (old['repository'], old['base'])
+        except (OSError, ValueError, KeyError, TypeError):
+            return False
+
+    def rebuild_workspace(self, config):
+        """New SDK base: generate and compile the game again from the executable already inside the active
+        preparation, so the player chooses no files again. The old preparation is kept until the new one is ready;
+        saves live in hdd0 and the trophies are copied over."""
+        name = profile_name(config)
+        old = Path(config['workspace'])
+        elf = profile_files(config, old)[1]
+        expected = {'us140': ELF_SHA, 'eu100': EU_ELF_SHA, 'jp130': JP_ELF_SHA}[name]
+        if not elf.is_file() or digest(elf) != expected:
+            raise RuntimeError('A preparação atual não tem o executável do jogo; prepare o jogo novamente.')
+        env = self.compiler_environment()
+        repo = self.home / ('builds/' + {'us140': '', 'eu100': 'eu-', 'jp130': 'jp-'}[name] + uuid.uuid4().hex)
+        self.notify('SDK novo: gerando e compilando o jogo de novo a partir da sua preparação (sem escolher arquivos).')
+        shutil.copytree(ROOT / 'payload', repo)
+        self.run([sys.executable, repo / 'tools/bootstrap_windows.py'], env, label='Preparar SDK Windows (atualização)')
+        command = [sys.executable, repo / 'tools/build_windows.py', '--profile', name, '--elf', elf,
+                   '--json-include', ROOT / 'vendor/include', '--jobs', '4']
+        if config.get('native_iso'):
+            command.append('--iso-vfs')
+        self.run(command, env, label='Gerar e compilar jogo (atualização do SDK)')
+        if (old / 'gamedata').is_dir():
+            shutil.copytree(old / 'gamedata', repo / 'gamedata', dirs_exist_ok=True)
+        updated = dict(config, workspace=str(repo))
+        self.save(updated)
+        self.notify('Jogo atualizado para o SDK novo.')
+        return updated
+
     def graphics_runtime(self, config):
         source = ROOT / 'payload'
         identity = build_source_signature(source) + digest(source / 'tools/build_iso_preview.py') + str(Path(config['workspace']).resolve())
@@ -795,6 +832,8 @@ class Backend:
 
     def play(self, iso_path=None, iso_executable=None, iso_root=None):
         config = json.loads((self.home / 'build-atual.json').read_text(encoding='utf-8'))
+        if self.sdk_base_changed(config):
+            config = self.rebuild_workspace(config)
         repo = Path(config['workspace'])
         if iso_path is None and config.get('iso_path'):
             iso_path = Path(config['iso_path'])
