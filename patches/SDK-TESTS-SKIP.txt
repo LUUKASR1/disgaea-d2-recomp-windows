@@ -22,3 +22,9 @@ test_ppu_fs_aio.py  edat_resolve_key (D2 EDAT cache) not linked by the harness; 
 test_spinlock_word_width.py  the harness extracts the spinlock section, which in D2 also holds PRX exports (vm_read32, prx_register_export); the LONG width fix itself is in
 test_gcm_flip_stream.py  D2 keeps its own GCM flip queue and FIFO pacing (upstream #343 not taken); the harness also lacks guest_poll and the Win32 shims
 test_gcm_get_on_jump.py  D2's FIFO walker publishes get at the end of a pass (upstream #347 not taken); the harness also lacks guest_poll and the Win32 shims
+test_loaded_image_memory.py  guest_poll not linked by the harness (the ELF segment ranges themselves are in)
+test_spurs_queue_size.py  guest_poll not linked by the harness
+test_ppu_thread_slots.py  D2 keeps every PPU thread joinable: its guest worker registry joins host threads (upstream 0ba1229e not taken)
+test_gcm_get_on_release.py  D2's FIFO walker publishes get at the end of a pass; the harness also lacks guest_poll and the Win32 shims
+test_gcm_io_alloc.py  D2 keeps its GCM IO allocator (upstream 0bd8f343 not taken)
+test_gcm_io_mappings.py  D2 keeps its GCM IO allocator (upstream 0bd8f343 not taken)
