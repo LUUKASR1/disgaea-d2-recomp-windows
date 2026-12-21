@@ -54,15 +54,21 @@ jobs:
         shell: bash
         env:
           CI: "1"
+          # Tests that configure CMake without naming a generator (the runner has no nmake).
+          CMAKE_GENERATOR: Ninja
         run: |
-          set -e
           cd sdk
+          # A long path: the default TEMP is an 8.3 name (RUNNER~1), which CMake reports back in its long form.
+          export TMP="$RUNNER_TEMP" TEMP="$RUNNER_TEMP" TMPDIR="$RUNNER_TEMP"
           skip=$(grep -v '^#' ../patches/SDK-TESTS-SKIP.txt | awk 'NF {print $1}')
+          failed=()
           for test in tools/test_*.py; do
             if echo "$skip" | grep -qx "$(basename "$test")"; then echo "--- skip $test (patches/SDK-TESTS-SKIP.txt)"; continue; fi
             echo "--- $test"
-            python "$test"
+            python "$test" || failed+=("$test")
           done
+          # Every suite runs, then all failures are reported together.
+          if [ ${#failed[@]} -gt 0 ]; then printf 'FAILED SUITE: %s\n' "${failed[@]}"; exit 1; fi
   test-launcher:
     # A launcher with this SDK for testing on a real PC: official channel (DirectX 12), but every file goes to
     # 'dados-teste' next to the executable, so the player's installed profile, saves and trophies stay untouched.

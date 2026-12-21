@@ -61,4 +61,4 @@ test_ppu_resv_open_count.py  D2 keeps its ppu_loader; guest_poll not linked by t
 test_ppu_resv_registry.py  D2 keeps its ppu_loader; guest_poll not linked by the harness
 test_ppu_thread_syscall_slots.py  D2 keeps its PPU thread lifecycle (guest worker registry)
 test_d3d12_drop_stats.py  D2 keeps its own D3D12 renderer (the vtable drop counters are not taken)
-test_port_extension.py  configures CMake with the default generator, which on the Windows runner is NMake (not installed); passes on Linux
+test_pad_file_reports.py  D2 keeps its own cellPad: the PAD_FILE automation hold and the NO_DEVICE codes for unconnected ports are not taken
