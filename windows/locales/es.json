@@ -391,5 +391,8 @@
   "Algumas pastas estavam em uso e ficaram para depois ({count}).": "Algunas carpetas estaban en uso y quedaron para más tarde ({count}).",
   "PRÉVIA JAPONESA (BLJS10206 1.30)": "VISTA PREVIA JAPONESA (BLJS10206 1.30)",
   "Perfil japonês ativo. Clique em Jogar.": "Perfil japonés activo. Haz clic en Jugar.",
-  "Upscaling": "Reescalado"
+  "Upscaling": "Reescalado",
+  "A preparação atual não tem o executável do jogo; prepare o jogo novamente.": "La preparación actual no tiene el ejecutable del juego; prepara el juego de nuevo.",
+  "SDK novo: gerando e compilando o jogo de novo a partir da sua preparação (sem escolher arquivos).": "SDK nuevo: generando y compilando el juego de nuevo a partir de tu preparación (sin elegir archivos).",
+  "Jogo atualizado para o SDK novo.": "Juego actualizado al SDK nuevo."
 }

@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_windows import ELF_SHA, PROFILES, verify_generation
+from build_windows import ELF_SHA, PROFILES, sdk_worktree_tree, verify_generation
 
 
 def sha(path):
@@ -64,12 +64,8 @@ def build(source, workspace, preview, include, run, env, profile_name='us140'):
     elif preview.exists():
         raise RuntimeError('Pasta experimental sem identificacao; nada foi sobrescrito.')
     # Validate the original SDK without modifying its index or source files.
-    with tempfile.TemporaryDirectory() as temporary:
-        sdk_env = dict(env, GIT_INDEX_FILE=str(Path(temporary) / 'verify.index'))
-        run(['git', '-C', sdk, 'read-tree', lock['base']], sdk_env)
-        run(['git', '-C', sdk, 'add', '-A'], sdk_env)
-        tree = subprocess.check_output(['git', '-C', str(sdk), 'write-tree'], env=sdk_env, text=True).strip()
-        if tree != lock['tree']: raise RuntimeError('SDK modificado; a instalacao funcional foi preservada.')
+    if sdk_worktree_tree(sdk, lock['base'], env) != lock['tree']:
+        raise RuntimeError('SDK modificado; a instalacao funcional foi preservada.')
     verify_generation(generated, lock['tree'], profile['sha'])
     preview.mkdir(parents=True, exist_ok=True)
     receipt.write_text(json.dumps({'identity': identity}), encoding='utf-8')

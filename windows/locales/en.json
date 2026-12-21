@@ -391,5 +391,8 @@
   "Algumas pastas estavam em uso e ficaram para depois ({count}).": "Some folders were in use and were left for later ({count}).",
   "PRÉVIA JAPONESA (BLJS10206 1.30)": "JAPANESE PREVIEW (BLJS10206 1.30)",
   "Perfil japonês ativo. Clique em Jogar.": "Japanese profile active. Click Play.",
-  "Upscaling": "Upscaling"
+  "Upscaling": "Upscaling",
+  "A preparação atual não tem o executável do jogo; prepare o jogo novamente.": "The current preparation does not have the game executable; prepare the game again.",
+  "SDK novo: gerando e compilando o jogo de novo a partir da sua preparação (sem escolher arquivos).": "New SDK: generating and compiling the game again from your preparation (no files to choose).",
+  "Jogo atualizado para o SDK novo.": "Game updated to the new SDK."
 }

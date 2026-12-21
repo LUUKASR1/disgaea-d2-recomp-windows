@@ -19,22 +19,21 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_windows import PROFILES, verify_generation
+from build_windows import PROFILES, isolated_git, sdk_worktree_tree, verify_generation
 
 RUNTIME_PREFIXES = ('runtime/', 'libs/')
 
 
 def _git(sdk, *args, env=None, input_bytes=None):
-    return subprocess.run(['git', '-C', str(sdk), *map(str, args)], env=env, input=input_bytes, check=True,
-                          stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout.decode().strip()
+    if input_bytes is None:
+        return isolated_git(sdk, *args, env=env).strip()
+    env = dict(os.environ if env is None else env, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
+    return subprocess.run(['git', '-C', str(sdk), '-c', 'core.autocrlf=false', *map(str, args)], env=env, input=input_bytes,
+                          check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout.decode().strip()
 
 
 def _tree_of_worktree(sdk, base, env):
-    with tempfile.TemporaryDirectory() as temporary:
-        local = dict(env, GIT_INDEX_FILE=str(Path(temporary) / 'verify.index'))
-        _git(sdk, 'read-tree', base, env=local)
-        _git(sdk, 'add', '-A', env=local)
-        return _git(sdk, 'write-tree', env=local)
+    return sdk_worktree_tree(sdk, base, env)
 
 
 def _tree_from_patch(sdk, base, patch, env):

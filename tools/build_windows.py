@@ -38,6 +38,33 @@ def verify_generation(directory, sdk_tree, elf_sha=ELF_SHA):
         raise RuntimeError('Generated files changed or are incomplete; existing files were preserved.')
 
 
+def isolated_git(sdk, *args, env=None):
+    """git on the SDK without the player's own settings (fsmonitor, autocrlf, hooks), without console input or a window,
+    and retried once when the console interrupts it (0xC000013A). Returns stdout; a failure keeps git's message."""
+    env = dict(os.environ if env is None else env, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
+    command = ['git', '-C', str(sdk), '-c', 'core.fsmonitor=false', '-c', 'core.untrackedCache=false',
+               '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false', '-c', 'core.longpaths=true', *map(str, args)]
+    for attempt in (1, 2):
+        result = subprocess.run(command, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        if result.returncode != 0xC000013A or attempt == 2: break
+    if result.returncode:
+        sys.stderr.write(result.stderr)
+        raise subprocess.CalledProcessError(result.returncode, command, result.stdout, result.stderr)
+    return result.stdout
+
+
+def sdk_worktree_tree(sdk, base, env=None):
+    """Tree of the SDK worktree as it is on disk (unstaged and new files included), through a temporary index."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        env = dict(os.environ if env is None else env, GIT_INDEX_FILE=str(Path(tmp) / 'verify.index'))
+        isolated_git(sdk, 'read-tree', base, env=env)
+        isolated_git(sdk, 'add', '-A', env=env)
+        return isolated_git(sdk, 'write-tree', env=env).strip()
+
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--elf', required=True, type=Path)
@@ -72,14 +99,8 @@ def main():
     lock = json.loads((root / 'patches/SDK-WINDOWS.lock').read_text())
     # Verify the full worktree, including unstaged changes and new helper files,
     # using an isolated temporary index; never mutate the user's SDK index.
-    import tempfile
-    with tempfile.TemporaryDirectory() as tmp:
-        env = dict(os.environ, GIT_INDEX_FILE=str(Path(tmp) / 'verify.index'))
-        subprocess.run(['git', '-C', str(sdk), 'read-tree', lock['base']], env=env, check=True)
-        subprocess.run(['git', '-C', str(sdk), 'add', '-A'], env=env, check=True)
-        tree = subprocess.check_output(['git', '-C', str(sdk), 'write-tree'], env=env, text=True).strip()
-        if tree != lock['tree']:
-            p.error('SDK sources differ from SDK-WINDOWS.lock.')
+    if sdk_worktree_tree(sdk, lock['base']) != lock['tree']:
+        p.error('SDK sources differ from SDK-WINDOWS.lock.')
     build = root / profile['build']
     generated = root / profile['generated']
     if not args.resume and (build.exists() or generated.exists()):

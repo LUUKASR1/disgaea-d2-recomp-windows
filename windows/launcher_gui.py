@@ -138,6 +138,8 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     standalone = home.name in ('DisgaeaD2Recomp-Standalone', 'DisgaeaD2Recomp-Graphics-Preview')
     clean = standalone or home.name == 'DisgaeaD2Recomp-ISO-Clean'
     title_source = 'Disgaea D2 • ' + ('Windows • Stable • ' + version if official else ('Standalone • ' if standalone else 'Teste ISO limpo • ' if clean else 'Windows Launcher • ') + version)
+    if Path(home).parent.name == 'dados-teste':   # test channel: a separate profile next to the executable
+        title_source += ' • TESTE'
     app.title(translate(title_source))
     app.geometry('1040x680')
     app.minsize(920, 640)
@@ -494,7 +496,8 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
             save_settings(home, get_settings())
         except (OSError, ValueError) as error:
             messagebox.showerror('Configurações', str(error)); return
-        if not ready:
+        # An active European/Japanese build is not a US build: the ISO must still be prepared.
+        if not ready or config.get('profile') in ('eu100', 'jp130'):
             if not packages and not (home / ('hdd0/game/BLUS31313/USRDIR/Data/START_7.dat' if standalone else 'auxiliar-rpcs3/dev_hdd0/game/BLUS31313/USRDIR/Data/START_7.dat')).is_file():
                 choose_packages()
                 if not packages:

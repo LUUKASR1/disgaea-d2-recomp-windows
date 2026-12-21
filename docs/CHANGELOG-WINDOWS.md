@@ -1,5 +1,14 @@
+# 1.0.55 — SDK ps3recomp 0fe7dbf5 (v0.13.0+)
+
+- SDK atualizado em duas etapas (5244db92 v0.13.0, depois 0fe7dbf5); patch D2 reaplicado, 15 testes do upstream incompatíveis com as substituições do D2 listados em patches/SDK-TESTS-SKIP.txt.
+- Launcher: SDK com outra base regera e compila o jogo a partir da preparação ativa no Jogar (sem escolher arquivos), copiando gamedata/troféus.
+- Adaptadores do port (renderer D3D12, GCM, VFS da ISO) fixados no SDK novo e conferidos no CI (sdk-windows).
+- Conferência do SDK com git isolado em build_windows, build_iso_preview e sdk_upgrade.
+
 # 1.0.54 — Presets de qualidade gráfica
 
+- Save: menu do sistema ignora os botões por 600 ms (PS3_OVERLAY_INPUT_GUARD_MS) e só aceita depois de soltar; sobrescrever/apagar abrem em Não. Corrige o relato de save sobrescrito sem o menu aparecer.
+- Preparação: verificação do SDK (build_windows/sdk_upgrade) isolada da configuração git do PC, sem stdin/janela e com uma nova tentativa em 0xC000013A; ISO USA prepara mesmo com perfil europeu/japonês ativo.
 - Launcher: aba Vídeo ganhou "Qualidade gráfica" (Nativo, Nítido 2x com supersampling, FSR 1 Qualidade/Equilibrado/Desempenho, Personalizado). Os presets só escolhem a resolução interna e o upscaler a partir da resolução de saída; mexer nas opções manuais volta para Personalizado.
 - Diagnóstico: opção "Gravar tempo dos quadros" (D2_FRAME_LOG) registra cada engasgo, separando tempo do jogo e tempo dentro do Present, e um resumo a cada 5 s. Cada engasgo também traz o tempo de CPU da thread do jogo e do processo, para separar "calculando" de "esperando" (GPU, disco, trava).
 - Cache em disco de shaders (DXBC) e pipelines (blob do driver) compilados durante o jogo: D2_SHADER_CACHE_DIR. Qualquer falha (arquivo ausente/corrompido, driver novo) recompila como antes. Botão "Limpar cache de shaders" na aba Vídeo.
