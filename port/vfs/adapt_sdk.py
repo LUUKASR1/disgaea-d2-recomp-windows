@@ -12,11 +12,11 @@ import sys
 
 INPUTS = {
     'runtime/ppu/ppu_fs.cpp': 'fa1aa0afbe5ba393300108cefda2986b27d927b9aae4e873da0d611f6c9b8a81',
-    'runtime/syscalls/sys_fs.c': '11c53049290d2619f697856c350d445d77424304a3166d41ac6209a4f3ec0566',
+    'runtime/syscalls/sys_fs.c': '18a4cc65c82e268ed8b99a6f2b7be5552136d86fc95f98e38dc96c8f2cface12',
     'libs/codec/cellPngDec.c': '7df1bfed294a2d47a65219d54f0e9a99cc55e1354a82201640508b6b1d69def6',
     'libs/codec/cellJpgDec.c': '0d0136e0ce3e1593068c7cf640c707456643cce0fdbd0b4e1ab30945349012d0',
     'libs/codec/cellGifDec.c': '55b9717393d938c23711c36761ef204b82a5ea3b15c021213999342cb61d1b79',
-    'libs/filesystem/cellFs.c': '84501bc5065f28bfc4ccad740d2e3c233d5a54c4ce247f0db1c4a7e1efa5206c',
+    'libs/filesystem/cellFs.c': '8019b697b13ee9526f3d982b6a1eaf11aef62a9dd4a5efbb1d5eb3c73547d58d',
 }
 OPERATIONS = {
     'Open': 'OPEN', 'Close': 'CLOSE', 'Read': 'READ', 'Write': 'WRITE',
