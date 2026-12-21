@@ -19,33 +19,21 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_windows import PROFILES, verify_generation
+from build_windows import PROFILES, isolated_git, sdk_worktree_tree, verify_generation
 
 RUNTIME_PREFIXES = ('runtime/', 'libs/')
 
 
 def _git(sdk, *args, env=None, input_bytes=None):
-    # Same isolation as build_windows: the player's git settings never change the tree, and a git interrupted by
-    # its console (0xC000013A) is retried once.
+    if input_bytes is None:
+        return isolated_git(sdk, *args, env=env).strip()
     env = dict(os.environ if env is None else env, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
-    command = ['git', '-C', str(sdk), '-c', 'core.fsmonitor=false', '-c', 'core.autocrlf=false', *map(str, args)]
-    for attempt in (1, 2):
-        result = subprocess.run(command, env=env, input=input_bytes,
-                                stdin=None if input_bytes is not None else subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-        if result.returncode != 0xC000013A or attempt == 2: break
-    if result.returncode:
-        raise subprocess.CalledProcessError(result.returncode, command, result.stdout, result.stderr)
-    return result.stdout.decode().strip()
+    return subprocess.run(['git', '-C', str(sdk), '-c', 'core.autocrlf=false', *map(str, args)], env=env, input=input_bytes,
+                          check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout.decode().strip()
 
 
 def _tree_of_worktree(sdk, base, env):
-    with tempfile.TemporaryDirectory() as temporary:
-        local = dict(env, GIT_INDEX_FILE=str(Path(temporary) / 'verify.index'))
-        _git(sdk, 'read-tree', base, env=local)
-        _git(sdk, 'add', '-A', env=local)
-        return _git(sdk, 'write-tree', env=local)
+    return sdk_worktree_tree(sdk, base, env)
 
 
 def _tree_from_patch(sdk, base, patch, env):
