@@ -1,6 +1,7 @@
 import json
 from pathlib import Path, PureWindowsPath
 import os
+import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -45,6 +46,21 @@ class PortableToolsTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, 'incompleto'):
                     portable_tools.ensure_tool(root, 'test', download, lambda text: None)
                 self.assertEqual((target / 'old.txt').read_text(), 'preserve')
+
+    def test_deep_entries_extract_past_the_windows_path_limit(self):
+        deep = 'python/lib/site-packages/' + 'n' * 80 + '/' + 'm' * 80 + '.so'
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder) / ('u' * 60)
+            with patch.dict(portable_tools.TOOLS, {'test': ('https://example.test/archive', 'a' * 64, 'kit', ('bin/tool.exe',))}):
+                def download(url, path, sha):
+                    with zipfile.ZipFile(path, 'w') as package:
+                        package.writestr('kit/bin/tool.exe', b'tool')
+                        package.writestr('kit/' + deep, b'deep')
+                target = portable_tools.ensure_tool(home, 'test', download, lambda text: None)
+            self.assertTrue((target / 'bin/tool.exe').is_file())
+            self.assertEqual(portable_tools.long_path(target / deep).read_bytes(), b'deep')
+            self.assertEqual([p.name for p in target.parent.iterdir()], [target.name])
+            shutil.rmtree(portable_tools.long_path(home))
 
     def test_complete_tools_reused_without_download(self):
         with tempfile.TemporaryDirectory() as tmp:
