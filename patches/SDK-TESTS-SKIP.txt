@@ -34,3 +34,10 @@ test_ppu_guest_call_stack.py  D2 keeps its own per-thread callback stacks (ppu_l
 test_ppu_prio_start.py  D2 keeps its PPU thread lifecycle (guest worker registry); PS3_PRIO_START not taken
 test_ppu_stack_info.py  D2 keeps its PPU thread lifecycle (guest worker registry)
 test_spu_dma_repeat.py  D2 keeps its opt-in repeated-DMA watchdog (no 2 ms back-off)
+test_gcm_flip_status.py  D2 keeps its own GCM flip queue (upstream v0.19 flip status changes not taken)
+test_guest_call_completion.py  D2 keeps its own per-thread callback stacks (ppu_loader)
+test_lwmutex_semantics.py  D2 keeps its own sysPrxForUser lwmutex/lwcond (the harness expects upstream's lock word)
+test_lwmutex_trylock_busy.py  D2 keeps its own sysPrxForUser lwmutex (it already answers CELL_EBUSY 0x8001000A)
+test_pamf_uninit_reader.py  D2 keeps its own cellPamf (movie player)
+test_ppu_fs_errors.py  edat_resolve_key (D2 EDAT cache) not linked by the harness; the error codes themselves are in
+test_ppu_primary_priority.py  D2 keeps its ppu_loader and PPU thread lifecycle (primary thread priority not taken)
