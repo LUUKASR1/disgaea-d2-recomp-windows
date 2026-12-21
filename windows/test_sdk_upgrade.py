@@ -24,15 +24,15 @@ class SdkUpgradeTests(unittest.TestCase):
         upstream = root / 'upstream'
         (upstream / 'runtime').mkdir(parents=True)
         (upstream / 'tools').mkdir()
-        (upstream / 'runtime/loader.cpp').write_text('base\n')
-        (upstream / 'tools/lifter.py').write_text('lift\n')
+        (upstream / 'runtime/loader.cpp').write_bytes(b'base\n')
+        (upstream / 'tools/lifter.py').write_bytes(b'lift\n')
         git(root, 'init', '-q', str(upstream))
         git(upstream, '-c', 'user.email=t@t', '-c', 'user.name=t', 'add', '-A')
         git(upstream, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '-m', 'base')
         base = git(upstream, 'rev-parse', 'HEAD')
 
         def patch_and_tree(path, text):
-            (upstream / path).write_text(text)
+            (upstream / path).write_bytes(text.encode())  # LF, as the SDK is checked out
             diff = subprocess.run(['git', '-C', str(upstream), 'diff', '--binary'], check=True,
                                   stdout=subprocess.PIPE).stdout
             git(upstream, 'add', '-A')
@@ -43,7 +43,7 @@ class SdkUpgradeTests(unittest.TestCase):
         patch_a, tree_a = patch_and_tree('runtime/loader.cpp', 'slow\n')
         patch_b, tree_b = patch_and_tree(new_file, new_text)
         workspace, source = root / 'workspace', root / 'source'
-        subprocess.run(['git', 'clone', '-q', str(upstream), str(workspace / 'ps3recomp')], check=True)
+        subprocess.run(['git', 'clone', '-q', '-c', 'core.autocrlf=false', str(upstream), str(workspace / 'ps3recomp')], check=True)  # like bootstrap_windows
         sdk = workspace / 'ps3recomp'
         (root / 'a.diff').write_bytes(patch_a)
         git(sdk, 'apply', '--index', str(root / 'a.diff'))

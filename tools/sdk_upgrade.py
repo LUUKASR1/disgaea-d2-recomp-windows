@@ -25,8 +25,19 @@ RUNTIME_PREFIXES = ('runtime/', 'libs/')
 
 
 def _git(sdk, *args, env=None, input_bytes=None):
-    return subprocess.run(['git', '-C', str(sdk), *map(str, args)], env=env, input=input_bytes, check=True,
-                          stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout.decode().strip()
+    # Same isolation as build_windows: the player's git settings never change the tree, and a git interrupted by
+    # its console (0xC000013A) is retried once.
+    env = dict(os.environ if env is None else env, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
+    command = ['git', '-C', str(sdk), '-c', 'core.fsmonitor=false', '-c', 'core.autocrlf=false', *map(str, args)]
+    for attempt in (1, 2):
+        result = subprocess.run(command, env=env, input=input_bytes,
+                                stdin=None if input_bytes is not None else subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        if result.returncode != 0xC000013A or attempt == 2: break
+    if result.returncode:
+        raise subprocess.CalledProcessError(result.returncode, command, result.stdout, result.stderr)
+    return result.stdout.decode().strip()
 
 
 def _tree_of_worktree(sdk, base, env):
