@@ -60,3 +60,4 @@ test_ppu_put_store_kick.py  D2 keeps its ppu_loader (cellGcm_put_on_store is a n
 test_ppu_resv_open_count.py  D2 keeps its ppu_loader; guest_poll not linked by the harness
 test_ppu_resv_registry.py  D2 keeps its ppu_loader; guest_poll not linked by the harness
 test_ppu_thread_syscall_slots.py  D2 keeps its PPU thread lifecycle (guest worker registry)
+test_d3d12_drop_stats.py  D2 keeps its own D3D12 renderer (the vtable drop counters are not taken)

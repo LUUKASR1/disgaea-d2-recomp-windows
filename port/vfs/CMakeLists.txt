@@ -47,6 +47,10 @@ if(D2_ISO_SDK_DIR)
         "${D2_ISO_GENERATED}/ppu_fs.cpp"
         "${D2_ISO_GENERATED}/sys_fs.c"
         "${D2_ISO_GENERATED}/cellFs.c")
+    # SDK v0.19+: PS3_DEV_FLASH roots, called by sys_fs and ppu_fs.
+    if(EXISTS "${D2_ISO_SDK_DIR}/runtime/platform/ps3_dev_flash.c")
+        target_sources(d2_iso_sdk_check PRIVATE "${D2_ISO_SDK_DIR}/runtime/platform/ps3_dev_flash.c")
+    endif()
     target_compile_features(d2_iso_sdk_check PRIVATE cxx_std_20)
     target_include_directories(d2_iso_sdk_check PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk_stub"
