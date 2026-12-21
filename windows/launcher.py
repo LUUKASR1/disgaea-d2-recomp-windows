@@ -18,10 +18,13 @@ import uuid
 
 ROOT = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parents[1]))
 OFFICIAL_RELEASE = (ROOT / 'vendor/official-release.json').is_file()
-VERSION = '1.0.54' if OFFICIAL_RELEASE else '0.1.51-vulkan-mixed-sequence-preview'
+VERSION = '1.0.55' if OFFICIAL_RELEASE else '0.1.51-vulkan-mixed-sequence-preview'
 _standalone = '--standalone-test' in sys.argv or (ROOT / 'vendor/standalone.json').is_file()
 _clean_iso = '--iso-clean-test' in sys.argv or (getattr(sys, 'frozen', False) and 'ISO-Clean' in Path(sys.executable).stem)
-HOME = Path(os.environ.get('LOCALAPPDATA', Path.home())) / (
+# Test channel (package_launcher.py --test-channel): everything lives in 'dados-teste' next to the executable,
+# so testing a new SDK never touches the player's real profile, saves or trophies in LOCALAPPDATA.
+TEST_CHANNEL = getattr(sys, 'frozen', False) and (ROOT / 'vendor/test-channel.json').is_file()
+HOME = (Path(sys.executable).resolve().parent / 'dados-teste' if TEST_CHANNEL else Path(os.environ.get('LOCALAPPDATA', Path.home()))) / (
     'DisgaeaD2Recomp-Graphics-Preview' if (ROOT / 'vendor/graphics.json').is_file() else 'DisgaeaD2Recomp-Standalone' if _standalone else 'DisgaeaD2Recomp-ISO-Clean' if _clean_iso else 'DisgaeaD2Recomp')
 ELF_SHA = '0ec183e580a270b0bb1b3a554794a9e4ec2d57a2be251ebdcf81fe21b78d225c'
 # European disc/update executable (BLES01939). Same code layout as the US 1.00 build; preview support.
@@ -778,6 +781,43 @@ class Backend:
                 digest(repo / 'work/v140/EBOOT.elf') == ELF_SHA):
             self.save(config)
 
+    def sdk_base_changed(self, config):
+        """True when this launcher's SDK has another upstream base than the active preparation (an in-place runtime
+        update is not possible, the game code must be generated again)."""
+        try:
+            new = json.loads((ROOT / 'payload/patches/SDK-WINDOWS.lock').read_text(encoding='utf-8'))
+            old = json.loads((Path(config['workspace']) / 'patches/SDK-WINDOWS.lock').read_text(encoding='utf-8'))
+            return (new['repository'], new['base']) != (old['repository'], old['base'])
+        except (OSError, ValueError, KeyError, TypeError):
+            return False
+
+    def rebuild_workspace(self, config):
+        """New SDK base: generate and compile the game again from the executable already inside the active
+        preparation, so the player chooses no files again. The old preparation is kept until the new one is ready;
+        saves live in hdd0 and the trophies are copied over."""
+        name = profile_name(config)
+        old = Path(config['workspace'])
+        elf = profile_files(config, old)[1]
+        expected = {'us140': ELF_SHA, 'eu100': EU_ELF_SHA, 'jp130': JP_ELF_SHA}[name]
+        if not elf.is_file() or digest(elf) != expected:
+            raise RuntimeError('A preparação atual não tem o executável do jogo; prepare o jogo novamente.')
+        env = self.compiler_environment()
+        repo = self.home / ('builds/' + {'us140': '', 'eu100': 'eu-', 'jp130': 'jp-'}[name] + uuid.uuid4().hex)
+        self.notify('SDK novo: gerando e compilando o jogo de novo a partir da sua preparação (sem escolher arquivos).')
+        shutil.copytree(ROOT / 'payload', repo)
+        self.run([sys.executable, repo / 'tools/bootstrap_windows.py'], env, label='Preparar SDK Windows (atualização)')
+        command = [sys.executable, repo / 'tools/build_windows.py', '--profile', name, '--elf', elf,
+                   '--json-include', ROOT / 'vendor/include', '--jobs', '4']
+        if config.get('native_iso'):
+            command.append('--iso-vfs')
+        self.run(command, env, label='Gerar e compilar jogo (atualização do SDK)')
+        if (old / 'gamedata').is_dir():
+            shutil.copytree(old / 'gamedata', repo / 'gamedata', dirs_exist_ok=True)
+        updated = dict(config, workspace=str(repo))
+        self.save(updated)
+        self.notify('Jogo atualizado para o SDK novo.')
+        return updated
+
     def graphics_runtime(self, config):
         source = ROOT / 'payload'
         identity = build_source_signature(source) + digest(source / 'tools/build_iso_preview.py') + str(Path(config['workspace']).resolve())
@@ -792,6 +832,8 @@ class Backend:
 
     def play(self, iso_path=None, iso_executable=None, iso_root=None):
         config = json.loads((self.home / 'build-atual.json').read_text(encoding='utf-8'))
+        if self.sdk_base_changed(config):
+            config = self.rebuild_workspace(config)
         repo = Path(config['workspace'])
         if iso_path is None and config.get('iso_path'):
             iso_path = Path(config['iso_path'])
@@ -916,7 +958,7 @@ def main():
             if not (ROOT / 'windows/assets' / asset).is_file():
                 raise RuntimeError('Arte do launcher ausente: ' + asset)
         if OFFICIAL_RELEASE:
-            if VERSION != '1.0.54' or not _standalone or HOME.name != 'DisgaeaD2Recomp-Graphics-Preview':
+            if VERSION != '1.0.55' or not _standalone or HOME.name != 'DisgaeaD2Recomp-Graphics-Preview':
                 raise RuntimeError('Official release identity/profile mismatch')
         (HOME / 'self-test-ok.txt').parent.mkdir(parents=True, exist_ok=True)
         (HOME / 'self-test-ok.txt').write_text('OK')

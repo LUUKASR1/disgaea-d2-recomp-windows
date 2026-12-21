@@ -9,9 +9,12 @@ import urllib.request
 
 onefile = '--onefile' in sys.argv
 official = '--official' in sys.argv
+test_channel = '--test-channel' in sys.argv
 if official and not onefile:
     raise RuntimeError('Official releases require --onefile.')
 package_name = 'DisgaeaD2Launcher-HUD-Output-Preview' if onefile and not official else 'DisgaeaD2Launcher'
+if test_channel:
+    package_name = 'DisgaeaD2Launcher-Teste'
 
 root = Path(__file__).resolve().parents[1]
 staging = root / 'launcher-package'
@@ -38,8 +41,10 @@ vendor = staging / 'vendor'
 if onefile:
     (vendor / 'standalone.json').write_text(json.dumps({'version': 1}), encoding='utf-8')
     (vendor / 'graphics.json').write_text(json.dumps({'version': 1}), encoding='utf-8')
+if test_channel:
+    (vendor / 'test-channel.json').write_text(json.dumps({'version': 1}), encoding='utf-8')
 if official:
-    (vendor / 'official-release.json').write_text(json.dumps({'version': '1.0.54', 'graphics_api': 'd3d12'}), encoding='utf-8')
+    (vendor / 'official-release.json').write_text(json.dumps({'version': '1.0.55', 'graphics_api': 'd3d12'}), encoding='utf-8')
 for name in ('cmake', 'ninja'):
     tool = shutil.which(name)
     if not tool:
@@ -69,12 +74,12 @@ version_file.write_text('''VSVersionInfo(
     StringFileInfo([StringTable('040904B0', [
       StringStruct('CompanyName', 'Disgaea D2 PC Port (open source community project)'),
       StringStruct('FileDescription', 'Disgaea D2 PC Port launcher'),
-      StringStruct('FileVersion', '1.0.54.0'),
+      StringStruct('FileVersion', '1.0.55.0'),
       StringStruct('InternalName', 'DisgaeaD2Launcher'),
       StringStruct('LegalCopyright', 'Open source, see LICENSE. No game content is included.'),
       StringStruct('OriginalFilename', 'DisgaeaD2Launcher.exe'),
       StringStruct('ProductName', 'Disgaea D2 PC Port'),
-      StringStruct('ProductVersion', '1.0.54')])]),
+      StringStruct('ProductVersion', '1.0.55')])]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])
   ]
 )

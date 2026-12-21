@@ -1,0 +1,95 @@
+name: Pinned SDK on Windows (bootstrap, runtime build, lifter tests)
+# Every change to the SDK pin or the D2 patch: fetch the SDK exactly as the launcher does
+# (tools/bootstrap_windows.py checks the patch checksum and the resulting tree), compile the runtime
+# with the launcher's portable llvm-mingw (what players use) and run the lifter suites, including the instruction conformance run. No game files.
+on:
+  push:
+    branches: [eu-preview, main]
+    paths: ['patches/SDK-WINDOWS.lock', 'patches/SDK-TESTS-SKIP.txt', 'patches/ps3recomp-d2-windows.diff', 'tools/bootstrap_windows.py', 'tools/package_launcher.py', '.github/workflows/sdk-windows.yml']
+  pull_request:
+    paths: ['patches/SDK-WINDOWS.lock', 'patches/SDK-TESTS-SKIP.txt', 'patches/ps3recomp-d2-windows.diff', 'tools/bootstrap_windows.py', 'tools/package_launcher.py', '.github/workflows/sdk-windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sdk-windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  sdk:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r tools/requirements-lifts.txt cmake==3.31.6 ninja==1.11.1.4
+      - name: Fetch and verify the pinned SDK (same steps as the launcher)
+        run: python tools/bootstrap_windows.py sdk
+      - name: Port adapters accept this SDK (pinned renderer, GCM pacing, ISO filesystem)
+        shell: bash
+        run: |
+          python port/graphics/adapt_graphics.py sdk/libs/video/rsx_d3d12_backend.c "$RUNNER_TEMP/rsx_d3d12_backend.c"
+          python port/graphics/adapt_pacing.py sdk/libs/video/cellGcmSys.c "$RUNNER_TEMP/cellGcmSys.c"
+          python port/vfs/adapt_sdk.py sdk "$RUNNER_TEMP/vfs"
+      - name: Fetch the launcher's portable compiler (pinned llvm-mingw, same download and checksum)
+        shell: bash
+        run: |
+          python - <<'PY' >> "$GITHUB_PATH"
+          import sys
+          sys.path.insert(0, 'windows')
+          from portable_tools import ensure_tool
+          from launcher import download
+          print(ensure_tool('portable-tools', 'llvm', download, lambda text: None) / 'bin')
+          PY
+      - name: Compile the SDK runtime with the players' compiler
+        shell: bash
+        run: |
+          cmake -S sdk -B sdk-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=x86_64-w64-mingw32-clang -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-clang++ \
+            -DCMAKE_RC_COMPILER=x86_64-w64-mingw32-windres \
+            "-DCMAKE_C_FLAGS=-D_WIN32_WINNT=0x0A00 -fms-extensions" "-DCMAKE_CXX_FLAGS=-D_WIN32_WINNT=0x0A00 -fms-extensions"
+          cmake --build sdk-build
+      - name: Lifter suites (instruction conformance included)
+        shell: bash
+        env:
+          CI: "1"
+        run: |
+          set -e
+          cd sdk
+          skip=$(grep -v '^#' ../patches/SDK-TESTS-SKIP.txt | awk 'NF {print $1}')
+          for test in tools/test_*.py; do
+            if echo "$skip" | grep -qx "$(basename "$test")"; then echo "--- skip $test (patches/SDK-TESTS-SKIP.txt)"; continue; fi
+            echo "--- $test"
+            python "$test"
+          done
+  test-launcher:
+    # A launcher with this SDK for testing on a real PC: official channel (DirectX 12), but every file goes to
+    # 'dados-teste' next to the executable, so the player's installed profile, saves and trophies stay untouched.
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r tools/requirements-lifts.txt pyinstaller==6.22.0 py7zr==1.0.0 cmake==3.31.6 ninja==1.11.1.4
+      - name: Package the test launcher
+        run: python tools/package_launcher.py --onefile --official --test-channel
+      - name: Self-test, isolated from LOCALAPPDATA
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path dist/DisgaeaD2Launcher-Teste.exe).Path
+          $process = Start-Process $exe -ArgumentList '--self-test' -PassThru
+          if (!$process.WaitForExit(300000)) { Stop-Process -Id $process.Id -Force; throw 'self-test timed out' }
+          $process.Refresh()
+          if ($process.ExitCode -ne 0) { throw "self-test failed: $($process.ExitCode)" }
+          if (!(Test-Path 'dist/dados-teste/DisgaeaD2Recomp-Graphics-Preview/self-test-ok.txt')) { throw 'Test channel did not write next to the executable' }
+          if (Test-Path "$env:LOCALAPPDATA/DisgaeaD2Recomp-Graphics-Preview/self-test-ok.txt") { throw 'Test channel wrote into LOCALAPPDATA' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DisgaeaD2Launcher-Teste-SDK
+          path: dist/DisgaeaD2Launcher-Teste.exe
+          if-no-files-found: error
