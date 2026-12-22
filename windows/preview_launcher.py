@@ -72,9 +72,13 @@ def main():
             other = 'light' if ui.theme == 'dark' else 'dark'
             choose_theme(other)
             (out / other).mkdir(exist_ok=True)
-            for page, name in [('Início', 'inicio'), ('Novidades', 'novidades'), ('Vídeo', 'video'), ('Arquivos e suporte', 'capturas')]:
-                show(page); app.update(); app.update_idletasks()
-                capture(app, out / other / (name + '.png'))
+            for language in ('en', 'pt-BR'):
+                choose_language(language)
+                target = out / other if language == 'pt-BR' else out / other / language
+                target.mkdir(exist_ok=True)
+                for page, name in [('Início', 'inicio'), ('Novidades', 'novidades'), ('Vídeo', 'video'), ('Arquivos e suporte', 'capturas')]:
+                    show(page); app.update(); app.update_idletasks()
+                    capture(app, target / (name + '.png'))
             # Glass ISO picker, with a few sparse placeholder files so the list is populated.
             from glass_picker import GlassIsoPicker
             isos = Path(root) / 'ISOs'
