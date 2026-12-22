@@ -2,7 +2,7 @@
 
 Lançamento oficial do projeto comunitário que roda **Disgaea D2: A Brighter Darkness (PS3)** recompilado, agora no **Windows** (DirectX 12) **e no Android** (Vulkan). É uma **adição** ao que já existia: tudo da [1.0.0](RELEASE-1.0.0.md) e da [1.0.2](RELEASE-1.0.2.md) continua valendo, e o launcher atualiza por cima da instalação atual sem apagar saves nem configurações.
 
-![Launcher do Windows](https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/03146694be21e4c2a3b1980aa553e72b33c69688/docs/images/launcher-inicio.png)
+![Launcher do Windows](https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/1456f655531939874957a5b19a9d829df404b30d/docs/images/launcher-inicio.png)
 ![App Android](https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/03146694be21e4c2a3b1980aa553e72b33c69688/docs/images/android/00-tela-inicial.jpg)
 
 > **Projeto em melhoria contínua.** Ainda estamos melhorando o jogo, o launcher e o app Android todos os dias. **Qualquer ajuda é bem-vinda**: testes em outros aparelhos e versões do jogo, relatórios de erro (com o log), capturas de tela, tradução e código. Abra uma *issue* ou um *pull request* neste repositório.
