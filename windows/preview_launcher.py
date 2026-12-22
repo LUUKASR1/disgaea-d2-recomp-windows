@@ -1,5 +1,6 @@
 """CI-only preview of the actual Tk UI, with an empty temporary profile."""
 from pathlib import Path
+import os
 import subprocess
 import tempfile
 import sys
@@ -28,9 +29,9 @@ $bitmap.Dispose()
 
 
 def main():
-    out = Path('launcher-previews'); out.mkdir(exist_ok=True)
+    official = '--official' in sys.argv
+    out = Path(os.environ.get('D2_PREVIEW_DIR', 'launcher-previews')); out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as root:
-        official = '--official' in sys.argv
         app, show = run_gui(Backend, Path(root) / 'DisgaeaD2Recomp-Graphics-Preview', RELEASE_VERSION if official else VERSION, lambda directory: False, preview=True, official=official)
         try:
             translate, choose_language = app._launcher_i18n
@@ -91,7 +92,7 @@ def main():
                 picker.win.update(); picker.win.update_idletasks()
                 assert picker.rows, 'ISO list was not populated'
                 assert picker.confirm_button._enabled, 'Valid ISO did not enable the confirm button'
-                capture(picker.win, out / ('iso-vidro-en.png' if language == 'en' else 'iso-vidro.png'))
+                capture(picker.win, out / ('iso-vidro.png' if language == 'pt-BR' else 'iso-vidro-' + language + '.png'))
                 picker.cancel()
             choose_language('pt-BR')
             assert app._launcher_get_settings() == original_settings
