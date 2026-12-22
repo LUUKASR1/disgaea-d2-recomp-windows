@@ -91,7 +91,7 @@ def main():
                 picker.win.update(); picker.win.update_idletasks()
                 assert picker.rows, 'ISO list was not populated'
                 assert picker.confirm_button._enabled, 'Valid ISO did not enable the confirm button'
-                capture(picker.win, out / ('iso-vidro-en.png' if language == 'en' else 'iso-vidro.png'))
+                capture(picker.win, out / ('iso-vidro.png' if language == 'pt-BR' else 'iso-vidro-' + language + '.png'))
                 picker.cancel()
             choose_language('pt-BR')
             assert app._launcher_get_settings() == original_settings
