@@ -5,8 +5,10 @@ import os
 from pathlib import Path
 import queue
 import sys
+import re
 import threading
 import tkinter as tk
+import tkinter.font as tkfont
 from tkinter import ttk, filedialog as raw_filedialog, messagebox as raw_messagebox
 import shutil
 import webbrowser
@@ -324,6 +326,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     content.pack(fill='both', expand=True)
     pages, bodies, canvases, nav_buttons = {}, {}, {}, {}
     active_page = ['Início']
+    page_hooks = []   # called with the page name each time a page is shown
 
     def show(name):
         for page in pages.values():
@@ -333,8 +336,10 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         canvases[name].yview_moveto(0)
         for key, widget in nav_buttons.items():
             widget.select(key == name)
+        for hook in page_hooks:
+            hook(name)
 
-    for name in ('Início', 'Vídeo', 'Controles', 'Preparação', 'Arquivos e suporte'):
+    for name in ('Início', 'Novidades', 'Vídeo', 'Controles', 'Preparação', 'Arquivos e suporte'):
         page = tk.Frame(content, bg=BG)
         pages[name] = page
         canvas = tk.Canvas(page, bg=BG, highlightthickness=0)
@@ -347,7 +352,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         body.bind('<Configure>', lambda event, c=canvas: c.configure(scrollregion=c.bbox('all')))
         canvas.bind('<Configure>', lambda event, c=canvas, i=item: c.itemconfigure(i, width=event.width))
         bodies[name], canvases[name] = body, canvas
-        nav = CartoonButton(sidebar, art, 22, 294 + 52 * len(nav_buttons), 'nav', name, lambda n=name: show(n), 10, '#704006',
+        nav = CartoonButton(sidebar, art, 22, 294 + 47 * len(nav_buttons), 'nav', name, lambda n=name: show(n), 10, '#704006',
                             shift=0, alt=('navs', '#56102a'))
         side_cartoon.append(nav)
         nav_buttons[name] = nav
@@ -589,11 +594,20 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         messagebox.showinfo('Como usar meu save', translate(SAVE_HELP).format(path=save_directory(home)))
 
     page = bodies['Início']
-    label(page, variable=update_status, size=10, color=GOLD)
+    # Notice banner: a newer launcher is out, or this one was just updated. Hidden otherwise.
+    banner = tk.Frame(page, bg='#3a1030', padx=14, pady=9, highlightthickness=2, highlightbackground='#ffb000')
+    banner_text = TextVariable(value='')
+    tk.Label(banner, textvariable=banner_text, bg='#3a1030', fg='#ffd36b', font=('Segoe UI', 11, 'bold'),
+             anchor='w', justify='left', wraplength=520).pack(side='left', fill='x', expand=True)
+    banner_button = tk.Button(banner, text='Ver novidades', command=lambda: show('Novidades'), relief='flat', bd=0,
+                              bg='#ffb000', fg='#3a1030', activebackground='#ffd36b', cursor='hand2',
+                              font=('Segoe UI', 10, 'bold'), padx=14, pady=5)
+    banner_button.pack(side='right')
     # Home: in-game screenshot banner with the Disgaea logo and cartoon buttons drawn on the canvas. Each CartoonButton is also a real
     # (never shown) Tk button, so text translation, enabling/disabling and tests keep working through the normal widget API.
     hero = tk.Canvas(page, width=760, height=430, bg=BG, highlightthickness=0)
     hero.pack(anchor='w', pady=(0, 10))
+    banner_anchor = hero
     hero_image = hero.create_image(0, 0, image=hero_images[0], anchor='nw')
     hero_glass = hero.create_image(8, 10, image=glass_overlay, anchor='nw', state='hidden')
     hero.create_image(22, 26, image=logo_game, anchor='nw')
@@ -823,6 +837,115 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     button(page, '▶  PREPARAR E JOGAR', play, True)
     label(page, 'Na primeira execução, as ferramentas são baixadas e a build é criada automaticamente. Depois, Jogar reutiliza sua build local.', 10, MUTED)
 
+    # Novidades: what changed in this launcher, and the newer release when the update check finds one.
+    from update_checker import news_sections, seen_version, save_seen_version
+    def bundled_notes():
+        try:
+            from launcher import ROOT as launcher_root, RELEASE_VERSION
+        except ImportError:
+            return ''
+        for path in (launcher_root / 'payload/NOVIDADES.md', launcher_root / 'docs' / ('RELEASE-' + RELEASE_VERSION + '.md')):
+            try:
+                return path.read_text(encoding='utf-8')
+            except OSError:
+                pass
+        return ''
+
+    def news_text(parent):
+        widget = tk.Text(parent, wrap='word', bg=CARD, fg=TEXT, relief='flat', bd=0, highlightthickness=0,
+                         font=('Segoe UI', 10), height=3, cursor='arrow', padx=0, pady=2, takefocus=0)
+        widget.tag_configure('h', font=('Segoe UI', 12, 'bold'), foreground=GOLD, spacing1=10, spacing3=4)
+        widget.tag_configure('p', spacing3=5, lmargin1=4, lmargin2=22)
+        widget.configure(state='disabled')
+        widget.pack(fill='x', pady=(0, 6))
+        widget.bind('<Configure>', lambda event, w=widget: fit_text(w))
+        return widget
+
+    def fit_text(widget):
+        # Height is set in lines of the body font; headings and paragraph spacing are taller, so measure pixels.
+        try:
+            pixels = widget.count('1.0', 'end-1c', 'update', 'ypixels')
+            pixels = pixels[0] if isinstance(pixels, tuple) else pixels or 0
+            line = tkfont.Font(font=widget.cget('font')).metrics('linespace')
+            widget.configure(height=max(1, -(-pixels // line)))
+        except tk.TclError:
+            pass
+
+    def fill_text(widget, sections):
+        widget.configure(state='normal')
+        widget.delete('1.0', 'end')
+        for heading, lines in sections:
+            if heading:
+                widget.insert('end', heading + '\n', 'h')
+            for line in lines:
+                widget.insert('end', line + '\n', 'p')
+        widget.configure(state='disabled')
+        fit_text(widget)
+
+    page = bodies['Novidades']
+    label(page, 'O QUE MUDOU', 10, GOLD, True)
+    label(page, 'Novidades', 28, bold=True)
+    label(page, 'O que chegou nesta versão do launcher e, quando houver, o que vem na próxima.', color=MUTED)
+    news_update = card(page)
+    news_update.configure(highlightbackground='#ffb000', highlightthickness=2)
+    update_title = TextVariable(value='')
+    label(news_update, variable=update_title, size=14, color=GOLD, bold=True)
+    update_text = news_text(news_update)
+    button(news_update, 'Baixar atualização no GitHub', download_update, True, while_playing=True)
+    label(news_update, 'A instalação é manual: feche o jogo e o launcher antes de executar o novo instalador.', 10, MUTED)
+    news_installed = card(page)
+    installed_title = TextVariable(value='Nesta versão ({version})'.format(version=version))
+    label(news_installed, variable=installed_title, size=14, color=GOLD, bold=True)
+    installed_text = news_text(news_installed)
+    news_update.pack_forget()
+
+    numeric_version = bool(re.fullmatch(r'\d+\.\d+\.\d+', version))
+    if numeric_version and seen_version(home) is None and not (home / 'build-atual.json').exists():
+        try:   # a fresh install has nothing "new" to announce
+            save_seen_version(home, version)
+        except OSError:
+            pass
+    news_state = {'unseen': numeric_version and seen_version(home) != version}
+    nav_news = nav_buttons['Novidades']
+    badge_x, badge_y = nav_news._x + nav_news._bw - 22, nav_news._y + 9
+    news_badge = sidebar.create_oval(badge_x - 7, badge_y - 7, badge_x + 7, badge_y + 7, fill=RED, outline='#ffffff',
+                                     width=2, state='hidden')
+
+    def render_news():
+        language = translate.language
+        installed = news_sections(bundled_notes(), language)
+        fill_text(installed_text, installed or [('', [translate('As notas desta versão estão na página do lançamento no GitHub.')])])
+        if update_state.get('url'):
+            newer = news_sections(update_state.get('notes', ''), language,
+                                  newer_than=version if numeric_version else None)
+            fill_text(update_text, newer or [('', [translate('Veja as notas completas na página do lançamento no GitHub.')])])
+
+    def refresh_notice():
+        available = bool(update_state.get('url'))
+        sidebar.itemconfigure(news_badge, state='normal' if available or news_state['unseen'] else 'hidden')
+        if available:
+            news_update.pack(fill='x', pady=9, before=news_installed)
+            update_title.set('Nova versão disponível: {version}'.format(version=update_state['version']))
+            banner_text.set('Nova versão disponível: {version}'.format(version=update_state['version']))
+        else:
+            news_update.pack_forget()
+            if news_state['unseen']:
+                banner_text.set('Launcher atualizado para {version}. Veja o que mudou.'.format(version=version))
+        if available or news_state['unseen']:
+            banner.pack(fill='x', pady=(0, 10), before=banner_anchor)
+        else:
+            banner.pack_forget()
+
+    def news_opened(name):
+        if name == 'Novidades' and news_state['unseen']:
+            news_state['unseen'] = False
+            try:
+                save_seen_version(home, version)
+            except OSError:
+                pass
+            refresh_notice()
+    page_hooks.append(news_opened)
+
     page = bodies['Arquivos e suporte']
     label(page, 'TUDO EM UM LUGAR', 10, GOLD, True)
     label(page, 'Arquivos e suporte', 28, bold=True)
@@ -925,6 +1048,9 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
             if kind == 'update_result':
                 update_state['busy'] = False
                 update_state['url'] = message['url'] if message['available'] else None
+                update_state['version'], update_state['notes'] = message['version'], message.get('notes', '')
+                render_news()
+                refresh_notice()
                 update_status.set('Nova versão disponível: {version}'.format(version=message['version'])
                     if message['available'] else 'Seu launcher está atualizado.')
                 download_button.configure(state='normal' if update_state['url'] and not busy else 'disabled')
@@ -995,10 +1121,12 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     app.protocol('WM_DELETE_WINDOW', close)
     bindings = widget_bindings(app, translate, excluded=(language_combo,))
     localized_variables = (firmware_text, package_text, mode, refresh_rate, upscaler,
-                           capture_goal, capture_status, status, build_status, summary, update_status)
+                           capture_goal, capture_status, status, build_status, summary, update_status,
+                           banner_text, update_title, installed_title)
     def apply_language():
         for binding in bindings:
             binding()
+        render_news()
         refresh_controls()
         for variable in localized_variables:
             variable.refresh()
@@ -1023,6 +1151,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         app._launcher_i18n = (translate, change_language)
         app._launcher_get_settings = get_settings
     apply_language()
+    refresh_notice()
     show('Início')
     poll()
     companion = []

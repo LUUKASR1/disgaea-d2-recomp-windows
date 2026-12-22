@@ -58,7 +58,7 @@ def main():
                 assert translate('Controles') in all_text(app), 'Controls navigation was not localized'
                 target = out if language == 'pt-BR' else out / language
                 target.mkdir(exist_ok=True)
-                for page, name in [('Início', 'inicio'), ('Vídeo', 'video'), ('Controles', 'controles'), ('Preparação', 'preparacao'), ('Arquivos e suporte', 'capturas')]:
+                for page, name in [('Início', 'inicio'), ('Novidades', 'novidades'), ('Vídeo', 'video'), ('Controles', 'controles'), ('Preparação', 'preparacao'), ('Arquivos e suporte', 'capturas')]:
                     show(page); app.update(); app.update_idletasks()
                     if page == 'Controles':
                         assert translate('Direcional / analógico esquerdo') in all_text(app)
