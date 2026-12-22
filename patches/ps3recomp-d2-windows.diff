@@ -980,10 +980,10 @@ index 00000000..47bcc537
 +}
 diff --git a/libs/codec/avc_decoder.cpp b/libs/codec/avc_decoder.cpp
 new file mode 100644
-index 00000000..94091c37
+index 00000000..5a852134
 --- /dev/null
 +++ b/libs/codec/avc_decoder.cpp
-@@ -0,0 +1,192 @@
+@@ -0,0 +1,412 @@
 +#include "avc_decoder.h"
 +#include "avc_packet.h"
 +#include <cstdlib>
@@ -1060,6 +1060,7 @@ index 00000000..94091c37
 +    }
 +    return status;
 +}
++extern "C" int avc_decoder_available(void) { return 1; }
 +extern "C" AvcDecoder* avc_decoder_create(void) { return new AvcDecoder; }
 +extern "C" int avc_decoder_flush(AvcDecoder* d)
 +{
@@ -1167,8 +1168,227 @@ index 00000000..94091c37
 +    if (d->frames.empty() || (!d->draining && d->frames.size() <= d->info.max_reorder)) return 0;
 +    *f = d->frames.front(); d->frames.pop_front(); return 1;
 +}
++#elif defined(_WIN32)
++/* Windows: the H.264 decoder that ships with Windows (Media Foundation), so nothing is downloaded or bundled.
++ * Everything is loaded at run time: Windows "N" editions lack Media Foundation and the game must still start
++ * (avc_decoder_available() lets the title skip its movies there). */
++#ifndef WIN32_LEAN_AND_MEAN
++#define WIN32_LEAN_AND_MEAN
++#endif
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#include <initguid.h>
++#include <windows.h>
++#include <mfapi.h>
++#include <mferror.h>
++#include <mfidl.h>
++#include <mftransform.h>
++#include <algorithm>
++#include <cstdio>
++#include <deque>
++#include <map>
++#include <vector>
++static const GUID kH264Decoder = {0x62ce7e72, 0x4c71, 0x4d20, {0xb1, 0x5d, 0x45, 0x28, 0x31, 0xa8, 0x7d, 0x9d}}; /* CLSID_CMSH264DecoderMFT */
++struct MfApi {
++    HRESULT (WINAPI* startup)(ULONG, DWORD) = nullptr;
++    HRESULT (WINAPI* media_type)(IMFMediaType**) = nullptr;
++    HRESULT (WINAPI* sample)(IMFSample**) = nullptr;
++    HRESULT (WINAPI* buffer)(DWORD, IMFMediaBuffer**) = nullptr;
++    HRESULT (WINAPI* com_init)(LPVOID, DWORD) = nullptr;
++    HRESULT (WINAPI* com_create)(REFCLSID, LPUNKNOWN, DWORD, REFIID, LPVOID*) = nullptr;
++    bool ready = false;
++    MfApi() {
++        HMODULE mf = LoadLibraryExW(L"mfplat.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
++        HMODULE ole = LoadLibraryExW(L"ole32.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
++        if (!mf || !ole) return;
++        startup = (decltype(startup))(void*)GetProcAddress(mf, "MFStartup");
++        media_type = (decltype(media_type))(void*)GetProcAddress(mf, "MFCreateMediaType");
++        sample = (decltype(sample))(void*)GetProcAddress(mf, "MFCreateSample");
++        buffer = (decltype(buffer))(void*)GetProcAddress(mf, "MFCreateMemoryBuffer");
++        com_init = (decltype(com_init))(void*)GetProcAddress(ole, "CoInitializeEx");
++        com_create = (decltype(com_create))(void*)GetProcAddress(ole, "CoCreateInstance");
++        ready = startup && media_type && sample && buffer && com_init && com_create &&
++                SUCCEEDED(startup(MF_VERSION, MFSTARTUP_LITE)); /* kept until the process ends */
++    }
++};
++static MfApi& mf_api() { static MfApi api; return api; }
++/* The decoder is free threaded, but every thread that touches COM has to join the apartment once. */
++static bool mf_thread() { static thread_local bool joined = false; if (!joined) { mf_api().com_init(nullptr, COINIT_MULTITHREADED); joined = true; } return true; }
++template <class T> static void mf_release(T*& p) { if (p) p->Release(); p = nullptr; }
++struct AvcDecoder {
++    IMFTransform* mft = nullptr;
++    std::vector<uint8_t> sps, pps;
++    std::deque<AvcFrame> frames;
++    struct Tag { uint64_t pts, dts, user; AvcSpsInfo info; };
++    std::map<int64_t, Tag> tags; /* sample time (100 ns) -> the AU's own values */
++    AvcSpsInfo info{};
++    AvcClock clock;
++    uint64_t au_count = 0, pictures = 0;
++    unsigned out_width = 0, out_height = 0, stride = 0, skipped = 0;
++    bool waiting_idr = true;
++};
++static IMFTransform* mf_decoder()
++{
++    if (!mf_api().ready || !mf_thread()) return nullptr;
++    IMFTransform* mft = nullptr;
++    return SUCCEEDED(mf_api().com_create(kH264Decoder, nullptr, CLSCTX_INPROC_SERVER, IID_IMFTransform, (void**)&mft)) ? mft : nullptr;
++}
++extern "C" int avc_decoder_available(void)
++{
++    static const bool available = [] { IMFTransform* mft = mf_decoder(); bool found = mft != nullptr; mf_release(mft); return found; }();
++    return available;
++}
++/* Pick NV12 and note the coded size; runs at start and whenever the stream format changes. */
++static HRESULT mf_output_type(AvcDecoder* d)
++{
++    IMFMediaType* type = nullptr;
++    for (DWORD i = 0; SUCCEEDED(d->mft->GetOutputAvailableType(0, i, &type)); i++) {
++        GUID subtype{};
++        if (SUCCEEDED(type->GetGUID(MF_MT_SUBTYPE, &subtype)) && IsEqualGUID(subtype, MFVideoFormat_NV12)) {
++            UINT64 size = 0; UINT32 stride = 0;
++            HRESULT hr = d->mft->SetOutputType(0, type, 0);
++            if (SUCCEEDED(hr) && SUCCEEDED(type->GetUINT64(MF_MT_FRAME_SIZE, &size))) {
++                d->out_width = (unsigned)(size >> 32); d->out_height = (unsigned)size;
++                d->stride = SUCCEEDED(type->GetUINT32(MF_MT_DEFAULT_STRIDE, &stride)) && (int32_t)stride > 0 ? stride : d->out_width;
++            }
++            mf_release(type); return hr;
++        }
++        mf_release(type);
++    }
++    return MF_E_INVALIDMEDIATYPE;
++}
++static HRESULT mf_open(AvcDecoder* d)
++{
++    d->mft = mf_decoder();
++    if (!d->mft) return E_NOINTERFACE;
++    IMFMediaType* type = nullptr;
++    HRESULT hr = mf_api().media_type(&type);
++    if (SUCCEEDED(hr)) hr = type->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
++    if (SUCCEEDED(hr)) hr = type->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264);
++    if (SUCCEEDED(hr)) hr = type->SetUINT64(MF_MT_FRAME_SIZE, ((UINT64)d->info.width << 32) | d->info.height);
++    if (SUCCEEDED(hr)) hr = d->mft->SetInputType(0, type, 0);
++    mf_release(type);
++    if (SUCCEEDED(hr)) hr = mf_output_type(d);
++    if (SUCCEEDED(hr)) hr = d->mft->ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0);
++    if (SUCCEEDED(hr)) hr = d->mft->ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0);
++    if (FAILED(hr)) mf_release(d->mft);
++    return hr;
++}
++static void mf_store(AvcDecoder* d, IMFSample* sample)
++{
++    LONGLONG time = 0; sample->GetSampleTime(&time);
++    IMFMediaBuffer* buffer = nullptr; BYTE* data = nullptr; DWORD bytes = 0;
++    if (FAILED(sample->ConvertToContiguousBuffer(&buffer))) return;
++    if (SUCCEEDED(buffer->Lock(&data, nullptr, &bytes))) {
++        AvcDecoder::Tag tag{(uint64_t)(time * 9 / 1000), UINT64_MAX, 0, d->info};
++        auto found = d->tags.find(time);
++        if (found != d->tags.end()) { tag = found->second; d->tags.erase(found); }
++        /* The coded height is a multiple of 16; the picture itself is what the SPS declares. */
++        unsigned w = std::min(tag.info.width, d->out_width) & ~1u, h = std::min(tag.info.height, d->out_height) & ~1u;
++        size_t rows = d->stride ? bytes / d->stride * 2 / 3 : 0; /* luma rows really in the buffer */
++        AvcFrame f{w, h, tag.info.frame_rate_code, tag.info.full_range, tag.info.matrix, tag.pts, tag.dts, tag.user, nullptr};
++        if (w && h && rows >= h) f.yuv = static_cast<uint8_t*>(std::malloc((size_t)w * h * 3 / 2));
++        if (f.yuv) {
++            const uint8_t* uv = data + rows * d->stride;
++            uint8_t *u = f.yuv + (size_t)w * h, *v = u + (size_t)w * h / 4;
++            for (unsigned y = 0; y < h; y++) std::memcpy(f.yuv + (size_t)y * w, data + (size_t)y * d->stride, w);
++            for (unsigned y = 0; y < h / 2; y++, uv += d->stride) for (unsigned x = 0; x < w / 2; x++) { *u++ = uv[x * 2]; *v++ = uv[x * 2 + 1]; }
++            d->frames.push_back(f); d->pictures++;
++        }
++        buffer->Unlock();
++    }
++    mf_release(buffer);
++}
++/* Take everything the decoder has ready. It already delivers pictures in display order. */
++static HRESULT mf_pull(AvcDecoder* d)
++{
++    for (;;) {
++        MFT_OUTPUT_STREAM_INFO stream{};
++        HRESULT hr = d->mft->GetOutputStreamInfo(0, &stream);
++        if (FAILED(hr)) return hr;
++        MFT_OUTPUT_DATA_BUFFER out{};
++        if (!(stream.dwFlags & (MFT_OUTPUT_STREAM_PROVIDES_SAMPLES | MFT_OUTPUT_STREAM_CAN_PROVIDE_SAMPLES))) {
++            IMFMediaBuffer* buffer = nullptr;
++            hr = mf_api().sample(&out.pSample);
++            if (SUCCEEDED(hr)) hr = mf_api().buffer(stream.cbSize, &buffer);
++            if (SUCCEEDED(hr)) hr = out.pSample->AddBuffer(buffer);
++            mf_release(buffer);
++            if (FAILED(hr)) { mf_release(out.pSample); return hr; }
++        }
++        DWORD status = 0;
++        hr = d->mft->ProcessOutput(0, 1, &out, &status);
++        if (SUCCEEDED(hr) && out.pSample) mf_store(d, out.pSample);
++        mf_release(out.pSample); mf_release(out.pEvents);
++        if (hr == MF_E_TRANSFORM_NEED_MORE_INPUT) return S_OK;
++        if (hr == MF_E_TRANSFORM_STREAM_CHANGE) { hr = mf_output_type(d); if (FAILED(hr)) return hr; continue; }
++        if (FAILED(hr)) return hr;
++    }
++}
++extern "C" AvcDecoder* avc_decoder_create(void) { return new AvcDecoder; }
++extern "C" int avc_decoder_flush(AvcDecoder* d)
++{
++    if (!d || !d->mft) return 0;
++    mf_thread();
++    HRESULT hr = d->mft->ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0);
++    if (SUCCEEDED(hr)) hr = mf_pull(d);
++    d->tags.clear();
++    return FAILED(hr) ? (int)hr : 0;
++}
++extern "C" void avc_decoder_destroy(AvcDecoder* d)
++{
++    if (!d) return;
++    if (d->mft) { mf_thread(); mf_release(d->mft); }
++    if (d->au_count) std::fprintf(stderr, "[avc] Media Foundation AUs=%llu pictures=%llu skipped=%u\n",
++        (unsigned long long)d->au_count, (unsigned long long)d->pictures, d->skipped);
++    for (auto& f : d->frames) std::free(f.yuv);
++    delete d;
++}
++extern "C" int avc_decoder_feed(AvcDecoder* d, const uint8_t* p, size_t n, uint64_t pts, uint64_t dts, uint64_t user)
++{
++    if (!d || !p || !n) return -1;
++    d->au_count++;
++    AvcPacket packet;
++    if (avc_packet(p, n, d->sps, d->pps, d->info, packet)) { d->waiting_idr = true; d->skipped++; return 0; }
++    if (!packet.picture) return 0;
++    d->clock.stamp(d->info, packet, pts, dts);
++    if (d->waiting_idr && !packet.idr) { d->skipped++; return 0; }
++    d->waiting_idr = false;
++    mf_thread();
++    if (!d->mft) {
++        HRESULT hr = mf_open(d);
++        if (FAILED(hr)) { std::fprintf(stderr, "[avc] Media Foundation H.264 decoder unavailable (0x%08lX)\n", (unsigned long)hr); return (int)hr; }
++    }
++    IMFSample* sample = nullptr; IMFMediaBuffer* buffer = nullptr; BYTE* data = nullptr;
++    HRESULT hr = mf_api().sample(&sample);
++    if (SUCCEEDED(hr)) hr = mf_api().buffer((DWORD)n, &buffer);
++    if (SUCCEEDED(hr)) hr = buffer->Lock(&data, nullptr, nullptr);
++    if (SUCCEEDED(hr)) { std::memcpy(data, p, n); buffer->Unlock(); hr = buffer->SetCurrentLength((DWORD)n); }
++    if (SUCCEEDED(hr)) hr = sample->AddBuffer(buffer);
++    int64_t time = (int64_t)pts * 1000 / 9;
++    if (SUCCEEDED(hr)) hr = sample->SetSampleTime(time);
++    if (SUCCEEDED(hr) && d->info.scale) hr = sample->SetSampleDuration(20000000ll * d->info.units / d->info.scale);
++    if (SUCCEEDED(hr)) {
++        d->tags[time] = {pts, dts, user, d->info};
++        hr = d->mft->ProcessInput(0, sample, 0);
++        if (hr == MF_E_NOTACCEPTING) { hr = mf_pull(d); if (SUCCEEDED(hr)) hr = d->mft->ProcessInput(0, sample, 0); }
++        if (SUCCEEDED(hr)) hr = mf_pull(d);
++    }
++    mf_release(buffer); mf_release(sample);
++    if (FAILED(hr)) { /* damaged picture: start again at the next IDR instead of stopping the movie */
++        std::fprintf(stderr, "[avc] AU=%llu error 0x%08lX; recover at next IDR\n", (unsigned long long)d->au_count, (unsigned long)hr);
++        mf_release(d->mft); d->tags.clear(); d->waiting_idr = true; d->skipped++;
++    }
++    return 0;
++}
++extern "C" int avc_decoder_take(AvcDecoder* d, AvcFrame* f)
++{
++    if (!d || !f || d->frames.empty()) return 0;
++    *f = d->frames.front(); d->frames.pop_front(); return 1;
++}
 +#else
 +struct AvcDecoder {};
++extern "C" int avc_decoder_available(void) { return 0; }
 +extern "C" AvcDecoder* avc_decoder_create(void) { return new AvcDecoder; }
 +extern "C" void avc_decoder_destroy(AvcDecoder* d) { delete d; }
 +extern "C" int avc_decoder_feed(AvcDecoder*, const uint8_t*, size_t, uint64_t, uint64_t, uint64_t) { return -1; }
@@ -1178,11 +1398,11 @@ index 00000000..94091c37
 +extern "C" void avc_frame_release(AvcFrame* f) { std::free(f->yuv); f->yuv = nullptr; }
 diff --git a/libs/codec/avc_decoder.h b/libs/codec/avc_decoder.h
 new file mode 100644
-index 00000000..6bd46287
+index 00000000..3f84832f
 --- /dev/null
 +++ b/libs/codec/avc_decoder.h
-@@ -0,0 +1,25 @@
-+/* Host AVC decoder. macOS VideoToolbox; unsupported-platform stub elsewhere. */
+@@ -0,0 +1,27 @@
++/* Host AVC decoder. macOS VideoToolbox, Windows Media Foundation; unsupported-platform stub elsewhere. */
 +#ifndef PS3RECOMP_AVC_DECODER_H
 +#define PS3RECOMP_AVC_DECODER_H
 +#include <stddef.h>
@@ -1196,6 +1416,8 @@ index 00000000..6bd46287
 +    uint64_t pts, dts, user;
 +    uint8_t* yuv; /* tightly packed Y, U, V (4:2:0) */
 +} AvcFrame;
++/* 0 when this host cannot decode H.264 (a Windows N edition, or a platform without a backend). */
++int avc_decoder_available(void);
 +AvcDecoder* avc_decoder_create(void);
 +void avc_decoder_destroy(AvcDecoder* decoder);
 +int avc_decoder_feed(AvcDecoder* decoder, const uint8_t* annexb, size_t size,
@@ -4266,7 +4488,7 @@ index acf393ca..fb4bcd82 100644
  s32 cellPamfReaderGetPresentationEndTime(CellPamfReader* reader, u64* endTime);
  u32 cellPamfReaderGetMuxRateBound(CellPamfReader* reader);
 diff --git a/libs/codec/cellVdec.c b/libs/codec/cellVdec.c
-index 7e222c92..3aff5552 100644
+index 7e222c92..4f8670fd 100644
 --- a/libs/codec/cellVdec.c
 +++ b/libs/codec/cellVdec.c
 @@ -1,687 +1,204 @@
@@ -4290,7 +4512,7 @@ index 7e222c92..3aff5552 100644
 +#include <condition_variable>
 +#include <thread>
 +#include <vector>
-+/* libvdec C ABI backed by VideoToolbox on macOS. */
++/* libvdec C ABI backed by VideoToolbox on macOS and Media Foundation on Windows. */
  #include "cellVdec.h"
 -#include <stdio.h>
 -#include <stdlib.h>
@@ -4938,7 +5160,7 @@ index 7e222c92..3aff5552 100644
 +        v->in_use = true; v->seq = false;
 +        v->decoder = avc_decoder_create(); vm_write32(GUEST_EA(handle), i + 1);
 +        v->thread = std::thread(worker, i + 1);
-+        std::printf("[cellVdec] Open handle=%u codec=%u (AVC VideoToolbox on macOS)\n", i + 1, v->codec);
++        std::printf("[cellVdec] Open handle=%u codec=%u (AVC VideoToolbox on macOS, Media Foundation on Windows)\n", i + 1, v->codec);
          return CELL_OK;
      }
 -    if (!s_vdec[handle].hasPic)
@@ -5883,6 +6105,55 @@ index 00000000..5005b807
 +    for (unsigned i=0;i<3;i++) free(tracks[i].bytes);
 +    free(vm_base);
 +    printf("[AP atrac] same-handle switches, uncached/cached resets, EOF queries, %u loop wraps, %u proactive refills, watchdog: PASS\n",laps,refills);
++}
+diff --git a/libs/codec/tests/test_avc_decoder_host.cpp b/libs/codec/tests/test_avc_decoder_host.cpp
+new file mode 100644
+index 00000000..b41f2aea
+--- /dev/null
++++ b/libs/codec/tests/test_avc_decoder_host.cpp
+@@ -0,0 +1,43 @@
++/* Feeds an Annex-B clip (one AU per AUD) to the host H.264 decoder and prints every picture.
++ * usage: test_avc_decoder_host clip.h264 pts pts ...   (in decode order, 90 kHz)
++ * Driven by tools/test_d2_avc_decoder.py, which knows what the clip shows. */
++#include "../avc_decoder.h"
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <vector>
++static unsigned index_ = 0;
++static void take(AvcDecoder* d)
++{
++    AvcFrame f;
++    while (avc_decoder_take(d, &f)) {
++        const uint8_t *y = f.yuv, *u = y + f.width * f.height, *v = u + f.width * f.height / 4;
++        std::printf("picture %u pts %llu user %llu size %ux%u y %u %u %u uv %u %u\n", index_++, (unsigned long long)f.pts,
++            (unsigned long long)f.user, f.width, f.height, y[f.width * 4 + 20], y[f.width * 4 + f.width - 20],
++            y[f.width * (f.height - 3) + f.width - 20], u[f.width * f.height / 4 - 5], v[f.width * f.height / 4 - 5]);
++        avc_frame_release(&f);
++    }
++}
++int main(int argc, char** argv)
++{
++    if (!avc_decoder_available()) { std::puts("unavailable"); return 0; }
++    std::FILE* file = argc > 1 ? std::fopen(argv[1], "rb") : nullptr;
++    if (!file) return 2;
++    std::vector<uint8_t> clip(1 << 20); clip.resize(std::fread(clip.data(), 1, clip.size(), file)); std::fclose(file);
++    std::vector<size_t> at;
++    for (size_t i = 0; i + 5 < clip.size(); i++) if (!std::memcmp(&clip[i], "\0\0\0\1\x09", 5)) at.push_back(i);
++    if ((int)at.size() != argc - 2) return 3;
++    at.push_back(clip.size());
++    for (int round = 0; round < 2; round++) { /* the title opens and closes a decoder for each movie */
++        AvcDecoder* d = avc_decoder_create(); index_ = 0;
++        for (size_t i = 0; i + 1 < at.size(); i++) {
++            int status = avc_decoder_feed(d, &clip[at[i]], at[i + 1] - at[i], std::strtoull(argv[i + 2], nullptr, 10), UINT64_MAX, 1000 + i);
++            if (status) { std::printf("feed error 0x%08X\n", (unsigned)status); return 4; }
++            take(d);
++        }
++        if (avc_decoder_flush(d)) return 5;
++        take(d); avc_decoder_destroy(d);
++        std::printf("end %d\n", round);
++    }
++    return 0;
 +}
 diff --git a/libs/codec/tests/test_avc_packets.cpp b/libs/codec/tests/test_avc_packets.cpp
 new file mode 100644
@@ -36121,6 +36392,80 @@ index 1602cc7b..87fe5c48 100644
      lifter.reloc = args.reloc
      lifter.bi_r0_jump = compute_bi_r0_jumps(insns, bounds)
      if lifter.bi_r0_jump:
+diff --git a/tools/test_d2_avc_decoder.py b/tools/test_d2_avc_decoder.py
+new file mode 100644
+index 00000000..d638adca
+--- /dev/null
++++ b/tools/test_d2_avc_decoder.py
+@@ -0,0 +1,68 @@
++#!/usr/bin/env python3
++"""The host H.264 decoder returns every picture, in display order, with its own
++timestamps, colours and cropped size. Windows uses the decoder that ships with
++the system (Media Foundation); hosts without one report "unavailable". The clip
++is synthetic: 24 flat pictures, 320x180, the left half 7 steps brighter each."""
++import base64
++import os
++from pathlib import Path
++import re
++import shutil
++import subprocess
++import tempfile
++import unittest
++import zlib
++
++ROOT = Path(__file__).resolve().parents[1]
++CLIP = zlib.decompress(base64.b85decode(
++    'c-pO#YfKzf6vt<!C{;t3NYcdAa1A7tgx#H)U2wrn>=r1Xm_pO2QS9W-%-x-ldF`En-ECv7rXtqHkhN_<lr`H_ZPJgmt=31Zjj{b;s?h)`K8TM>'
++    '@qzJ!H6e~?ptcnHN&Rx>+;h+QpWi+A4#O~k)j<YqN?~q2GWk@ZFb2yK#y2I*ZyQHm^*7a-'
++    '9d*yc_r_AsJ37@m^X?Cm?Z*$)O`yr@Uw+N<4KWl#vPB8vz@<@+jiV?>xW;57Y_x|VA@V?1Yg;IW5)U>*rb1-cXtwN}PLeL-SvDHtSw0Fu)phNr'
++    'NF<ZVg!?sxSUNVt7EML`E@9O*bjY!6SF=o~3CUQ(vcMrql0rRFh@@L`ufR32O)SDD)^iRK*le_k&2n568AMP?7CC(qcyVMqIVc4yQbpjxEEIu3'
++    'hL$CY=qqwiAyRCnh`==<S*4bNMJVNvONp*)j=-aMHm=Angygg#uz-M-?UqRdo~z?Hl*EoJ+D@-'
++    '#`x%P@X<M|CNr$*Xh)1qUp~4ZONVlwBtinS4C&nR1*JN@vz#@|_^pG_JyFQ0zx`gT&k{~YWeH7<J*)nYG!rE~)S5~p4`<XJ#%cWQ|K@X}Z_6w2'
++    '}8^mueiFOWrO@R|hB37{N3rM1*VZW`SQ38jIq72besw;t>WfN0OSvKr025l(qB{|R*_}FDnG&B>!j!aA<_xX|wt^MIr;;68uvUug-ejSwsnI@4'
++    'T!GssEX;R?fT2R_QmcWJ^z_oqZg)hzu4UOP9F0q9e(rmaccp7k<F?axJcnSW!GP~gElEK|f(EDq;<Wl9h^p$-3@h#q64}~{P-'
++    'S=2D^~naQYyIq8<;dyE-?x7IfnNID;rYHX^U3jJY(*Etd|$Th&2NNTN<R{qM_%#j*9K>I^-'
++    'l~x{O1#w==Prn@2uWB5qRO*(YrtO|CH4%n8ZspdZKFohJrVE&*$g!!}II@IMnvc+ZXJqgRPm`>{;o@$QSYXo_qV#=v?u{nE|G3w&jM}nz?m*51'
++    'e{yx@KrWsLK}`+ZcbkiV0+{L;_<tmRNIbM1K5gWU;;4@kT-&=`5@EhR|m3^c@$CGo3rjcYJp6)R)c)v%7e5-'
++    '#dhJ*Is;iXSnKQd`Ru?Q9fi=^%Vn^`E2>7`*F`)zGDf*K)9Q2^O!)%lBS1hgU#Nx9Iu<pIgZqqg%0z>t1A9INBa_vvo-r#dMcKI%&Y{NT>&!p-'
++    '$9lPq)>hxkV0q$NFlNuWHk1_PNcBqdLZeQAkGSq%w>?Ex2Hw)2HE7-1G)8?kMni2#n;ZAf3fWS>Gz7;zKa~4zo}!*o}SH(k@Qb{ncK#POGo9-'
++    'Jpbs;7k1|pOF;JfAi-r_k1cln8;2ztXa'))
++DISPLAY = [0, 4, 2, 1, 3, 8, 6, 5, 7, 12, 10, 9, 11, 16, 14, 13, 15, 20, 18, 17, 19, 23, 21, 22]   # display position of each AU, in decode order
++
++
++class AvcDecoderTests(unittest.TestCase):
++    def test_pictures_order_time_and_colour(self):
++        cxx = shutil.which('x86_64-w64-mingw32-clang++') if os.name == 'nt' else shutil.which('clang++') or shutil.which('c++')
++        if not cxx:
++            self.skipTest('C++ compiler required')
++        with tempfile.TemporaryDirectory() as tmp:
++            exe, clip = Path(tmp) / 'avc.exe', Path(tmp) / 'clip.h264'
++            clip.write_bytes(CLIP)
++            codec = ROOT / 'libs/codec'
++            cmd = [cxx, '-std=c++17', '-O2', codec / 'tests/test_avc_decoder_host.cpp', codec / 'avc_decoder.cpp',
++                   Path(tmp) / 'sps.o', '-o', exe]
++            cmd += ['-D_WIN32_WINNT=0x0A00', '-fms-extensions', '-static'] if os.name == 'nt' else []
++            for step in ([cxx.replace('clang++', 'clang').replace('c++', 'cc'), '-O2', '-c', codec / 'avc_sps.c', '-o', Path(tmp) / 'sps.o'], cmd):
++                build = subprocess.run(list(map(str, step)), capture_output=True, text=True, errors='replace')
++                self.assertEqual(build.returncode, 0, build.stderr[-3000:])
++            run = subprocess.run([str(exe), str(clip), *[str(90000 + 3750 * n) for n in DISPLAY]],
++                                 capture_output=True, text=True, errors='replace', timeout=60)
++        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
++        if run.stdout.strip() == 'unavailable':
++            self.skipTest('this host has no H.264 decoder')
++        rounds = run.stdout.split('end ')
++        self.assertEqual(len(rounds), 3, run.stdout)
++        for text in rounds[:2]:
++            pictures = [list(map(int, re.findall(r'\d+', line))) for line in text.splitlines() if line.startswith('picture')]
++            self.assertEqual(len(pictures), len(DISPLAY), run.stdout)
++            for n, (index, pts, user, w, h, left, top, bottom, u, v) in enumerate(pictures):
++                self.assertEqual((index, pts, w, h), (n, 90000 + 3750 * n, 320, 180))
++                self.assertEqual(DISPLAY[user - 1000], n)
++                for got, want in ((left, 40 + 7 * n), (top, 200), (bottom, 60), (u, 90), (v, 170)):
++                    self.assertLessEqual(abs(got - want), 4, (n, got, want))
++
++
++if __name__ == '__main__':
++    unittest.main()
 diff --git a/tools/test_d2_spu_event_port.py b/tools/test_d2_spu_event_port.py
 new file mode 100644
 index 00000000..d16324ce

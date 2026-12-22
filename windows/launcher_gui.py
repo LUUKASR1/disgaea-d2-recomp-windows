@@ -209,6 +209,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     graphics_api = tk.StringVar(value='d3d12' if official else settings['graphics_api'])
     mode = TextVariable(choice=True, value='Janela' if settings['mode'] == 'windowed' else 'Tela cheia sem bordas')
     vsync = tk.BooleanVar(value=settings['vsync'])
+    intro_movie = tk.BooleanVar(value=settings['intro_movie'])
     refresh_rate = TextVariable(choice=True, value='Nativo' if settings['refresh_rate']=='native' else settings['refresh_rate']+' Hz')
     fps_unlimited = tk.BooleanVar(value=settings['fps_unlimited'])
     vrr = tk.BooleanVar(value=settings['vrr'])
@@ -454,7 +455,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         return {'graphics_api': graphics_api.get(), 'resolution': resolution.get(), 'mode': 'windowed' if mode.get() == 'Janela' else 'borderless', 'vsync': vsync.get(), 'refresh_rate': 'native' if refresh_rate.get()=='Nativo' else refresh_rate.get().split()[0], 'fps_unlimited': fps_unlimited.get(), 'vrr': vrr.get(), 'render_resolution': render_resolution.get(),
                 'upscaler': 'fsr1' if upscaler.get().startswith('FSR 1') else 'native',
                 'fsr_sharpness': sharpness.get(), 'frame_generation': False,
-                'hud_after_upscale': hud_after_upscale.get(), 'frame_log': frame_log.get(),
+                'hud_after_upscale': hud_after_upscale.get(), 'frame_log': frame_log.get(), 'intro_movie': intro_movie.get(),
                 'quality_preset': next(key for key, text in PRESET_LABELS.items() if text == quality_preset.get())}
 
     def update_summary(*unused):
@@ -786,6 +787,8 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     label(video, 'Em tela cheia sem bordas, usa o tamanho do monitor. Janelas maiores que a área disponível são ajustadas para caber.', 10, MUTED)
     switch(video, 'VSync — reduzir cortes na imagem', vsync)
     label(video, 'Padrão: VSync desligado, como na build que você já utiliza. Ligar pode alterar o ritmo dos quadros.', 10, MUTED)
+    switch(video, 'Tocar o vídeo de abertura', intro_movie)
+    label(video, 'Usa o decodificador de vídeo do próprio Windows. START pula o vídeo. Nas edições N do Windows sem o Media Feature Pack, ele é pulado sozinho.', 10, MUTED)
     label(video, 'Taxa de atualização do monitor', bold=True)
     choice(video, refresh_rate, ('Nativo', *(rate+' Hz' for rate in REFRESH_RATES if rate!='native')))
     switch(video, 'Permitir VRR / G-SYNC / FreeSync quando suportado', vrr)
@@ -857,7 +860,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     button(page, 'Salvar configurações', save_video, True)
     def reset():
         graphics_api.set(DEFAULTS['graphics_api'])
-        resolution.set(DEFAULTS['resolution']); mode.set('Janela'); vsync.set(DEFAULTS['vsync']); refresh_rate.set('Nativo'); fps_unlimited.set(DEFAULTS['fps_unlimited']); vrr.set(DEFAULTS['vrr'])
+        resolution.set(DEFAULTS['resolution']); mode.set('Janela'); vsync.set(DEFAULTS['vsync']); intro_movie.set(DEFAULTS['intro_movie']); refresh_rate.set('Nativo'); fps_unlimited.set(DEFAULTS['fps_unlimited']); vrr.set(DEFAULTS['vrr'])
         render_resolution.set('native'); upscaler.set('Desligado'); sharpness.set(DEFAULTS['fsr_sharpness'])
         hud_after_upscale.set(False); frame_log.set(False); quality_preset.set(PRESET_LABELS['custom'])
         save_video()

@@ -1,6 +1,7 @@
-/* BLUS31313 optional movie skip. Playback uses the SDK by default.
- * D2_MOVIE_SKIP=1 keeps the clean completion path for troubleshooting. */
+/* The opening movie. Playback goes through the SDK (Media Foundation on Windows, VideoToolbox on macOS).
+ * D2_MOVIE_SKIP=1, or a host without an H.264 decoder, takes the clean completion path instead. */
 #include "ppu_recomp.h"
+#include "avc_decoder.h"
 
 #if D2_GAME_VERSION == 140
 #define func_0015FD14 func_001686AC
@@ -29,7 +30,10 @@ static bool native_movie()
 {
     static const bool enabled = [] {
         const char* value = std::getenv("D2_MOVIE_SKIP");
-        return !value || std::strcmp(value, "1") != 0;
+        if (value && std::strcmp(value, "1") == 0) return false;
+        if (avc_decoder_available()) return true;
+        std::printf("[D2 movie] this system has no H.264 decoder (Windows N needs the Media Feature Pack); skipping\n");
+        return false;
     }();
     return enabled;
 }
@@ -53,7 +57,7 @@ void func_0015FD14(ppu_context* ctx)
     if (vm_read8(state) != 1) { ctx->gpr[3] = 1; return; }
     vm_write8(state, 2);
     ctx->gpr[3] = 0;
-    std::printf("[D2 movie] opened; D2_MOVIE_SKIP=1, using clean completion\n");
+    std::printf("[D2 movie] opened; movie skipped, using clean completion\n");
 }
 
 /* NisMovie_Play: success, followed by idle. NisMovie_IsPlaying (0015EFB0)
