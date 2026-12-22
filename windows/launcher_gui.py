@@ -473,9 +473,6 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         busy = True
         backend.capture_enabled = capture_enabled.get()
         backend.capture_goal = "draw" if capture_goal.get().startswith("Desenho") else "shaders" if capture_goal.get().startswith("Shaders") else "sprites" if capture_goal.get().startswith("Sprites") else "scenery"
-        for widget in buttons + entries:
-            widget.configure(state='disabled')
-        progress.start(12)
         def execute():
             try:
                 operation()
@@ -483,7 +480,11 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
                 events.put(('error', str(error)))
             finally:
                 events.put(('done', ''))
+        # The work starts first: a drawing problem below must not leave the launcher locked with nothing running.
         threading.Thread(target=execute, daemon=False).start()
+        for widget in buttons + entries:
+            widget.configure(state='disabled')
+        progress.start()
 
     def auto_backup_saves():
         try:
@@ -1151,6 +1152,17 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         else:
             app.destroy()
     app.protocol('WM_DELETE_WINDOW', close)
+    def callback_failed(kind, error, trace):
+        """The windowed executable has no stderr: without this an error in a click just disappears."""
+        import traceback
+        try:
+            home.mkdir(parents=True, exist_ok=True)
+            with (home / 'preparacao.log').open('a', encoding='utf-8') as log:
+                log.write('falha_interface=' + ''.join(traceback.format_exception(kind, error, trace)))
+        except OSError:
+            pass
+        status.set(str(error))
+    app.report_callback_exception = callback_failed
     bindings = widget_bindings(app, translate, excluded=(language_combo,))
     localized_variables = (firmware_text, package_text, mode, refresh_rate, upscaler,
                            capture_goal, capture_status, status, build_status, summary, update_status,
@@ -1183,6 +1195,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         app._launcher_i18n = (translate, change_language)
         app._launcher_theme = (ui, choose_theme)
         app._launcher_get_settings = get_settings
+        app._launcher_buttons = buttons
     apply_language()
     refresh_notice()
     sync_theme()
