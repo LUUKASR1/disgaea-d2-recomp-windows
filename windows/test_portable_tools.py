@@ -1,6 +1,9 @@
 import json
 from pathlib import Path, PureWindowsPath
 import os
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -46,6 +49,21 @@ class PortableToolsTests(unittest.TestCase):
                     portable_tools.ensure_tool(root, 'test', download, lambda text: None)
                 self.assertEqual((target / 'old.txt').read_text(), 'preserve')
 
+    def test_deep_entries_extract_past_the_windows_path_limit(self):
+        deep = 'python/lib/site-packages/' + 'n' * 80 + '/' + 'm' * 80 + '.so'
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder) / ('u' * 60)
+            with patch.dict(portable_tools.TOOLS, {'test': ('https://example.test/archive', 'a' * 64, 'kit', ('bin/tool.exe',))}):
+                def download(url, path, sha):
+                    with zipfile.ZipFile(path, 'w') as package:
+                        package.writestr('kit/bin/tool.exe', b'tool')
+                        package.writestr('kit/' + deep, b'deep')
+                target = portable_tools.ensure_tool(home, 'test', download, lambda text: None)
+            self.assertTrue((target / 'bin/tool.exe').is_file())
+            self.assertEqual(portable_tools.long_path(target / deep).read_bytes(), b'deep')
+            self.assertEqual([p.name for p in target.parent.iterdir()], [target.name])
+            shutil.rmtree(portable_tools.long_path(home))
+
     def test_complete_tools_reused_without_download(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -57,6 +75,13 @@ class PortableToolsTests(unittest.TestCase):
                 with patch('portable_tools.ensure_tool', wraps=portable_tools.ensure_tool):
                     result = portable_tools.ensure_tool(root, 'test', lambda *args: self.fail('Unnecessary download'), lambda text: None)
                 self.assertEqual(result, target)
+
+    def test_worker_children_have_no_window_and_keep_their_output(self):
+        script = ("import subprocess, sys; sys.frozen = True; import launcher; launcher.hide_child_consoles(); "
+                  "subprocess.run([sys.executable, '-c', \"import ctypes, os; print('child', "
+                  "ctypes.windll.kernel32.GetConsoleWindow() if os.name == 'nt' else 0)\"], check=True)")
+        result = subprocess.run([sys.executable, '-c', script], cwd=Path(launcher.__file__).parent, capture_output=True, text=True)
+        self.assertEqual(result.stdout.strip(), 'child 0', result.stderr)
 
     def test_failed_preparation_never_starts_game(self):
         backend = launcher.Backend(lambda text: None)

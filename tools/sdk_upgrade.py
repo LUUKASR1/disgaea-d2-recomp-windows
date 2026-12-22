@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bring a prepared workspace's SDK up to this launcher's SDK-WINDOWS.lock without preparing the game again.
 
-Allowed only when the new patch changes runtime code (runtime/ and libs/): those files are compiled together with the
+Allowed only when the new patch changes runtime code (runtime/ and libs/) or the SDK's own tests: those files are compiled together with the
 generated game code but never change it, so the existing lift stays valid. Every step is verified:
   1. same repository and base commit as the workspace lock;
   2. the workspace SDK still matches its own lock exactly (nothing edited by hand);
@@ -21,7 +21,7 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_windows import PROFILES, isolated_git, sdk_worktree_tree, verify_generation
 
-RUNTIME_PREFIXES = ('runtime/', 'libs/')
+RUNTIME_PREFIXES = ('runtime/', 'libs/', 'tools/test_')   # tools/test_*.py: the SDK's own tests, never used to generate
 
 
 def _git(sdk, *args, env=None, input_bytes=None):

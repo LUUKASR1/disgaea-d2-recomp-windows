@@ -2,15 +2,10 @@
 # The sdk-windows workflow runs every other tools/test_*.py and fails on any failure.
 # Link harnesses: these build runtime pieces without runtime/platform/guest_poll.c (D2's spin-poll
 # detector), so they stop at undefined ps3_poll_* symbols. Follow-up: add guest_poll.c to their sources.
-test_mfc_resume_elements.py  guest_poll not linked by the harness
 test_ppu_dispatch_depth.py  guest_poll not linked by the harness
 test_ppu_entry_arguments.py  guest_poll not linked by the harness
 test_spu_context_registries.py  guest_poll not linked by the harness
-test_spu_interpreter_handoff.py  guest_poll not linked by the harness
 test_spu_interpreter_ilh.py  g_spu_stop_hook (D2) not linked by the harness
-test_spu_machine_status.py  guest_poll not linked by the harness
-test_spu_sdcrz.py  guest_poll not linked by the harness
-test_spurs_scheduler.py  guest_poll not linked by the harness
 test_ppu_fs_imports.py  edat_resolve_key (D2 EDAT cache) not linked by the harness
 test_ppu_fs_large_file.py  edat_resolve_key (D2 EDAT cache) not linked by the harness
 test_savedata_user_autosave.py  ps3_overlay_wait (D2 save dialog overlay) not linked by the harness
@@ -22,3 +17,48 @@ test_ppu_fs_aio.py  edat_resolve_key (D2 EDAT cache) not linked by the harness; 
 test_spinlock_word_width.py  the harness extracts the spinlock section, which in D2 also holds PRX exports (vm_read32, prx_register_export); the LONG width fix itself is in
 test_gcm_flip_stream.py  D2 keeps its own GCM flip queue and FIFO pacing (upstream #343 not taken); the harness also lacks guest_poll and the Win32 shims
 test_gcm_get_on_jump.py  D2's FIFO walker publishes get at the end of a pass (upstream #347 not taken); the harness also lacks guest_poll and the Win32 shims
+test_loaded_image_memory.py  guest_poll not linked by the harness (the ELF segment ranges themselves are in)
+test_ppu_thread_slots.py  D2 keeps every PPU thread joinable: its guest worker registry joins host threads (upstream 0ba1229e not taken)
+test_gcm_get_on_release.py  D2's FIFO walker publishes get at the end of a pass; the harness also lacks guest_poll and the Win32 shims
+test_gcm_io_alloc.py  D2 keeps its GCM IO allocator (upstream 0bd8f343 not taken)
+test_gcm_io_mappings.py  D2 keeps its GCM IO allocator (upstream 0bd8f343 not taken)
+test_gcm_ea2io_range.py  the harness lacks the Win32 shims D2's GCM uses (SetEvent); the bounded lookup itself is in
+test_gcm_legacy_state_filter.py  D2 keeps its own GCM FIFO walker (upstream v0.18 walker changes not taken)
+test_gcm_nop_runs.py  D2 keeps its own GCM FIFO walker (upstream v0.18 walker changes not taken)
+test_gcm_park_reuse.py  D2 keeps its own GCM FIFO walker (upstream v0.18 walker changes not taken)
+test_gcm_resync_labels.py  D2 keeps its own GCM FIFO walker (upstream v0.18 walker changes not taken)
+test_gcm_walker_prof.py  D2 keeps its own GCM FIFO walker (upstream v0.18 walker changes not taken)
+test_rsx_legacy_effect_methods.py  D2 keeps its own GCM FIFO walker (gcm_legacy_method_has_effect not taken)
+test_ppu_fs_rw_switch.py  edat_resolve_key (D2 EDAT cache) not linked by the harness; the read/write switch fix itself is in
+test_ppu_guest_call_stack.py  D2 keeps its own per-thread callback stacks (ppu_loader)
+test_ppu_prio_start.py  D2 keeps its PPU thread lifecycle (guest worker registry); PS3_PRIO_START not taken
+test_ppu_stack_info.py  D2 keeps its PPU thread lifecycle (guest worker registry)
+test_spu_dma_repeat.py  D2 keeps its opt-in repeated-DMA watchdog (no 2 ms back-off)
+test_gcm_flip_status.py  D2 keeps its own GCM flip queue (upstream v0.19 flip status changes not taken)
+test_guest_call_completion.py  D2 keeps its own per-thread callback stacks (ppu_loader)
+test_lwmutex_semantics.py  D2 keeps its own sysPrxForUser lwmutex/lwcond (the harness expects upstream's lock word)
+test_lwmutex_trylock_busy.py  D2 keeps its own sysPrxForUser lwmutex (it already answers CELL_EBUSY 0x8001000A)
+test_pamf_uninit_reader.py  D2 keeps its own cellPamf (movie player)
+test_ppu_fs_errors.py  edat_resolve_key (D2 EDAT cache) not linked by the harness; the error codes themselves are in
+test_ppu_primary_priority.py  D2 keeps its ppu_loader and PPU thread lifecycle (primary thread priority not taken)
+test_spu_event_producers.py  links the SPU DMA path, whose weak ps3_spu_poll_idle_graphics fallback mingw gcc does not resolve; a busy-wait fixture that also stalls on 2-core hosts upstream
+test_spu_interpreter_double_arithmetic.py  g_spu_stop_hook (D2) not linked by the harness
+test_spu_interpreter_mpyui.py  g_spu_stop_hook (D2) not linked by the harness
+test_spu_interpreter_rothmi.py  g_spu_stop_hook (D2) not linked by the harness
+test_spu_interpreter_xorbi.py  g_spu_stop_hook (D2) not linked by the harness
+test_cellfs_write_retry.py  edat_resolve_key / hdd1 (D2) not linked by the harness
+test_ppu_fs_allocate_area.py  D2 keeps its own cellFs (ppu_fs.cpp); upstream v0.20 fd sharing not taken
+test_ppu_fs_unlink.py  D2 keeps its own cellFs (ppu_fs.cpp), which already deletes the file
+test_ppu_fs_with_offset.py  D2 keeps its own cellFs (ppu_fs.cpp); ReadWithOffset/WriteWithOffset not taken
+test_ppu_fs_write_retry.py  D2 keeps its own cellFs (ppu_fs.cpp)
+test_game_patchcheck.py  D2 keeps its cellGamePatchCheck (NOTPATCH whatever `reserved` holds)
+test_gcm_flip_pacing.py  D2 keeps its own GCM flip queue (adaptive pacing not taken)
+test_gcm_last_flip_time.py  D2 keeps its own GCM flip queue
+test_gcm_handler_thread.py  D2 keeps its own GCM handler delivery (cellResc_notify_vblank is D2's)
+test_gcm_spu_put_kick.py  D2 keeps its own GCM FIFO walker (the put-kick wakes are opt-in upstream and not taken)
+test_ppu_put_store_kick.py  D2 keeps its ppu_loader (cellGcm_put_on_store is a no-op in D2's GCM)
+test_ppu_resv_open_count.py  D2 keeps its ppu_loader; guest_poll not linked by the harness
+test_ppu_resv_registry.py  D2 keeps its ppu_loader; guest_poll not linked by the harness
+test_ppu_thread_syscall_slots.py  D2 keeps its PPU thread lifecycle (guest worker registry)
+test_d3d12_drop_stats.py  D2 keeps its own D3D12 renderer (the vtable drop counters are not taken)
+test_pad_file_reports.py  D2 keeps its own cellPad: the PAD_FILE automation hold and the NO_DEVICE codes for unconnected ports are not taken

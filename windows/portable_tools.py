@@ -21,6 +21,15 @@ TOOLS = {
 }
 
 
+def long_path(path):
+    """Extended-length form on Windows: the toolchain has entries deep enough to
+    cross the 260-character limit under a long user or folder name."""
+    path = os.path.abspath(path)
+    if os.name != 'nt' or path.startswith('\\\\'):
+        return Path(path)
+    return Path('\\\\?\\' + path)
+
+
 def extract_checked(archive, staging):
     """Reject traversal, Windows path aliases and symlinks before extraction."""
     with zipfile.ZipFile(archive) as package:
@@ -49,7 +58,7 @@ def ensure_tool(home, name, download, notify):
     archive = root / (sha + '.zip')
     notify('Baixando ferramentas portáteis: ' + name + '. Somente na primeira preparação.')
     download(url, archive, sha)
-    staging = root / ('extraindo-' + uuid.uuid4().hex)
+    staging = long_path(root / ('x-' + uuid.uuid4().hex[:8]))
     staging.mkdir()
     try:
         extract_checked(archive, staging)

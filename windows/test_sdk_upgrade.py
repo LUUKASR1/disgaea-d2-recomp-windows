@@ -33,9 +33,9 @@ class SdkUpgradeTests(unittest.TestCase):
 
         def patch_and_tree(path, text):
             (upstream / path).write_bytes(text.encode())  # LF, as the SDK is checked out
-            diff = subprocess.run(['git', '-C', str(upstream), 'diff', '--binary'], check=True,
-                                  stdout=subprocess.PIPE).stdout
             git(upstream, 'add', '-A')
+            diff = subprocess.run(['git', '-C', str(upstream), 'diff', '--cached', '--binary'], check=True,
+                                  stdout=subprocess.PIPE).stdout
             tree = git(upstream, 'write-tree')
             git(upstream, 'reset', '-q', '--hard', base)
             return diff, tree
@@ -70,6 +70,12 @@ class SdkUpgradeTests(unittest.TestCase):
             self.assertEqual((workspace / 'patches/SDK-WINDOWS.lock').read_bytes(),
                              (source / 'patches/SDK-WINDOWS.lock').read_bytes())
             self.assertEqual(sdk_upgrade.upgrade(source, workspace, PROFILE), 'current')
+
+    def test_sdk_test_change_is_applied_in_place(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source, workspace, _ = self.make(Path(temporary), 'tools/test_loader.py', 'new test\n')
+            self.assertEqual(sdk_upgrade.upgrade(source, workspace, PROFILE), 'upgraded')
+            self.assertEqual((workspace / 'ps3recomp/tools/test_loader.py').read_text(), 'new test\n')
 
     def test_change_outside_runtime_is_refused_and_nothing_changes(self):
         with tempfile.TemporaryDirectory() as temporary:
