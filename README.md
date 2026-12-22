@@ -24,6 +24,10 @@
 <a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows/issues">🐞 Reportar erro</a>
 </p>
 
+<p align="center">
+<a href="https://buymeacoffee.com/LUUKASR"><img alt="Buy Me a Coffee" src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-apoiar%20%2F%20support-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black"></a>
+</p>
+
 ---
 
 ## 🇧🇷 Português
@@ -115,6 +119,8 @@ Saves e configurações do Windows ficam em `%LOCALAPPDATA%\DisgaeaD2Recomp-Grap
 
 Abra uma [issue](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/issues) com o **log** (Windows: `preparacao.log`; Android: **Compartilhar log**) e, se possível, uma captura de tela. Testes da versão americana e japonesa no Android, de outros aparelhos e de outras partes da campanha são muito úteis. Pull requests são bem-vindos.
 
+☕ Se quiser apoiar o trabalho, você pode me pagar um café no [Buy Me a Coffee](https://buymeacoffee.com/LUUKASR). É opcional: o projeto é gratuito e o apoio não libera jogo nem recurso extra.
+
 ### ℹ️ Sobre
 
 Nasceu da paixão por Disgaea, em especial **Disgaea D2**, e é uma aventura de recompilação feita com ajuda de IA (direção e testes humanos). Parte do projeto original de [Sean13128](https://github.com/Sean13128/disgaea-d2-recomp) e do [ps3recomp](https://github.com/sp00nznet/ps3recomp); o suporte japonês foi contribuído por DesertDoggy. Créditos completos em [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md) · [LICENSE](LICENSE) · [histórico de testes](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/blob/eu-preview/docs/STATUS-WINDOWS.md).
@@ -137,5 +143,7 @@ Nasceu da paixão por Disgaea, em especial **Disgaea D2**, e é uma aventura de 
 **Quick start — Android.** Build `libd2core.so` from your own game with the Windows launcher (**Files and support → Prepare Android core**), install the APK from [Releases](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest), copy your game folder (with `PS3_GAME`) to `Android/data/org.disgaead2.port/files/game`, pick the core in the app and press **PLAY**.
 
 **Help.** Open an [issue](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/issues) with your log and a screenshot if possible. Pull requests are welcome.
+
+**Support.** ☕ If you want to support the work, you can [buy me a coffee](https://buymeacoffee.com/LUUKASR). It is optional: the project is free, and support does not unlock any game or extra feature.
 
 **Credits.** Based on [Sean13128/disgaea-d2-recomp](https://github.com/Sean13128/disgaea-d2-recomp) and [ps3recomp](https://github.com/sp00nznet/ps3recomp); Japanese support contributed by DesertDoggy. See [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md) and [LICENSE](LICENSE).
