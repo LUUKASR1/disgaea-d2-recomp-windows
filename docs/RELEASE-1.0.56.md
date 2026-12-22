@@ -12,6 +12,7 @@ Lançamento oficial do projeto comunitário que roda **Disgaea D2: A Brighter Da
 ## Novidades da 1.0.56 (Windows)
 
 - **Launcher com visual novo:** efeito de vidro, tema **claro e escuro** (segue o Windows até você escolher), menu lateral com ícones e páginas mais organizadas.
+- **Vídeo de abertura no Windows:** a abertura do jogo agora toca, com som, usando o decodificador do próprio Windows. **START** pula, e dá para desligar na aba Vídeo. Nas edições N do Windows sem o Media Feature Pack ela é pulada, como antes. No Android continua pulada.
 - **Aba Novidades e aviso de atualização:** o launcher mostra o que mudou e avisa quando há versão nova. A instalação continua manual.
 - **SDK v0.20:** o ps3recomp foi da v0.15 para a **v0.20.0**, com as adaptações do Disgaea D2 mantidas. Quem já preparou o jogo **não escolhe arquivos de novo**: no primeiro **Jogar**, o launcher compila outra vez a partir da sua preparação (alguns minutos). Os saves continuam onde estão.
 - **Primeira preparação mais rápida:** usa mais núcleos do processador.
@@ -19,7 +20,7 @@ Lançamento oficial do projeto comunitário que roda **Disgaea D2: A Brighter Da
 - **Sem janelas pretas durante a compilação.** Fechar uma delas interrompia a preparação.
 - **Troféus preservados ao preparar de novo**, e botão **Liberar espaço** (Arquivos e suporte) para apagar builds antigas que nenhum perfil usa. Os saves não são tocados.
 - **Launcher em espanhol**, e textos que apareciam em português para quem usa inglês foram traduzidos.
-- Testado no PC nas versões americana e europeia: preparar do zero, salvar, sobrescrever, carregar e voltar ao título. A batalha foi testada na americana.
+- Testado no PC nas versões americana e europeia: preparar do zero, vídeo de abertura, salvar, sobrescrever, carregar e voltar ao título. A batalha foi testada na americana.
 
 ### Próximo projeto: Disgaea 3
 
@@ -82,6 +83,7 @@ Official release of the community project that runs a recompiled **Disgaea D2: A
 ## What's new in 1.0.56 (Windows)
 
 - **New launcher look:** glass effect, **light and dark** themes (follows Windows until you choose), sidebar with icons and tidier pages.
+- **Opening movie on Windows:** the game's opening now plays, with sound, using the decoder built into Windows. **START** skips it, and it can be turned off in the Video tab. On Windows N editions without the Media Feature Pack it is skipped as before. It is still skipped on Android.
 - **News tab and update notice:** the launcher shows what changed and tells you when a new version is out. Installing is still manual.
 - **SDK v0.20:** ps3recomp moved from v0.15 to **v0.20.0**, keeping the Disgaea D2 adaptations. If your game is already prepared you **don't pick any files again**: on the first **Play**, the launcher compiles it once more from your preparation (a few minutes). Saves stay where they are.
 - **Faster first preparation:** it uses more processor cores.
@@ -89,7 +91,7 @@ Official release of the community project that runs a recompiled **Disgaea D2: A
 - **No more black windows while compiling.** Closing one of them used to stop the preparation.
 - **Trophies are kept when you prepare again**, and a **Free up space** button (Files and support) removes old builds no profile uses. Saves are not touched.
 - **Launcher in Spanish**, and texts that showed in Portuguese for English players are now translated.
-- Tested on PC with the US and European versions: preparing from scratch, saving, overwriting, loading and returning to title. A battle was tested on the US version.
+- Tested on PC with the US and European versions: preparing from scratch, opening movie, saving, overwriting, loading and returning to title. A battle was tested on the US version.
 
 ### Next project: Disgaea 3
 
