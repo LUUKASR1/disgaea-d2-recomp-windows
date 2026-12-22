@@ -14,6 +14,12 @@ import launcher
 
 
 class DisplayTests(unittest.TestCase):
+    def test_opening_movie_is_on_by_default_and_can_be_turned_off(self):
+        self.assertEqual(display.display_environment({'D2_MOVIE_SKIP': '1'}, display.DEFAULTS)['D2_MOVIE_SKIP'], '0')
+        self.assertEqual(display.display_environment({}, dict(display.DEFAULTS, intro_movie=False))['D2_MOVIE_SKIP'], '1')
+        with self.assertRaises(ValueError):
+            display.display_environment({}, dict(display.DEFAULTS, intro_movie='sim'))
+
     def test_graphics_api_migration_persistence_and_launch_gate(self):
         self.assertEqual(display.validate_settings({})['graphics_api'], 'd3d12')
         inherited = {'D2_GRAPHICS_API': 'vulkan'}

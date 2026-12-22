@@ -106,6 +106,62 @@ class GlassLauncherTests(unittest.TestCase):
             finally:
                 app.destroy()
 
+    def test_every_button_works_and_play_starts_the_game(self):
+        """Clicks everything in the real window. The first glass version locked itself on Play."""
+        import time
+        import tkinter as tk
+        from unittest.mock import MagicMock, patch
+        from glass_ui import GlassButton
+        import launcher_gui
+        for answer, chosen in ((False, ''), (True, 'x/escolhido')):
+            with self.subTest(answer=answer), tempfile.TemporaryDirectory() as tmp:
+                home = Path(tmp) / 'DisgaeaD2Recomp-Graphics-Preview'
+                home.mkdir()
+                (home / 'build-atual.json').write_text(json.dumps({'workspace': tmp, 'game_root': tmp, 'profile': 'eu100', 'standalone': True}))
+                backend = MagicMock(capture_session=None, last_capture_report=None)
+                backend.storage_report.return_value = []
+                backend.prepare_android_core.return_value = Path(tmp) / 'core/libd2core.so'
+                dialogs = {name: MagicMock(return_value=answer) for name in ('askyesno', 'askyesnocancel', 'askokcancel')}
+                dialogs.update({name: MagicMock(return_value='ok') for name in ('showinfo', 'showerror', 'showwarning')})
+                files = MagicMock(**{'askopenfilename.return_value': chosen, 'askdirectory.return_value': chosen,
+                                     'askopenfilenames.return_value': (chosen,) if chosen else (), 'asksaveasfilename.return_value': ''})
+                with patch.object(launcher_gui, 'raw_messagebox', MagicMock(**dialogs)), patch.object(launcher_gui, 'raw_filedialog', files), \
+                        patch('glass_picker.ask_iso', return_value=chosen), patch('webbrowser.open'), patch('os.startfile', create=True), \
+                        patch('update_checker.check_latest', side_effect=OSError('offline')):
+                    app, show = launcher_gui.run_gui(lambda *a, **k: backend, home, '1.0.2', lambda p: True, preview=True, official=True)
+                    errors, clicked = [], []
+                    app.report_callback_exception = lambda *details: errors.append((clicked[-1:], details[1]))
+                    try:
+                        def widgets(widget):
+                            yield widget
+                            for child in widget.winfo_children(): yield from widgets(child)
+
+                        def close_windows():
+                            for child in app.winfo_children():
+                                if isinstance(child, tk.Toplevel): child.destroy()
+                            app.after(50, close_windows)
+                        close_windows()
+                        play = app._launcher_buttons[next(i for i, w in enumerate(app._launcher_buttons) if not isinstance(w, GlassButton))]
+
+                        def wait_until_free():
+                            limit = time.time() + 5
+                            while time.time() < limit:
+                                app.update()
+                                if str(play['state']) == 'normal': return
+                                time.sleep(.01)
+                            self.fail('the launcher stayed locked after ' + str(clicked[-1:]))
+                        clicked.append('JOGAR'); play.invoke(); wait_until_free()
+                        backend.play.assert_called_once_with()
+                        every = list(dict.fromkeys(app._launcher_buttons + [w for w in widgets(app) if isinstance(w, GlassButton)]))
+                        self.assertGreater(len(every), 25)
+                        for widget in every:
+                            if not widget.winfo_exists() or str(widget['state']) != 'normal': continue
+                            clicked.append(str(widget.cget('text'))); widget.invoke()
+                            app.update(); time.sleep(.02); wait_until_free()
+                        self.assertEqual(errors, [])
+                    finally:
+                        app.destroy()
+
 
 if __name__ == '__main__':
     unittest.main()

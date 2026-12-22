@@ -57,6 +57,9 @@ jobs:
           # Tests that configure CMake without naming a generator (the runner has no nmake).
           CMAKE_GENERATOR: Ninja
         run: |
+          # The D2 tests build with the players' compiler; the PATH entry above is relative and is lost after the cd.
+          export D2_PLAYERS_COMPILER="$(cygpath -aw "$(dirname "$(command -v x86_64-w64-mingw32-clang)")")"
+          echo "players' compiler: $D2_PLAYERS_COMPILER"
           cd sdk
           # A long path: the default TEMP is an 8.3 name (RUNNER~1), which CMake reports back in its long form.
           export TMP="$RUNNER_TEMP" TEMP="$RUNNER_TEMP" TMPDIR="$RUNNER_TEMP"

@@ -1,3 +1,12 @@
+# 1.0.56 — SDK v0.20, launcher em vidro com tema escuro e aba Novidades
+
+- SDK: 0fe7dbf5 (v0.15) → d81c393e (v0.20.0); testes não aplicáveis ao D2 em patches/SDK-TESTS-SKIP.txt, os demais rodam no CI do Windows. test_d2_spu_event_port cobre a trava dupla que parava o jogo na primeira tela.
+- Launcher: visual de vidro claro/escuro, aba Novidades com aviso de atualização, espanhol, Liberar espaço, troféus levados para a build nova.
+- Vídeo de abertura no Windows: libs/codec/avc_decoder.cpp ganhou um backend Media Foundation carregado em tempo de execução; opção intro_movie (D2_MOVIE_SKIP) na aba Vídeo.
+- Preparação: lifter em paralelo no executável empacotado, extração das ferramentas sem o limite de 260 caracteres, compiladores sem janela e com saída no log.
+- sdk_upgrade: mudança nos testes do próprio SDK (tools/test_*) também é aplicada no lugar.
+- Próximo projeto anunciado nas notas: Disgaea 3: Absence of Detention (PS Vita, PCSB00098).
+
 # 1.0.55 — SDK ps3recomp 0fe7dbf5 (v0.13.0+)
 
 - SDK atualizado em duas etapas (5244db92 v0.13.0, depois 0fe7dbf5); patch D2 reaplicado, 15 testes do upstream incompatíveis com as substituições do D2 listados em patches/SDK-TESTS-SKIP.txt.

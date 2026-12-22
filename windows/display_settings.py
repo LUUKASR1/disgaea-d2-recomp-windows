@@ -45,7 +45,8 @@ def _valid_render(text):
 
 DEFAULTS = {'graphics_api': 'd3d12', 'resolution': '1280x720', 'mode': 'windowed', 'vsync': False,
             'render_resolution': 'native', 'upscaler': 'native', 'fsr_sharpness': 0.2, 'frame_generation': False,
-            'hud_after_upscale': False, 'quality_preset': 'custom', 'frame_log': False, 'refresh_rate': 'native', 'fps_unlimited': False, 'vrr': False}
+            'hud_after_upscale': False, 'quality_preset': 'custom', 'frame_log': False, 'refresh_rate': 'native', 'fps_unlimited': False, 'vrr': False,
+            'intro_movie': True}
 
 
 def validate_settings(value):
@@ -60,6 +61,8 @@ def validate_settings(value):
         raise ValueError('Modo de exibição inválido.')
     if type(result['vsync']) is not bool:
         raise ValueError('VSync deve estar ligado ou desligado.')
+    if type(result['intro_movie']) is not bool:
+        raise ValueError('O vídeo de abertura deve estar ligado ou desligado.')
     for name in ('fps_unlimited', 'vrr'):
         if type(result[name]) is not bool:
             raise ValueError('Taxa máxima e VRR devem estar ligados ou desligados.')
@@ -137,6 +140,7 @@ def display_environment(inherited, settings, home=None):
         env['D2_FRAME_LOG'] = str(base / 'logs' / 'frame-times.log')
     else:
         env.pop('D2_FRAME_LOG', None)
+    env['D2_MOVIE_SKIP'] = '0' if value['intro_movie'] else '1'
     env['D2_PRESENT_INTERVAL'] = '1' if value['vsync'] else '0'
     rw, rh = ('1280x720' if value['render_resolution'] == 'native' else value['render_resolution']).split('x')
     ow, oh = value['resolution'].split('x')
