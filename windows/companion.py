@@ -47,6 +47,23 @@ TEXT = {
         'pick_title': 'Choose TROPHY.TRP or the game ISO', 'pick_done': 'Trophy icons loaded.',
         'pick_fail': 'I could not find TROPHY.TRP in that file.', 'ok': 'OK', 'cancel': 'Cancel',
     },
+    'es': {
+        'title': 'Disgaea D2 • Menú del juego', 'tab_cheats': 'Trucos', 'tab_party': 'Personajes', 'tab_trophies': 'Trofeos',
+        'waiting': 'Esperando al juego...', 'close': 'Cerrar (F1)', 'hp_lock': 'HP infinito', 'sp_lock': 'SP infinito',
+        'one_hit': 'Daño máximo (un golpe)', 'free_shop': 'Tienda gratis', 'exp': 'Multiplicador de EXP: x{0}',
+        'disable_all': 'Desactivar todos los trucos', 'preset_load': 'Cargar preajuste {0}', 'preset_save': 'Guardar preajuste {0}',
+        'default_preset': 'Predeterminado', 'on': 'ACTIVADO', 'off': 'DESACTIVADO', 'value_prompt': 'Nuevo valor ({0} a {1}):',
+        'refused': 'El juego rechazó ese valor.', 'not_ready': 'El juego aún no está listo para editar (abre una partida).',
+        'party_hint': 'Elige un personaje', 'trophy_lock_on': 'Bloquear trofeos al usar trucos: ACTIVADO',
+        'trophy_lock_off': 'Bloquear trofeos al usar trucos: DESACTIVADO', 'trophy_test': 'Probar el aviso de trofeo',
+        'trophy_pick': 'Elegir TROPHY.TRP o la ISO del juego', 'trophy_info': 'Trofeos conocidos: {0} • nombres: {1}',
+        'trophy_unlocked': '¡Trofeo desbloqueado!', 'trophy_blocked': 'Trofeo no registrado',
+        'trophy_blocked_sub': 'Trucos usados con el bloqueo activado', 'cheats_used': 'Trucos usados en esta sesión: {0}',
+        'yes': 'sí', 'no': 'no', 'hint': 'F1 abre/cierra este menú con el juego en primer plano.',
+        'grade': {'P': 'Platino', 'G': 'Oro', 'S': 'Plata', 'B': 'Bronce'}, 'trophy_id': 'Trofeo n.º {0}',
+        'pick_title': 'Elegir TROPHY.TRP o la ISO del juego', 'pick_done': 'Iconos de los trofeos cargados.',
+        'pick_fail': 'No encontré TROPHY.TRP en ese archivo.', 'ok': 'Aceptar', 'cancel': 'Cancelar',
+    },
 }
 
 # English cheat-field labels -> Portuguese (the engine sends English). Stat abbreviations stay as they are.
@@ -207,7 +224,8 @@ def png_data(png_bytes):
 class TrophyInfo:
     """Names, grades and icons from the player's TROPHY.TRP when one is available; otherwise "Trophy #N"."""
 
-    LANGUAGE_CODES = {'pt-BR': ('17', '07'), 'en': ('01', '18')}
+    # PS3 system language codes of TROP_<code>.SFM: 01/18 English, 03/20 Spanish, 07/17 Portuguese.
+    LANGUAGE_CODES = {'pt-BR': ('17', '07'), 'en': ('01', '18'), 'es': ('03', '20')}
 
     def __init__(self, language='pt-BR'):
         self.language = language

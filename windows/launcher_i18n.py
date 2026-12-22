@@ -6,7 +6,8 @@ import re
 import sys
 import uuid
 
-LANGUAGES = {'pt-BR': 'Português (Brasil)', 'en': 'English'}
+LANGUAGES = {'pt-BR': 'Português (Brasil)', 'en': 'English', 'es': 'Español'}
+SOURCE_LANGUAGE = 'pt-BR'  # the UI is written in Portuguese; other languages come from locales/<code>.json
 
 
 def load_language(home):
@@ -32,25 +33,48 @@ def save_language(home, language):
 
 
 class Localizer:
-    def __init__(self, language='pt-BR'):
+    """Translates the Portuguese UI text at display time, from locales/<code>.json.
+
+    Keys are the Portuguese source strings; '{name}' fields make a key a template. test_i18n_coverage checks
+    that every user-facing string in the launcher has an entry in every catalog."""
+
+    def __init__(self, language=SOURCE_LANGUAGE):
         root = Path(sys._MEIPASS) / 'windows' if getattr(sys, 'frozen', False) else Path(__file__).parent
-        self.catalog = json.loads((root / 'locales/en.json').read_text(encoding='utf-8'))
-        self.reverse = {value: key for key, value in self.catalog.items() if '{' not in key}
-        self.templates = []
-        for source, translated in self.catalog.items():
-            if '{' not in source:
+        self.catalogs, self.reverses, self.template_lists = {}, {}, {}
+        for code in LANGUAGES:
+            if code == SOURCE_LANGUAGE:
                 continue
-            parts = re.split(r'(\{\w+\})', source)
-            pattern = ''.join('(?P<' + part[1:-1] + '>.*?)' if part.startswith('{')
-                              else re.escape(part) for part in parts)
-            self.templates.append((re.compile(pattern, re.DOTALL), translated))
-        self.language = language if language in LANGUAGES else 'pt-BR'
+            catalog = json.loads((root / 'locales' / (code + '.json')).read_text(encoding='utf-8'))
+            templates = []
+            for source, translated in catalog.items():
+                if '{' not in source:
+                    continue
+                parts = re.split(r'(\{\w+\})', source)
+                pattern = ''.join('(?P<' + part[1:-1] + '>.*?)' if part.startswith('{')
+                                  else re.escape(part) for part in parts)
+                templates.append((re.compile(pattern, re.DOTALL), translated))
+            self.catalogs[code] = catalog
+            self.reverses[code] = {value: key for key, value in catalog.items() if '{' not in key}
+            self.template_lists[code] = templates
+        self.language = language if language in LANGUAGES else SOURCE_LANGUAGE
+
+    @property
+    def catalog(self):
+        return self.catalogs.get(self.language, {})
+
+    @property
+    def templates(self):
+        return self.template_lists.get(self.language, [])
 
     def source(self, value):
-        return self.reverse.get(value, value)
+        """The Portuguese source of a displayed value, whatever language it was shown in."""
+        for code in [self.language] + [c for c in self.reverses if c != self.language]:
+            if value in self.reverses.get(code, {}):
+                return self.reverses[code][value]
+        return value
 
     def __call__(self, value, _depth=0):
-        if self.language != 'en' or not isinstance(value, str) or _depth > 8:
+        if self.language == SOURCE_LANGUAGE or not isinstance(value, str) or _depth > 8:
             return value
         if value in self.catalog:
             return self.catalog[value]

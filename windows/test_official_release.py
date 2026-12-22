@@ -9,6 +9,9 @@ import unittest
 from unittest.mock import patch
 
 
+RELEASE = (Path(__file__).resolve().parents[1] / 'VERSION').read_text(encoding='utf-8').strip()
+
+
 class OfficialReleaseTests(unittest.TestCase):
     def load_channel(self, root, official):
         vendor = root / 'vendor'
@@ -16,8 +19,10 @@ class OfficialReleaseTests(unittest.TestCase):
         for name in ('standalone.json', 'graphics.json'):
             (vendor / name).write_text('{}')
         marker = vendor / 'official-release.json'
+        (root / 'payload').mkdir(exist_ok=True)
+        (root / 'payload/VERSION').write_text(RELEASE + '\n')
         if official:
-            marker.write_text(json.dumps({'version': '1.0.55', 'graphics_api': 'd3d12'}))
+            marker.write_text(json.dumps({'version': RELEASE, 'graphics_api': 'd3d12'}))
         else:
             marker.unlink(missing_ok=True)
         spec = importlib.util.spec_from_file_location('channel_under_test', Path(__file__).with_name('launcher.py'))
@@ -35,7 +40,7 @@ class OfficialReleaseTests(unittest.TestCase):
             save.write_bytes(b'user-owned test save')
             stable = self.load_channel(root, True)
             self.assertTrue(stable.OFFICIAL_RELEASE)
-            self.assertEqual(stable.VERSION, '1.0.55')
+            self.assertEqual(stable.VERSION, RELEASE)
             self.assertTrue(stable._standalone)
             self.assertEqual(stable.HOME, preview.HOME)
             self.assertEqual(save.read_bytes(), b'user-owned test save')

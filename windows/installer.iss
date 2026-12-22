@@ -1,9 +1,14 @@
 ; The installer owns only the launcher directory, never user game/build/save data.
+; The release workflow passes /DAppVersion=<contents of VERSION>; the defaults only apply to local test builds.
 #ifdef OfficialRelease
-#define AppVersion "1.0.55"
+#ifndef AppVersion
+#define AppVersion "0.0.0"
+#endif
 #define AppChannel "Stable - DirectX 12"
 #else
+#ifndef AppVersion
 #define AppVersion "0.1.10"
+#endif
 #define AppChannel "experimental"
 #endif
 
