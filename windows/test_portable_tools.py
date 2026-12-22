@@ -2,6 +2,8 @@ import json
 from pathlib import Path, PureWindowsPath
 import os
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -73,6 +75,13 @@ class PortableToolsTests(unittest.TestCase):
                 with patch('portable_tools.ensure_tool', wraps=portable_tools.ensure_tool):
                     result = portable_tools.ensure_tool(root, 'test', lambda *args: self.fail('Unnecessary download'), lambda text: None)
                 self.assertEqual(result, target)
+
+    def test_worker_children_have_no_window_and_keep_their_output(self):
+        script = ("import subprocess, sys; sys.frozen = True; import launcher; launcher.hide_child_consoles(); "
+                  "subprocess.run([sys.executable, '-c', \"import ctypes, os; print('child', "
+                  "ctypes.windll.kernel32.GetConsoleWindow() if os.name == 'nt' else 0)\"], check=True)")
+        result = subprocess.run([sys.executable, '-c', script], cwd=Path(launcher.__file__).parent, capture_output=True, text=True)
+        self.assertEqual(result.stdout.strip(), 'child 0', result.stderr)
 
     def test_failed_preparation_never_starts_game(self):
         backend = launcher.Backend(lambda text: None)

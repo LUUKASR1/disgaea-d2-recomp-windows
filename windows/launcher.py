@@ -188,6 +188,22 @@ def download(url, target, sha):
         part.unlink(missing_ok=True)
 
 
+def hide_child_consoles():
+    """The windowed executable has no console, so each compiler, cmake and git started by a worker script would open its
+    own black window; closing one stopped the preparation. Every child gets a hidden console instead."""
+    if os.name != 'nt' or not getattr(sys, 'frozen', False):
+        return
+    start = subprocess.Popen.__init__
+
+    def hidden(self, *args, **kwargs):
+        flags = kwargs.get('creationflags', 0)
+        if not flags & (subprocess.CREATE_NEW_CONSOLE | subprocess.DETACHED_PROCESS):
+            kwargs['creationflags'] = flags | subprocess.CREATE_NO_WINDOW
+        start(self, *args, **kwargs)
+
+    subprocess.Popen.__init__ = hidden
+
+
 def worker_mode():
     """The frozen executable also acts as the bundled Python interpreter."""
     if len(sys.argv) < 2:
@@ -195,6 +211,7 @@ def worker_mode():
     arg = sys.argv[1]
     if arg not in ('-c', '--version', '-V') and not arg.endswith('.py'):
         return False
+    hide_child_consoles()
     for name, fd in [('stdout', 1), ('stderr', 2)]:
         if getattr(sys, name) is None:
             try:
