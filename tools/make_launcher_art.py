@@ -120,16 +120,12 @@ STYLES = {
 
 
 def make_buttons():
-    spec = [('play', 'red', 340, 84, 'play'), ('iso', 'blue', 164, 60, 'folder'), ('gear', 'blue', 164, 60, 'gear'),
-            ('small', 'purple', 170, 46, None),
-            ('nav', 'yellow', 176, 48, None), ('navs', 'red', 176, 48, None)]
+    # Only the home screen's buttons: the rest of the launcher uses the glass theme (tools/make_glass_art.py).
+    spec = [('play', 'red', 340, 84, 'play'), ('iso', 'blue', 164, 60, 'folder'), ('gear', 'blue', 164, 60, 'gear')]
     for name, style, w, h, icon in spec:
         top, bottom, edge = STYLES[style]
         for state in 'nhpd':
             cartoon_button(w, h, top, bottom, edge, icon, state).save(OUT / ('btn-%s-%s.png' % (name, state)), optimize=True)
-    pill = Image.new('RGBA', (340 * S, 34 * S), (0, 0, 0, 0))
-    ImageDraw.Draw(pill).rounded_rectangle((0, 0, 340 * S - 1, 34 * S - 1), 17 * S, fill=(255, 255, 255, 215), outline=(150, 165, 205, 160), width=S)
-    pill.resize((340, 34), Image.LANCZOS).save(OUT / 'pill.png', optimize=True)
 
 
 def make_logo(path):
@@ -178,25 +174,10 @@ def make_sidebar_logo(path):
     print('sidebar logo', logo.size)
 
 
-def make_sidebar():
-    """Tall frosted-glass gradient for the side menu (220 px wide)."""
-    w, h = 220, 1400
-    img = gradient(w, h, (255, 255, 255), (214, 224, 250)).convert('RGBA')
-    orbs = Image.new('RGBA', (w, h), (0, 0, 0, 0))
-    d = ImageDraw.Draw(orbs)
-    d.ellipse((-70, 300, 150, 500), fill=(255, 201, 92, 90))
-    d.ellipse((90, 760, 300, 970), fill=(255, 120, 150, 70))
-    d.ellipse((-40, 1040, 190, 1270), fill=(150, 170, 255, 90))
-    img.alpha_composite(orbs.filter(ImageFilter.GaussianBlur(38)))
-    ImageDraw.Draw(img).line((w - 1, 0, w - 1, h), fill=(255, 255, 255, 255), width=1)
-    img.convert('RGB').save(OUT / 'sidebar-glass.png', optimize=True)
-
-
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
     make_buttons()
     make_logo(sys.argv[2])
     make_slides(sys.argv[1])
-    make_sidebar()
     if len(sys.argv) > 3:
         make_sidebar_logo(sys.argv[3])

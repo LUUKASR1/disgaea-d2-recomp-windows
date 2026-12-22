@@ -10,7 +10,7 @@ import math
 import random
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 WIN = ROOT / 'windows/assets'
@@ -173,17 +173,26 @@ def night_scene(w, h, seed, top, bottom, moon=True):
 
 
 def glass_panel(img, box, radius):
-    """Frosted panel at the left of the home slides (where the launcher draws the logo and buttons)."""
+    """Frosted panel at the left of the home slides (where the launcher draws the logo and buttons): the scene behind it,
+    blurred and tinted with the night colour, a light band at the top and a rim that fades downwards."""
     x0, y0, x1, y1 = box
-    blurred = img.crop(box).filter(ImageFilter.GaussianBlur(10))
-    tint = Image.new('RGB', blurred.size, (244, 247, 253))
-    panel = Image.blend(blurred, tint, 0.55)
-    mask = Image.new('L', (blurred.width * S, blurred.height * S), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([0, 0, mask.width - 1, mask.height - 1], radius * S, fill=255)
-    mask = mask.resize(blurred.size, Image.LANCZOS)
-    img.paste(panel, (x0, y0), mask)
-    ImageDraw.Draw(img).rounded_rectangle(box, radius, outline=(255, 255, 255), width=2)
+    blurred = img.crop(box).filter(ImageFilter.GaussianBlur(16))
+    panel = Image.blend(blurred, Image.new('RGB', blurred.size, (38, 26, 72)), 0.42)
+    w, h = panel.size
+    sheen = Image.linear_gradient('L').resize((w, 90)).transpose(Image.FLIP_TOP_BOTTOM).point(lambda v: v * 34 // 255)
+    panel.paste(Image.new('RGB', (w, 90), (255, 255, 255)), (0, 0), sheen)
+    img.paste(panel, (x0, y0), corner_mask((w, h), radius))
+    rim = ImageChops.subtract(corner_mask((w, h), radius), corner_mask((w, h), radius, 1.4))
+    fade = Image.linear_gradient('L').resize((w, h)).transpose(Image.FLIP_TOP_BOTTOM).point(lambda v: 60 + v * 150 // 255)
+    img.paste(Image.new('RGB', (w, h), (255, 255, 255)), (x0, y0), ImageChops.multiply(rim, fade))
     return img
+
+
+def corner_mask(size, radius, inset=0.0):
+    w, h = size
+    mask = Image.new('L', (w * S, h * S), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([inset * S, inset * S, (w - inset) * S - 1, (h - inset) * S - 1], (radius - inset) * S, fill=255)
+    return mask.resize(size, Image.LANCZOS)
 
 
 def icon(size):
@@ -205,17 +214,50 @@ SLIDES = [((60, 30, 120), (176, 54, 104)), ((24, 44, 108), (92, 70, 190)), ((92,
           ((20, 60, 90), (60, 150, 150)), ((48, 20, 90), (130, 60, 170))]
 
 
-def main():
+def home_slides():
     for i, (top, bottom) in enumerate(SLIDES, 1):
         scene = night_scene(760, 430, 100 + i, top, bottom)
-        glass_panel(scene, (8, 10, 378, 420), 18).save(WIN / ('hero-%d.png' % i), optimize=True)
-    panel = Image.new('RGBA', (370 * S, 410 * S), (0, 0, 0, 0))
-    ImageDraw.Draw(panel).rounded_rectangle([0, 0, 370 * S - 1, 410 * S - 1], 18 * S, fill=(244, 247, 253, 150),
-                                            outline=(255, 255, 255, 255), width=2 * S)
-    panel.resize((370, 410), Image.LANCZOS).save(WIN / 'glass-panel.png', optimize=True)
-    wordmark(336, 163, 'PC PORT', GOLD).save(WIN / 'logo-disgaea.png', optimize=True)
+        slide = glass_panel(scene, (12, 12, 376, 418), 16).convert('RGBA')
+        slide.putalpha(corner_mask(slide.size, 20))   # rounded: the launcher's wallpaper shows at the corners
+        slide.save(WIN / ('hero-%d.png' % i), optimize=True)
+    # the same panel over the player's own title picture, which is only known at run time
+    w, h = 364, 406
+    alpha = corner_mask((w, h), 16).point(lambda v: v * 172 // 255)
+    panel = Image.new('RGBA', (w, h), (30, 20, 58, 0))
+    panel.putalpha(alpha)
+    rim = ImageChops.subtract(corner_mask((w, h), 16), corner_mask((w, h), 16, 1.4)).point(lambda v: v * 120 // 255)
+    line = Image.new('RGBA', (w, h), (255, 255, 255, 0))
+    line.putalpha(rim)
+    panel.alpha_composite(line)
+    panel.save(WIN / 'glass-panel.png', optimize=True)
+    pill = Image.new('RGBA', (324, 32), (12, 8, 28, 0))
+    pill.putalpha(corner_mask((324, 32), 16).point(lambda v: v * 150 // 255))
+    pill.save(WIN / 'pill.png', optimize=True)
+
+
+def home_logo():
+    logo = wordmark(336, 163, 'PC PORT', GOLD)
+    # the emblem's glow reaches the picture's left edge: fade it out instead of cutting it
+    fade_in = Image.linear_gradient('L').rotate(90).resize((26, logo.height))
+    ramp = Image.new('L', logo.size, 255)
+    ramp.paste(fade_in, (0, 0))
+    logo.putalpha(ImageChops.multiply(logo.getchannel('A'), ramp))
+    logo.save(WIN / 'logo-disgaea.png', optimize=True)
+
+
+def sidebar_logo():
+    logo = wordmark(175, 134, 'WIN PORT', (90, 170, 255), vertical=True)
+    ramp = Image.new('L', logo.size, 255)   # the glow reaches the top edge: fade it out there
+    ramp.paste(Image.linear_gradient('L').resize((logo.width, 14)), (0, 0))
+    logo.putalpha(ImageChops.multiply(logo.getchannel('A'), ramp))
+    logo.save(WIN / 'logo-sidebar.png', optimize=True)
+
+
+def main():
+    home_slides()
+    home_logo()
     wordmark(480, 270, 'WIN PORT', (90, 170, 255)).save(WIN / 'logo-winport.png', optimize=True)
-    wordmark(175, 134, 'WIN PORT', (90, 170, 255), vertical=True).save(WIN / 'logo-sidebar.png', optimize=True)
+    sidebar_logo()
     icon(256).save(WIN / 'launcher-icon.png', optimize=True)
     icon(256).save(WIN / 'launcher.ico', sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
     wordmark(900, 433, 'A BRIGHTER DARKNESS', CREAM, with_emblem=False).save(DROID / 'home_title.png', optimize=True)

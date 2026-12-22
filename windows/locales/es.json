@@ -403,5 +403,7 @@
   "Launcher atualizado para {version}. Veja o que mudou.": "Launcher actualizado a {version}. Mira qué ha cambiado.",
   "A instalação é manual: feche o jogo e o launcher antes de executar o novo instalador.": "La instalación es manual: cierra el juego y el launcher antes de ejecutar el nuevo instalador.",
   "As notas desta versão estão na página do lançamento no GitHub.": "Las notas de esta versión están en su página de lanzamiento en GitHub.",
-  "Veja as notas completas na página do lançamento no GitHub.": "Mira las notas completas en la página del lanzamiento en GitHub."
+  "Veja as notas completas na página do lançamento no GitHub.": "Mira las notas completas en la página del lanzamiento en GitHub.",
+  "Claro": "Claro",
+  "Escuro": "Oscuro"
 }

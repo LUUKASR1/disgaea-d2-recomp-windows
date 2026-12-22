@@ -161,7 +161,8 @@
 !/windows/assets/logo-disgaea.png
 !/windows/assets/pill.png
 !/windows/assets/logo-sidebar.png
-!/windows/assets/sidebar-glass.png
+!/windows/assets/glass-*.png
+!/windows/assets/wall-*.png
 !/docs/images/
 !/docs/images/*.jpg
 !/docs/images/*.png

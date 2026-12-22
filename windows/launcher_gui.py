@@ -8,7 +8,6 @@ import sys
 import re
 import threading
 import tkinter as tk
-import tkinter.font as tkfont
 from tkinter import ttk, filedialog as raw_filedialog, messagebox as raw_messagebox
 import shutil
 import webbrowser
@@ -16,10 +15,13 @@ import webbrowser
 from display_settings import DEFAULTS, RESOLUTIONS, RENDER_RESOLUTIONS, REFRESH_RATES, QUALITY_PRESETS, preset_render, load_settings, save_settings
 from launcher_i18n import LANGUAGES, Localizer, Dialogs, load_language, save_language, text_variable_class, widget_bindings
 from controls_guide import build_controls_guide
+from glass_ui import (FONT, ButtonRow, GlassButton, GlassCanvas, GlassRadio, GlassScale, GlassSwitch, GlassUI, NavButton, ScrollThumb, StatusBar, Surface,
+                      dark_title_bar, load_theme, save_theme)
 
-BG, PANEL, CARD = '#f4f7fd', '#e4eafa', '#ffffff'
-TEXT, MUTED, RED, GOLD = '#1d2547', '#667396', '#e0314f', '#c26a00'
-EDGE = '#cdd7ee'
+# Names of the theme's colours (glass_ui.THEMES), not colour values: widgets follow the light/dark choice.
+BG, PANEL, CARD = 'BG', 'PANEL', 'CARD'
+TEXT, MUTED, RED, GOLD, EDGE = 'TEXT', 'MUTED', 'RED', 'GOLD', 'EDGE'
+SIDEBAR = 232
 
 
 class CartoonButton(tk.Button):
@@ -144,10 +146,11 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         title_source += ' • TESTE'
     app.title(translate(title_source))
     app.geometry('1040x680')
-    app.minsize(920, 640)
-    app.configure(bg=BG)
+    app.minsize(1040, 640)   # the home picture's full width
     assets = (Path(sys._MEIPASS) / 'windows/assets' if getattr(sys, 'frozen', False)
               else Path(__file__).resolve().parent / 'assets')
+    ui = GlassUI(app, assets, load_theme(home))
+    ui.track(app, bg=BG)
     logo_image = tk.PhotoImage(file=str(assets / 'logo-winport.png'))
     icon_image = tk.PhotoImage(file=str(assets / 'launcher-icon.png'))
     sidebar_image = icon_image.subsample(2, 2)
@@ -157,14 +160,24 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         app.iconbitmap(default=str(assets / 'launcher.ico'))
     style = ttk.Style(app)
     style.theme_use('clam')
-    style.configure('D2.TCombobox', fieldbackground=CARD, background=CARD, foreground=TEXT,
-                    arrowcolor=GOLD, padding=8)
-    style.map('D2.TCombobox', fieldbackground=[('readonly', CARD)], foreground=[('readonly', TEXT)])
-    style.configure('D2.Vertical.TScrollbar', background=CARD, troughcolor=BG, arrowcolor=GOLD, bordercolor=BG, lightcolor=CARD, darkcolor=PANEL)
-    style.configure('D2.Horizontal.TProgressbar', background=RED, troughcolor=CARD, bordercolor=CARD)
-    app.option_add('*TCombobox*Listbox.background', CARD)
-    app.option_add('*TCombobox*Listbox.foreground', TEXT)
+
+    def style_theme():
+        panel, text, edge = ui.color(PANEL), ui.color(TEXT), ui.color(EDGE)
+        style.configure('D2.TCombobox', fieldbackground=panel, background=panel, foreground=text, arrowcolor=ui.color(GOLD), bordercolor=edge,
+                        lightcolor=panel, darkcolor=panel, insertcolor=text, padding=8, arrowsize=14)
+        style.map('D2.TCombobox', fieldbackground=[('disabled', ui.color(CARD)), ('readonly', panel)],
+                  background=[('disabled', ui.color(CARD)), ('active', edge)], foreground=[('disabled', ui.color('DISABLED')), ('readonly', text)],
+                  selectbackground=[('readonly', panel)], selectforeground=[('readonly', text)], bordercolor=[('focus', ui.color(GOLD))])
+        for option, value in (('background', panel), ('foreground', text), ('selectBackground', ui.color(RED)), ('selectForeground', '#ffffff')):
+            app.option_add('*TCombobox*Listbox.' + option, value)
+        for widget in entries:   # lists that were already opened keep the old colours otherwise
+            if isinstance(widget, ttk.Combobox):
+                popup = str(app.tk.call('ttk::combobox::PopdownWindow', widget)) + '.f.l'
+                app.tk.call(popup, 'configure', '-background', panel, '-foreground', text, '-selectbackground', ui.color(RED), '-selectforeground', '#ffffff')
+        dark_title_bar(app, ui.theme == 'dark')
     events, buttons, entries = queue.Queue(), [], []
+    style_theme()
+    ui.listeners.append(style_theme)
     busy = False
     backend = Backend(lambda message: events.put(('status', message)), home=home)
     config = {}
@@ -243,32 +256,69 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
             messagebox.showerror('Atualizações', str(error))
 
 
-    def label(parent, text='', size=11, color=TEXT, bold=False, variable=None, wrap=640):
-        widget = tk.Label(parent, text=text, textvariable=variable, bg=parent['bg'], fg=color,
-                          font=('Segoe UI', size, 'bold' if bold else 'normal'), anchor='w', justify='left', wraplength=wrap)
+    def label(parent, text='', size=11, color=TEXT, bold=False, variable=None, wrap=660):
+        widget = tk.Label(parent, text=text, font=(FONT, size, 'bold' if bold else 'normal'), anchor='w', justify='left',
+                          wraplength=wrap, bd=0, padx=0, pady=0, highlightthickness=0, compound='center')
+        if variable is not None:
+            widget.configure(textvariable=variable)
+            variable.trace_add('write', lambda *_: ui.schedule())
+        ui.track(widget, bg=CARD, fg=color)
         widget.pack(anchor='w', pady=(0, 8))
         return widget
 
+    def heading(parent, eyebrow, title, subtitle=''):
+        label(parent, eyebrow, 10, GOLD, True).pack_configure(pady=(4, 2))
+        label(parent, title, 26, bold=True).pack_configure(pady=(0, 4))
+        if subtitle:
+            label(parent, subtitle, color=MUTED)
+
     def button(parent, text, command, primary=False, while_playing=False):
-        widget = tk.Button(parent, text=text, command=command, bg=RED if primary else CARD,
-                           fg='#ffffff' if primary else TEXT, activebackground='#ec4a66' if primary else '#e6ecfb',
-                           activeforeground='#ffffff' if primary else TEXT, highlightthickness=1,
-                           highlightbackground=RED if primary else EDGE, disabledforeground='#a0a8bf', bd=0, relief='flat', cursor='hand2',
-                           font=('Segoe UI', 12, 'bold' if primary else 'normal'), padx=20, pady=9)
-        widget.pack(anchor='w', pady=4)
+        widget = GlassButton(ui, parent, text=text, command=command, primary=primary)
+        widget.pack(anchor='w', pady=5)
         if not while_playing: buttons.append(widget)
         return widget
 
-    def card(parent):
-        widget = tk.Frame(parent, bg=CARD, padx=20, pady=14, highlightthickness=1, highlightbackground=EDGE)
+    def button_row(parent, *items):
+        """Buttons side by side: (text, command) pairs."""
+        row = ButtonRow(ui, parent)
+        row.pack(anchor='w', pady=(4, 6))
+        made = [GlassButton(ui, row, text=text, command=command) for text, command in items]
+        buttons.extend(made)
+        return made
+
+    def card(parent, kind='card'):
+        widget = tk.Frame(parent, padx=22, pady=16)
+        ui.track(widget, bg=CARD)
+        widget._card = kind
         widget.pack(fill='x', pady=9)
         return widget
 
+    def switch(parent, text, variable, command=None, size=11):
+        widget = GlassSwitch(ui, parent, text=text, variable=variable, command=command, size=size)
+        widget.pack(anchor='w', pady=6)
+        entries.append(widget)
+        return widget
+
+    def choice(parent, variable, values, width=32):
+        widget = ttk.Combobox(parent, textvariable=variable, values=values, state='readonly', style='D2.TCombobox', width=width, font=(FONT, 10))
+        widget.pack(anchor='w', pady=(0, 10))
+        entries.append(widget)
+        return widget
+
     art = {}
-    for name in ('play', 'iso', 'gear', 'small', 'nav', 'navs'):
+    for name in ('play', 'iso', 'gear'):
         for state in 'nhpd':
             art[name + state] = tk.PhotoImage(file=str(assets / ('btn-%s-%s.png' % (name, state))))
     hero_images = [tk.PhotoImage(file=str(assets / ('hero-%d.png' % number))) for number in range(1, 6)]
+    def round_corners(picture, radius):
+        width, height = picture.width(), picture.height()
+        for row in range(radius):
+            inset = radius - int((radius * radius - (radius - row - 0.5) ** 2) ** 0.5)
+            for x in range(inset):
+                for y in (row, height - 1 - row):
+                    picture.transparency_set(x, y, True)
+                    picture.transparency_set(width - 1 - x, y, True)
+
     # The player's own title picture (PS3_GAME/PIC1.PNG from their folder or ISO) becomes the first slide when available.
     player_slide = None
     try:
@@ -282,53 +332,47 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
             y0 = max(0, (source.height() // factor - 430) // 2) * factor
             player_slide.tk.call(player_slide, 'copy', source, '-from', x0, y0, x0 + 760 * factor, y0 + 430 * factor,
                                  '-subsample', factor, factor)
+            round_corners(player_slide, 20)
             hero_images.insert(0, player_slide)
     except Exception:
         player_slide = None
     glass_overlay = tk.PhotoImage(file=str(assets / 'glass-panel.png'))
     logo_game, pill_image = tk.PhotoImage(file=str(assets / 'logo-disgaea.png')), tk.PhotoImage(file=str(assets / 'pill.png'))
-    sidebar_glass = tk.PhotoImage(file=str(assets / 'sidebar-glass.png'))
     sidebar_logo = tk.PhotoImage(file=str(assets / 'logo-sidebar.png'))
-    app._home_art = (art, hero_images, logo_game, pill_image, sidebar_glass, sidebar_logo, glass_overlay)
+    app._home_art = (art, hero_images, logo_game, pill_image, sidebar_logo, glass_overlay)
 
-    sidebar = tk.Canvas(app, width=220, bg=PANEL, highlightthickness=0)
+    # Sidebar: one floating glass panel with the logo, the pages, the language and the light/dark choice.
+    sidebar = tk.Canvas(app, width=SIDEBAR, highlightthickness=0, bd=0)
+    ui.track(sidebar, bg=BG)
     sidebar.pack(side='left', fill='y')
-    sidebar.create_image(0, 0, image=sidebar_glass, anchor='nw')
-
-    def tint(y):
-        red, green, blue = sidebar_glass.get(110, max(0, min(int(y), sidebar_glass.height() - 1)))
-        return '#%02x%02x%02x' % (red, green, blue)
-
-    def side_label(text, y, size=11, color=TEXT, bold=False, wrap=176, anchor='nw', x=22):
-        widget = tk.Label(sidebar, text=text, bg=tint(y + 12), fg=color, font=('Segoe UI', size, 'bold' if bold else 'normal'),
-                          anchor='w', justify='left', wraplength=wrap)
-        window = sidebar.create_window(x, y, window=widget, anchor=anchor)
-        return widget, window
-
-    sidebar.create_image(110, 10, image=sidebar_logo, anchor='n')
-    side_label('DISGAEA D2', 148, 17, TEXT, True)
-    side_label('WIN PORT', 182, 12, GOLD, True)
-    side_label('Idioma / Language', 212, 9, MUTED)
-    language_choice = tk.StringVar(value=LANGUAGES[translate.language])
-    language_combo = ttk.Combobox(sidebar, textvariable=language_choice,
-        values=tuple(LANGUAGES.values()), state='readonly', style='D2.TCombobox', width=19)
-    sidebar.create_window(22, 234, window=language_combo, anchor='nw'); entries.append(language_combo)
-    sidebar.create_rectangle(22, 280, 198, 283, fill=RED, outline='')
+    sidebar_back = sidebar.create_image(0, 0, anchor='nw')
+    sidebar.create_image(118, 24, image=sidebar_logo, anchor='n')
     side_cartoon = wire_cartoon(sidebar)
-    main = tk.Frame(app, bg=BG, padx=28, pady=24)
+    language_choice = tk.StringVar(value=LANGUAGES[translate.language])
+    language_combo = ttk.Combobox(sidebar, textvariable=language_choice, font=(FONT, 10),
+        values=tuple(LANGUAGES.values()), state='readonly', style='D2.TCombobox', width=20)
+    language_window = sidebar.create_window(24, 540, window=language_combo, anchor='nw', width=188); entries.append(language_combo)
+    language_text = sidebar.create_text(26, 520, text='Idioma / Language', anchor='nw', font=(FONT, 9))
+    theme_track = sidebar.create_image(24, 470, anchor='nw')
+    footer_text = sidebar.create_text(118, 600, anchor='n', justify='center', font=(FONT, 9),
+        text=version.split('-')[0] + '  •  ' +   # the window title has the full name
+         ('Stable / DX12' if official else 'Experimental') + '\nLUUKASR1  •  Windows x64')
+
+    main = tk.Frame(app)
+    ui.track(main, bg=BG)
     main.pack(side='right', fill='both', expand=True)
-    footer = tk.Frame(main, bg=PANEL, padx=16, pady=12)
-    footer.pack(side='bottom', fill='x', pady=(16, 0))
-    label(footer, variable=status, size=10, color=MUTED, wrap=670)
-    progress = ttk.Progressbar(footer, mode='indeterminate', style='D2.Horizontal.TProgressbar')
-    progress.pack(fill='x')
-    content = tk.Frame(main, bg=BG)
+    progress = StatusBar(ui, main, status, SIDEBAR)
+    progress.pack(side='bottom', fill='x')
+    content = tk.Frame(main)
+    ui.track(content, bg=BG)
     content.pack(fill='both', expand=True)
     pages, bodies, canvases, nav_buttons = {}, {}, {}, {}
     active_page = ['Início']
     page_hooks = []   # called with the page name each time a page is shown
 
     def show(name):
+        if active_page[0] != name:
+            surfaces[active_page[0]].release()   # one page of pictures in memory at a time
         for page in pages.values():
             page.pack_forget()
         pages[name].pack(fill='both', expand=True)
@@ -338,30 +382,73 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
             widget.select(key == name)
         for hook in page_hooks:
             hook(name)
+        content.update_idletasks()
+        surfaces[name].paint()
 
-    for name in ('Início', 'Novidades', 'Vídeo', 'Controles', 'Preparação', 'Arquivos e suporte'):
-        page = tk.Frame(content, bg=BG)
+    surfaces = {}
+    for name, icon in (('Início', 'home'), ('Novidades', 'news'), ('Vídeo', 'video'), ('Controles', 'pad'), ('Preparação', 'tools'),
+                       ('Arquivos e suporte', 'folder')):
+        page = tk.Frame(content)
         pages[name] = page
-        canvas = tk.Canvas(page, bg=BG, highlightthickness=0)
-        scrollbar = ttk.Scrollbar(page, command=canvas.yview, orient='vertical', style='D2.Vertical.TScrollbar')
-        scrollbar.pack(side='right', fill='y')
-        canvas.pack(side='left', fill='both', expand=True)
-        canvas.configure(yscrollcommand=scrollbar.set)
-        body = tk.Frame(canvas, bg=BG)
+        canvas = tk.Canvas(page, highlightthickness=0, bd=0)
+        ui.track(canvas, bg=BG)
+        canvas.pack(fill='both', expand=True)
+        body = tk.Frame(canvas, padx=24, pady=20)
+        ui.track(body, bg=BG)
         item = canvas.create_window((0, 0), window=body, anchor='nw')
-        body.bind('<Configure>', lambda event, c=canvas: c.configure(scrollregion=c.bbox('all')))
-        canvas.bind('<Configure>', lambda event, c=canvas, i=item: c.itemconfigure(i, width=event.width))
+        ScrollThumb(ui, canvas)
+        canvas.bind('<Configure>', lambda event: ui.schedule(30))
+        body.bind('<Configure>', lambda event: ui.schedule(30))
         bodies[name], canvases[name] = body, canvas
-        nav = CartoonButton(sidebar, art, 22, 294 + 47 * len(nav_buttons), 'nav', name, lambda n=name: show(n), 10, '#704006',
-                            shift=0, alt=('navs', '#56102a'))
+        surfaces[name] = Surface(ui, canvas, body, item, SIDEBAR)
+        nav = NavButton(ui, sidebar, 24, 176 + 43 * len(nav_buttons), icon, name, lambda n=name: show(n))
         side_cartoon.append(nav)
         nav_buttons[name] = nav
-    footer_label, footer_window = side_label('WINDOWS x64\n' + version + '\nLUUKASR1 • ' + ('Stable / DX12' if official else 'Experimental'), 600, 9, MUTED, anchor='sw', x=22)
 
-    def place_footer(event):
-        sidebar.coords(footer_window, 22, max(event.height, 640) - 14)
-        footer_label.configure(bg=tint(max(event.height, 640) - 40))
-    sidebar.bind('<Configure>', place_footer, add='+')
+    def choose_theme(theme):
+        if theme == ui.theme:
+            return
+        try:
+            save_theme(home, theme)
+        except OSError as error:
+            messagebox.showerror('Configurações', str(error)); return
+        ui.set_theme(theme)
+        sync_theme()
+
+    theme_buttons = {theme: NavButton(ui, sidebar, x, 474, icon, text=text, command=lambda t=theme: choose_theme(t), sprites=('segment', None), size=10)
+                     for theme, x, icon, text in (('light', 26, 'sun', 'Claro'), ('dark', 118, 'moon', 'Escuro'))}
+    side_cartoon.extend(theme_buttons.values())
+
+    def sync_theme():
+        for theme, widget in theme_buttons.items():
+            widget.select(theme == ui.theme)
+        sidebar.itemconfigure(theme_track, image=ui.sprite('track'))
+        for item in (language_text, footer_text):
+            sidebar.itemconfigure(item, fill=ui.color(MUTED))
+        paint_sidebar()
+
+    sidebar_state = {}
+    def paint_sidebar(event=None):
+        height = max(event.height if event else sidebar.winfo_height(), 640)
+        bottom = height - 12
+        sidebar.coords(footer_text, 118, bottom - 44)
+        sidebar.coords(language_window, 24, bottom - 90)
+        sidebar.coords(language_text, 26, bottom - 110)
+        sidebar.coords(theme_track, 24, bottom - 156)
+        for widget in theme_buttons.values():
+            widget.move(bottom - 152)
+        if sidebar_state.get('key') != (ui.theme, height):
+            sidebar_state['key'] = (ui.theme, height)
+            picture = sidebar_state['picture'] = ui.wallpaper(0, 0, SIDEBAR, height)
+            sidebar_glass(picture, height)
+            sidebar.itemconfigure(sidebar_back, image=picture)
+
+    def sidebar_glass(picture, height):
+        # the card's shadow is wider than the sidebar's margins: draw it apart and keep the part that fits
+        layer = tk.PhotoImage(width=SIDEBAR + 20, height=height + 16)
+        ui.card(layer, 'card', 20, 20, SIDEBAR - 20, height - 24)
+        picture.tk.call(picture, 'copy', layer, '-from', 8, 8, 8 + SIDEBAR, 8 + height, '-to', 0, 0, '-compositingrule', 'overlay')
+    sidebar.bind('<Configure>', paint_sidebar, add='+')
 
     def get_settings():
         return {'graphics_api': graphics_api.get(), 'resolution': resolution.get(), 'mode': 'windowed' if mode.get() == 'Janela' else 'borderless', 'vsync': vsync.get(), 'refresh_rate': 'native' if refresh_rate.get()=='Nativo' else refresh_rate.get().split()[0], 'fps_unlimited': fps_unlimited.get(), 'vrr': vrr.get(), 'render_resolution': render_resolution.get(),
@@ -523,17 +610,27 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         import save_slots
         win = tk.Toplevel(app)
         win.title(translate('Backups de saves'))
-        win.configure(bg=BG)
-        win.geometry('640x430')
+        win.geometry('660x470')
+        win.resizable(False, False)
         win.transient(app)
-        tk.Label(win, text=translate('Backups de saves'), bg=BG, fg=GOLD, font=('Segoe UI', 14, 'bold')).pack(anchor='w', padx=16, pady=(14, 2))
-        tk.Label(win, text=translate('Uma cópia automática é feita ao abrir o jogo (as 5 últimas ficam guardadas). Restaurar guarda antes os saves atuais.'),
-                 bg=BG, fg=MUTED, wraplength=600, justify='left').pack(anchor='w', padx=16)
-        frame = tk.Frame(win, bg=BG); frame.pack(fill='both', expand=True, padx=16, pady=10)
-        listbox = tk.Listbox(frame, bg=CARD, fg=TEXT, selectbackground=RED, activestyle='none', borderwidth=0, highlightthickness=0, font=('Consolas', 10))
-        listbox.pack(side='left', fill='both', expand=True)
-        bar = tk.Scrollbar(frame, command=listbox.yview); bar.pack(side='right', fill='y')
-        listbox.configure(yscrollcommand=bar.set)
+        ui.track(win, bg=BG)
+        dark_title_bar(win, ui.theme == 'dark')
+        canvas = tk.Canvas(win, highlightthickness=0, bd=0)
+        ui.track(canvas, bg=BG)
+        canvas.pack(fill='both', expand=True)
+        box = tk.Frame(canvas, padx=24, pady=18)
+        ui.track(box, bg=BG)
+        Surface(ui, canvas, box, canvas.create_window((0, 0), window=box, anchor='nw'), 0)
+        canvas.bind('<Configure>', lambda event: ui.schedule())
+        label(box, translate('Backups de saves'), 18, bold=True).pack_configure(pady=(0, 2))
+        label(box, translate('Uma cópia automática é feita ao abrir o jogo (as 5 últimas ficam guardadas). Restaurar guarda antes os saves atuais.'),
+              10, MUTED, wrap=600)
+        frame = card(box)
+        frame.pack_configure(pady=(4, 10))
+        listbox = tk.Listbox(frame, activestyle='none', borderwidth=0, highlightthickness=0, selectforeground='#ffffff', height=15, font=('Consolas', 10))
+        ui.track(listbox, bg=CARD, fg=TEXT, selectbackground=RED)
+        listbox.pack(fill='both', expand=True)
+        listbox.bind('<MouseWheel>', lambda event: listbox.yview_scroll(-int(event.delta / 120), 'units') or 'break')
         entries_ = []
 
         def refresh():
@@ -582,11 +679,11 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
                 messagebox.showerror(translate('Backups de saves'), str(error), parent=win); return
             refresh()
 
-        row = tk.Frame(win, bg=BG); row.pack(fill='x', padx=16, pady=(0, 14))
+        row = ButtonRow(ui, box, 612)
+        row.pack(anchor='w')
         for text, command in (('Criar backup agora', do_create), ('Restaurar selecionado', do_restore), ('Apagar selecionado', do_delete),
                               ('Abrir pasta', lambda: open_path(save_slots.backups_directory(home)))):
-            tk.Button(row, text=translate(text), command=command, bg=PANEL, fg=TEXT, activebackground=RED, activeforeground=TEXT,
-                      relief='flat', padx=10, pady=6).pack(side='left', padx=(0, 8))
+            GlassButton(ui, row, text=translate(text), command=command, size=10, pad=14)
         refresh()
 
     def save_help():
@@ -595,24 +692,22 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
 
     page = bodies['Início']
     # Notice banner: a newer launcher is out, or this one was just updated. Hidden otherwise.
-    banner = tk.Frame(page, bg='#3a1030', padx=14, pady=9, highlightthickness=2, highlightbackground='#ffb000')
+    banner = card(page, 'notice')
     banner_text = TextVariable(value='')
-    tk.Label(banner, textvariable=banner_text, bg='#3a1030', fg='#ffd36b', font=('Segoe UI', 11, 'bold'),
-             anchor='w', justify='left', wraplength=520).pack(side='left', fill='x', expand=True)
-    banner_button = tk.Button(banner, text='Ver novidades', command=lambda: show('Novidades'), relief='flat', bd=0,
-                              bg='#ffb000', fg='#3a1030', activebackground='#ffd36b', cursor='hand2',
-                              font=('Segoe UI', 10, 'bold'), padx=14, pady=5)
+    label(banner, variable=banner_text, color='NOTICE', bold=True, wrap=500).pack_configure(side='left', pady=0)
+    banner_button = GlassButton(ui, banner, text='Ver novidades', command=lambda: show('Novidades'), primary=True, size=10)
     banner_button.pack(side='right')
+    banner.pack_forget()
     # Home: in-game screenshot banner with the Disgaea logo and cartoon buttons drawn on the canvas. Each CartoonButton is also a real
     # (never shown) Tk button, so text translation, enabling/disabling and tests keep working through the normal widget API.
-    hero = tk.Canvas(page, width=760, height=430, bg=BG, highlightthickness=0)
-    hero.pack(anchor='w', pady=(0, 10))
+    hero = GlassCanvas(ui, page, width=760, height=430)
+    hero.pack(anchor='w', pady=(0, 12))
     banner_anchor = hero
     hero_image = hero.create_image(0, 0, image=hero_images[0], anchor='nw')
-    hero_glass = hero.create_image(8, 10, image=glass_overlay, anchor='nw', state='hidden')
-    hero.create_image(22, 26, image=logo_game, anchor='nw')
-    hero.create_image(20, 196, image=pill_image, anchor='nw')
-    pill_text = hero.create_text(36, 213, anchor='w', fill=GOLD, font=('Segoe UI', 9, 'bold'), text='')
+    hero_glass = hero.create_image(12, 12, image=glass_overlay, anchor='nw', state='hidden')
+    hero.create_image(26, 26, image=logo_game, anchor='nw')
+    hero.create_image(32, 198, image=pill_image, anchor='nw')
+    pill_text = hero.create_text(50, 214, anchor='w', fill='#ffd98f', font=(FONT, 9, 'bold'), text='')
     hero_dots = [hero.create_oval(0, 0, 0, 0, fill='#ffffff', outline='#3a3a4a') for _ in hero_images]
     for position, dot in enumerate(hero_dots):
         x0 = 740 - 14 * (len(hero_images) - position)
@@ -622,14 +717,14 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
 
     cartoon = wire_cartoon(hero)
 
-    play_button = CartoonButton(hero, art, 20, 238, 'play', '▶  JOGAR DISGAEA D2', play, 17, '#56102a', shift=26)
+    play_button = CartoonButton(hero, art, 24, 240, 'play', '▶  JOGAR DISGAEA D2', play, 17, '#56102a', shift=26)
     # The ISO path stays in Preparação ("Selecionar ISO e preparar"); the home screen keeps only play + settings (ISO test build keeps its own button).
     if clean:
-        iso_button = CartoonButton(hero, art, 20, 326, 'iso', 'Escolher ISO', play_iso, 11, '#101a62', shift=14)
-        video_button = CartoonButton(hero, art, 196, 326, 'gear', 'Configurações', lambda: show('Vídeo'), 11, '#101a62', shift=14)
+        iso_button = CartoonButton(hero, art, 24, 330, 'iso', 'Escolher ISO', play_iso, 10, '#101a62', shift=14)
+        video_button = CartoonButton(hero, art, 200, 330, 'gear', 'Configurações', lambda: show('Vídeo'), 10, '#101a62', shift=14)
         extra = [iso_button, video_button]
     else:
-        video_button = CartoonButton(hero, art, 20, 326, 'gear', 'Configurações', lambda: show('Vídeo'), 11, '#101a62', shift=14)
+        video_button = CartoonButton(hero, art, 24, 330, 'gear', 'Configurações', lambda: show('Vídeo'), 10, '#101a62', shift=14)
         extra = [video_button]
     cartoon.extend([play_button] + extra)
     buttons.extend([play_button] + extra)
@@ -656,96 +751,63 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     hero_show(0)
     app.after(5200, hero_next)
 
-    row = tk.Frame(page, bg=BG)
+    row = ButtonRow(ui, page, 760)
     row.pack(anchor='w')
 
-    def small(text, command, column, while_playing=False):
-        widget = tk.Button(row, text=text, command=command, image=art['smalln'], compound='center', bg=BG, activebackground=BG,
-                           fg='#ffffff', activeforeground='#ffffff', disabledforeground='#9b94a6', bd=0, highlightthickness=0,
-                           relief='flat', cursor='hand2', font=('Segoe UI Black', 10), padx=0, pady=0)
-        widget.grid(row=0, column=column, padx=(0, 8), pady=2)
-        widget.bind('<Enter>', lambda e: str(widget['state']) != 'disabled' and widget.configure(image=art['smallh']))
-        widget.bind('<Leave>', lambda e: widget.configure(image=art['smalln']))
-        widget.bind('<ButtonPress-1>', lambda e: str(widget['state']) != 'disabled' and widget.configure(image=art['smallp']))
-        widget.bind('<ButtonRelease-1>', lambda e: widget.configure(image=art['smallh']))
+    def small(text, command, while_playing=False):
+        widget = GlassButton(ui, row, text=text, command=command, size=10, pad=15)
         if not while_playing: buttons.append(widget)
         return widget
-    small('Meus saves', open_saves, 0)
-    small('Backups de saves', manage_saves, 1)
-    small('Guia de comandos', lambda: show('Controles'), 2, True)
-    small('Preparação', lambda: show('Preparação'), 3)
-    button(page, 'Como usar meu save', save_help)
+    small('Meus saves', open_saves)
+    small('Backups de saves', manage_saves)
+    small('Como usar meu save', save_help)
+    small('Guia de comandos', lambda: show('Controles'), True)
+    small('Preparação', lambda: show('Preparação'))
     info = card(page)
-    label(info, variable=summary, size=11)
+    label(info, variable=summary, size=11).pack_configure(pady=0)
 
-    refresh_controls = build_controls_guide(bodies['Controles'], translate, (BG, CARD, TEXT, MUTED, GOLD, '#ffffff'))
+    build_controls_guide(bodies['Controles'], label, card)
 
     page = bodies['Vídeo']
-    label(page, 'EXIBIÇÃO', 10, GOLD, True)
-    label(page, 'Do seu jeito', 28, bold=True)
-    label(page, 'Escolha como o jogo aparece na tela. Aplique antes de jogar.', color=MUTED)
+    heading(page, 'EXIBIÇÃO', 'Do seu jeito', 'Escolha como o jogo aparece na tela. Aplique antes de jogar.')
     video = card(page)
     label(video, 'API gráfica', bold=True)
-    api_dx12 = tk.Radiobutton(video, text='DirectX 12', variable=graphics_api, value='d3d12',
-        bg=CARD, fg=TEXT, selectcolor=PANEL, activebackground=CARD, activeforeground=TEXT)
-    api_dx12.pack(anchor='w'); entries.append(api_dx12)
+    api_dx12 = GlassRadio(ui, video, text='DirectX 12', variable=graphics_api, value='d3d12')
+    api_dx12.pack(anchor='w', pady=(0, 8)); entries.append(api_dx12)
     if not official:
-        api_vulkan = tk.Radiobutton(video, text='Vulkan (experimental)', variable=graphics_api, value='vulkan',
-            bg=CARD, fg=TEXT, selectcolor=PANEL, activebackground=CARD, activeforeground=TEXT)
+        api_vulkan = GlassRadio(ui, video, text='Vulkan (experimental)', variable=graphics_api, value='vulkan')
         api_vulkan.pack(anchor='w', pady=(0, 8)); entries.append(api_vulkan)
         label(video, 'Vulkan é experimental. Se esta versão do jogo não tiver o backend Vulkan, ou ele não iniciar, o jogo avisa e usa DirectX 12.', 10, MUTED)
     label(video, 'Modo de exibição', bold=True)
-    mode_combo = ttk.Combobox(video, textvariable=mode, values=('Janela', 'Tela cheia sem bordas'), state='readonly', style='D2.TCombobox', width=32)
-    mode_combo.pack(anchor='w', pady=(0, 18)); entries.append(mode_combo)
+    choice(video, mode, ('Janela', 'Tela cheia sem bordas'))
     label(video, 'Resolução de exibição em janela', bold=True)
-    resolution_combo = ttk.Combobox(video, textvariable=resolution, values=RESOLUTIONS, state='readonly', style='D2.TCombobox', width=32)
-    resolution_combo.pack(anchor='w', pady=(0, 10)); entries.append(resolution_combo)
+    resolution_combo = choice(video, resolution, RESOLUTIONS)
     label(video, 'Em tela cheia sem bordas, usa o tamanho do monitor. Janelas maiores que a área disponível são ajustadas para caber.', 10, MUTED)
-    check = tk.Checkbutton(video, text='VSync — reduzir cortes na imagem', variable=vsync, bg=CARD, fg=TEXT,
-                           selectcolor=PANEL, activebackground=CARD, activeforeground=TEXT, font=('Segoe UI', 11), anchor='w')
-    check.pack(anchor='w', pady=8); entries.append(check)
+    switch(video, 'VSync — reduzir cortes na imagem', vsync)
     label(video, 'Padrão: VSync desligado, como na build que você já utiliza. Ligar pode alterar o ritmo dos quadros.', 10, MUTED)
     label(video, 'Taxa de atualização do monitor', bold=True)
-    refresh_combo = ttk.Combobox(video, textvariable=refresh_rate, values=('Nativo', *(rate+' Hz' for rate in REFRESH_RATES if rate!='native')),
-        state='readonly', style='D2.TCombobox', width=32)
-    refresh_combo.pack(anchor='w', pady=(0,10)); entries.append(refresh_combo)
-    for text, variable in (
-
-        ('Permitir VRR / G-SYNC / FreeSync quando suportado', vrr),):
-        toggle = tk.Checkbutton(video, text=text, variable=variable, bg=CARD, fg=TEXT,
-            selectcolor=PANEL, activebackground=CARD, activeforeground=TEXT, font=('Segoe UI', 11), anchor='w')
-        toggle.pack(anchor='w', pady=8); entries.append(toggle)
+    choice(video, refresh_rate, ('Nativo', *(rate+' Hz' for rate in REFRESH_RATES if rate!='native')))
+    switch(video, 'Permitir VRR / G-SYNC / FreeSync quando suportado', vrr)
     label(video, 'Nativo mantém os Hz atuais do Windows. Uma taxa indisponível mantém o modo atual. A troca pode piscar e é restaurada ao fechar normalmente. A lógica permanece no ritmo original de 60 Hz; o modo sem limite foi suspenso após acelerar o jogo. VRR requer VSync desligado.', 10, MUTED)
     graphics = card(page)
     label(graphics, 'Qualidade gráfica', bold=True)
-    preset_combo = ttk.Combobox(graphics, textvariable=quality_preset, values=tuple(PRESET_LABELS.values()),
-                                state='readonly', style='D2.TCombobox', width=32)
-    preset_combo.pack(anchor='w', pady=(0, 6)); entries.append(preset_combo)
+    choice(graphics, quality_preset, tuple(PRESET_LABELS.values()))
     label(graphics, 'Nítido desenha em 2x a resolução e reduz para a tela (bordas mais lisas). FSR 1 desenha em menos pixels e amplia: ganha desempenho em PCs fracos. Personalizado libera as opções abaixo.', 10, MUTED)
     label(graphics, 'Resolução interna de renderização', bold=True)
-    render_combo = ttk.Combobox(graphics, textvariable=render_resolution, values=RENDER_RESOLUTIONS,
-                                state='readonly', style='D2.TCombobox', width=32)
-    render_combo.pack(anchor='w', pady=(0, 10)); entries.append(render_combo)
+    choice(graphics, render_resolution, RENDER_RESOLUTIONS)
     label(graphics, 'native = 1280 × 720. Alterar a resolução interna muda a rasterização na GPU.', 10, MUTED)
     label(graphics, 'Upscaling', bold=True)
-    upscale_combo = ttk.Combobox(graphics, textvariable=upscaler, values=('Desligado', 'FSR 1 — espacial'),
-                               state='readonly', style='D2.TCombobox', width=32)
-    upscale_combo.pack(anchor='w', pady=(0, 10)); entries.append(upscale_combo)
+    choice(graphics, upscaler, ('Desligado', 'FSR 1 — espacial'))
     label(graphics, 'Nitidez FSR', bold=True)
-    slider = tk.Scale(graphics, variable=sharpness, from_=0, to=1, resolution=0.05, orient='horizontal',
-                      bg=CARD, fg=TEXT, troughcolor=PANEL, highlightthickness=0, length=280)
-    slider.pack(anchor='w'); entries.append(slider)
-    hud_toggle = tk.Checkbutton(graphics, text='HUD após upscaling — experimental', variable=hud_after_upscale,
-        bg=CARD, fg=TEXT, selectcolor=PANEL, activebackground=CARD, activeforeground=TEXT, font=('Segoe UI',11))
-    hud_toggle.pack(anchor='w',pady=8);entries.append(hud_toggle)
+    slider = GlassScale(ui, graphics, sharpness)
+    slider.pack(anchor='w', pady=(0, 6)); entries.append(slider)
+    switch(graphics, 'HUD após upscaling — experimental', hud_after_upscale)
     label(graphics, 'Desenha a interface na resolução de saída nas cenas reconhecidas. Cenas sem suporte usam o caminho atual. Requer reiniciar o jogo.', 10, MUTED)
     if not official:
         label(graphics, 'Capturas F8 incluem temporal-probe.json com constantes de dois frames.', 10, MUTED)
     label(page, 'As configurações são aplicadas na próxima abertura do jogo.', 10, MUTED)
     stutter = card(page)
-    log_toggle = tk.Checkbutton(stutter, text='Gravar tempo dos quadros (diagnóstico de engasgos)', variable=frame_log,
-        bg=CARD, fg=TEXT, selectcolor=PANEL, activebackground=CARD, activeforeground=TEXT, font=('Segoe UI',11))
-    log_toggle.pack(anchor='w', pady=8); entries.append(log_toggle)
+    switch(stutter, 'Gravar tempo dos quadros (diagnóstico de engasgos)', frame_log)
     label(stutter, 'Grava um arquivo com cada engasgo e se ele veio do jogo (CPU/carregamento) ou da apresentação (VSync/GPU). Não muda o desempenho. Salve, jogue e envie o arquivo frame-times.log.', 10, MUTED)
     def clear_shader_cache():
         target = home / 'shader-cache'
@@ -753,10 +815,10 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
             messagebox.showinfo('Cache de shaders', 'O cache de shaders está vazio.'); return
         if messagebox.askyesno('Cache de shaders', 'Apagar o cache de shaders? O jogo vai recompilá-los (e pode engasgar) na próxima vez.'):
             shutil.rmtree(target, ignore_errors=True)
-    button(stutter, 'Limpar cache de shaders', clear_shader_cache)
-    button(stutter, 'Abrir pasta dos registros', lambda: (home / 'logs').mkdir(parents=True, exist_ok=True) or open_path(home / 'logs'))
+    button_row(stutter, ('Limpar cache de shaders', clear_shader_cache),
+               ('Abrir pasta dos registros', lambda: (home / 'logs').mkdir(parents=True, exist_ok=True) or open_path(home / 'logs')))
     trophies = card(page)
-    label(trophies, 'Troféus', 13, TEXT)
+    label(trophies, 'Troféus', 13, GOLD, True)
     label(trophies, 'Recomeça os troféus do zero. Os arquivos atuais são guardados em trophy-backups, não são apagados. Só funciona com o jogo fechado.', 10, MUTED)
     def reset_trophy_progress():
         from trophies import trophy_files, reset_trophies
@@ -801,11 +863,11 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     button(page, 'Restaurar padrão', reset)
 
     page = bodies['Preparação']
-    label(page, 'PRIMEIRA VEZ E IMPORTAÇÃO', 10, GOLD, True)
-    label(page, 'Arquivos da sua cópia', 28, bold=True)
+    heading(page, 'PRIMEIRA VEZ E IMPORTAÇÃO', 'Arquivos da sua cópia')
     label(page, 'ISO USA + atualização 1.40 em PKG; DLCs opcionais. Sem firmware.' if standalone else 'Jogo USA extraído + atualização 1.40. Os arquivos do jogo não estão incluídos.', 10, MUTED)
     setup = card(page)
-    entry = tk.Entry(setup, textvariable=folder, bg=PANEL, fg=TEXT, insertbackground=TEXT, relief='flat', font=('Segoe UI', 10))
+    entry = tk.Entry(setup, textvariable=folder, relief='flat', font=(FONT, 10))
+    ui.track(entry, bg=PANEL, fg=TEXT, insertbackground=TEXT, disabledbackground=CARD, disabledforeground='DISABLED')
     if not standalone:
         entry.pack(fill='x', ipady=8); entries.append(entry)
     def choose_folder():
@@ -814,7 +876,6 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
             folder.set(value)
     if not standalone: button(setup, 'Selecionar jogo extraído', choose_folder)
     else: button(setup, 'Selecionar ISO e preparar', play_iso)
-    row = tk.Frame(setup, bg=CARD); row.pack(fill='x')
     def choose_firmware():
         value = filedialog.askopenfilename(title='Firmware PS3UPDAT.PUP', filetypes=[('Firmware PS3', '*.PUP *.pup')])
         if value:
@@ -824,8 +885,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         if value:
             firmware.set(value); firmware_text.set('Importar firmware: ' + value)
     if not standalone:
-        button(row, 'Selecionar firmware PUP', choose_firmware)
-        button(row, 'Importar firmware do RPCS3', import_firmware)
+        button_row(setup, ('Selecionar firmware PUP', choose_firmware), ('Importar firmware do RPCS3', import_firmware))
         label(setup, variable=firmware_text, size=9, color=MUTED)
     def choose_packages():
         values = filedialog.askopenfilenames(title='Atualização US 1.40 e DLCs', filetypes=[('Pacotes PS3', '*.pkg')])
@@ -851,52 +911,40 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
                 pass
         return ''
 
-    def news_text(parent):
-        widget = tk.Text(parent, wrap='word', bg=CARD, fg=TEXT, relief='flat', bd=0, highlightthickness=0,
-                         font=('Segoe UI', 10), height=3, cursor='arrow', padx=0, pady=2, takefocus=0)
-        widget.tag_configure('h', font=('Segoe UI', 12, 'bold'), foreground=GOLD, spacing1=10, spacing3=4)
-        widget.tag_configure('p', spacing3=5, lmargin1=4, lmargin2=22)
-        widget.configure(state='disabled')
-        widget.pack(fill='x', pady=(0, 6))
-        widget.bind('<Configure>', lambda event, w=widget: fit_text(w))
-        return widget
+    def news_box(parent):
+        box = tk.Frame(parent)
+        box.pack(fill='x', pady=(0, 4))
+        return box
 
-    def fit_text(widget):
-        # Height is set in lines of the body font; headings and paragraph spacing are taller, so measure pixels.
-        try:
-            pixels = widget.count('1.0', 'end-1c', 'update', 'ypixels')
-            pixels = pixels[0] if isinstance(pixels, tuple) else pixels or 0
-            line = tkfont.Font(font=widget.cget('font')).metrics('linespace')
-            widget.configure(height=max(1, -(-pixels // line)))
-        except tk.TclError:
-            pass
-
-    def fill_text(widget, sections):
-        widget.configure(state='normal')
-        widget.delete('1.0', 'end')
-        for heading, lines in sections:
-            if heading:
-                widget.insert('end', heading + '\n', 'h')
+    def fill_news(box, sections):
+        for child in box.winfo_children():
+            if getattr(child, '_glass', None) != 'backdrop':
+                child.destroy()
+        for heading_text, lines in sections:
+            if heading_text:
+                label(box, heading_text, 12, bold=True).pack_configure(pady=(8, 6))
             for line in lines:
-                widget.insert('end', line + '\n', 'p')
-        widget.configure(state='disabled')
-        fit_text(widget)
+                if line.startswith('•'):
+                    item = tk.Frame(box)
+                    item.pack(anchor='w', fill='x')
+                    label(item, '•', 11, GOLD, True).pack_configure(side='left', anchor='n', padx=(4, 10), pady=0)
+                    label(item, line.lstrip('• '), 10, wrap=640).pack_configure(side='left', anchor='n', pady=(1, 7))
+                else:
+                    label(box, line, 10)
+        ui.schedule()
 
     page = bodies['Novidades']
-    label(page, 'O QUE MUDOU', 10, GOLD, True)
-    label(page, 'Novidades', 28, bold=True)
-    label(page, 'O que chegou nesta versão do launcher e, quando houver, o que vem na próxima.', color=MUTED)
-    news_update = card(page)
-    news_update.configure(highlightbackground='#ffb000', highlightthickness=2)
+    heading(page, 'O QUE MUDOU', 'Novidades', 'O que chegou nesta versão do launcher e, quando houver, o que vem na próxima.')
+    news_update = card(page, 'notice')
     update_title = TextVariable(value='')
-    label(news_update, variable=update_title, size=14, color=GOLD, bold=True)
-    update_text = news_text(news_update)
+    label(news_update, variable=update_title, size=14, color='NOTICE', bold=True)
+    update_text = news_box(news_update)
     button(news_update, 'Baixar atualização no GitHub', download_update, True, while_playing=True)
     label(news_update, 'A instalação é manual: feche o jogo e o launcher antes de executar o novo instalador.', 10, MUTED)
     news_installed = card(page)
     installed_title = TextVariable(value='Nesta versão ({version})'.format(version=version))
     label(news_installed, variable=installed_title, size=14, color=GOLD, bold=True)
-    installed_text = news_text(news_installed)
+    installed_text = news_box(news_installed)
     news_update.pack_forget()
 
     numeric_version = bool(re.fullmatch(r'\d+\.\d+\.\d+', version))
@@ -908,17 +956,17 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     news_state = {'unseen': numeric_version and seen_version(home) != version}
     nav_news = nav_buttons['Novidades']
     badge_x, badge_y = nav_news._x + nav_news._bw - 22, nav_news._y + 9
-    news_badge = sidebar.create_oval(badge_x - 7, badge_y - 7, badge_x + 7, badge_y + 7, fill=RED, outline='#ffffff',
+    news_badge = sidebar.create_oval(badge_x - 7, badge_y - 7, badge_x + 7, badge_y + 7, fill='#ff4d6d', outline='#ffffff',
                                      width=2, state='hidden')
 
     def render_news():
         language = translate.language
         installed = news_sections(bundled_notes(), language)
-        fill_text(installed_text, installed or [('', [translate('As notas desta versão estão na página do lançamento no GitHub.')])])
+        fill_news(installed_text, installed or [('', [translate('As notas desta versão estão na página do lançamento no GitHub.')])])
         if update_state.get('url'):
             newer = news_sections(update_state.get('notes', ''), language,
                                   newer_than=version if numeric_version else None)
-            fill_text(update_text, newer or [('', [translate('Veja as notas completas na página do lançamento no GitHub.')])])
+            fill_news(update_text, newer or [('', [translate('Veja as notas completas na página do lançamento no GitHub.')])])
 
     def refresh_notice():
         available = bool(update_state.get('url'))
@@ -935,6 +983,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
             banner.pack(fill='x', pady=(0, 10), before=banner_anchor)
         else:
             banner.pack_forget()
+        ui.schedule()
 
     def news_opened(name):
         if name == 'Novidades' and news_state['unseen']:
@@ -947,20 +996,13 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     page_hooks.append(news_opened)
 
     page = bodies['Arquivos e suporte']
-    label(page, 'TUDO EM UM LUGAR', 10, GOLD, True)
-    label(page, 'Arquivos e suporte', 28, bold=True)
-    label(page, 'Sua build, configuração e saves ficam na pasta local do aplicativo.', color=MUTED)
+    heading(page, 'TUDO EM UM LUGAR', 'Arquivos e suporte', 'Sua build, configuração e saves ficam na pasta local do aplicativo.')
     updates = card(page)
     label(updates, 'Atualizações do launcher', 12, GOLD, True)
     label(updates, variable=update_status, size=10)
-    button(updates, 'Verificar atualizações', check_updates)
-    download_button = button(updates, 'Baixar atualização no GitHub', download_update)
+    _, download_button = button_row(updates, ('Verificar atualizações', check_updates), ('Baixar atualização no GitHub', download_update))
     download_button.configure(state='disabled')
-    auto_toggle = tk.Checkbutton(updates, text='Verificar ao abrir o launcher', variable=auto_updates,
-        command=update_preference, bg=CARD, fg=TEXT, selectcolor=PANEL,
-        activebackground=CARD, activeforeground=TEXT, font=('Segoe UI', 10))
-    auto_toggle.pack(anchor='w', pady=4)
-    entries.append(auto_toggle)
+    switch(updates, 'Verificar ao abrir o launcher', auto_updates, update_preference, 10)
     label(updates, 'A verificação não impede jogar. A instalação é manual: feche o jogo e o launcher antes de executar o novo instalador.', 10, MUTED)
 
     def open_path(path):
@@ -970,18 +1012,14 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     label(europe, 'VERSÃO EUROPEIA (BLES01939)', 12, GOLD, True)
     label(europe, 'Use a pasta do jogo ou a ISO europeia e o EBOOT.elf descriptografado do seu disco. A primeira preparação compila o jogo e pode demorar bastante. Os perfis americano e europeu ficam salvos separadamente.', 10, MUTED)
     button(europe, 'Preparar versão europeia', prepare_europe)
-    button(europe, 'Usar perfil europeu', lambda: use_profile('eu100'))
-    button(europe, 'Usar perfil americano', lambda: use_profile('us140'))
+    button_row(europe, ('Usar perfil europeu', lambda: use_profile('eu100')), ('Usar perfil americano', lambda: use_profile('us140')))
     japan = card(page)
     label(japan, 'VERSÃO JAPONESA (BLJS10206 1.30) — EXPERIMENTAL', 12, GOLD, True)
     label(japan, 'Use a pasta do disco japonês e as três atualizações (1.10, 1.20 e 1.30), tudo dos seus próprios arquivos. A primeira preparação compila o jogo e pode demorar bastante. Os perfis ficam salvos separadamente. Suporte contribuído por DesertDoggy; a campanha completa ainda não foi validada.', 10, MUTED)
-    button(japan, 'Preparar versão japonesa', prepare_japan)
-    button(japan, 'Usar perfil japonês', lambda: use_profile('jp130'))
-    button(page, 'Abrir pasta de saves', open_saves)
-    button(page, 'Como usar meu save', save_help)
-    button(page, 'Backups de saves', manage_saves)
+    button_row(japan, ('Preparar versão japonesa', prepare_japan), ('Usar perfil japonês', lambda: use_profile('jp130')))
+    button_row(page, ('Abrir pasta de saves', open_saves), ('Como usar meu save', save_help), ('Backups de saves', manage_saves))
     space = card(page)
-    label(space, 'Espaço em disco', 13, TEXT)
+    label(space, 'Espaço em disco', 13, GOLD, True)
     label(space, 'Cada nova preparação e cada atualização do launcher criam uma build nova; as antigas ficam ocupando espaço. Liberar espaço apaga só o que nenhum perfil usa. Saves e troféus são preservados.', 10, MUTED)
     def free_space():
         def work():
@@ -989,21 +1027,15 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
             events.put(('storage_report', [(str(path), size) for path, size in stale]))
         task(work)
     button(space, 'Liberar espaço', free_space)
-    button(page, 'Abrir pasta local do aplicativo', lambda: open_path(home))
-    button(page, 'Abrir logs do jogo', lambda: open_path(home / 'logs'))
+    button_row(page, ('Abrir pasta local do aplicativo', lambda: open_path(home)), ('Abrir logs do jogo', lambda: open_path(home / 'logs')))
     capture_button = None
     if not official and home.name == 'DisgaeaD2Recomp-Graphics-Preview':
         diagnostic = card(page)
         label(diagnostic, 'CAPTURAS EXPERIMENTAIS: CENÁRIO, SPRITES E SHADERS', 12, GOLD, True)
-        toggle = tk.Checkbutton(diagnostic, text='Habilitar captura na próxima abertura do jogo',
-            variable=capture_enabled, bg=CARD, fg=TEXT, selectcolor=PANEL,
-            activebackground=CARD, activeforeground=TEXT, font=('Segoe UI', 11))
-        toggle.pack(anchor='w', pady=4); entries.append(toggle)
+        switch(diagnostic, 'Habilitar captura na próxima abertura do jogo', capture_enabled)
         label(diagnostic, 'Objetivo da captura', 10, MUTED)
-        goal_combo = ttk.Combobox(diagnostic, textvariable=capture_goal,
-            values=('Cenário — girar câmera', 'Sprites — movimentar personagem', 'Shaders — preparar Vulkan', 'Desenho real — comparar Vulkan'),
-            state='readonly', style='D2.TCombobox', width=40)
-        goal_combo.pack(anchor='w', pady=4); entries.append(goal_combo)
+        choice(diagnostic, capture_goal, ('Cenário — girar câmera', 'Sprites — movimentar personagem', 'Shaders — preparar Vulkan',
+                                          'Desenho real — comparar Vulkan'), 40)
         label(diagnostic, 'Desenho real: pressione F8 em uma cena parada; a coleta pode pausar por alguns segundos. Shaders: coleta automática, sem F8. Para sprites, pressione F8 ao mover o personagem. Escolha antes de abrir o jogo.', 10, MUTED)
 
         label(diagnostic, 'Com o jogo aberto, pressione F8 ou clique em Capturar frame. Até oito capturas por sessão. Pode haver uma pausa breve durante a gravação.', 10, MUTED)
@@ -1127,10 +1159,10 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         for binding in bindings:
             binding()
         render_news()
-        refresh_controls()
         for variable in localized_variables:
             variable.refresh()
         app.title(translate(title_source))
+        ui.schedule()
 
     def change_language(language):
         if busy:
@@ -1149,9 +1181,11 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         next(code for code, name in LANGUAGES.items() if name == language_choice.get())))
     if preview:
         app._launcher_i18n = (translate, change_language)
+        app._launcher_theme = (ui, choose_theme)
         app._launcher_get_settings = get_settings
     apply_language()
     refresh_notice()
+    sync_theme()
     show('Início')
     poll()
     companion = []
