@@ -199,6 +199,12 @@ def hide_child_consoles():
         flags = kwargs.get('creationflags', 0)
         if not flags & (subprocess.CREATE_NEW_CONSOLE | subprocess.DETACHED_PROCESS):
             kwargs['creationflags'] = flags | subprocess.CREATE_NO_WINDOW
+            # A child with its own console does not get this process's output by itself; the log needs it.
+            for name in ('stdout', 'stderr') if len(args) < 5 else ():
+                stream = getattr(sys, name)
+                if kwargs.get(name) is None and stream is not None:
+                    stream.flush()
+                    kwargs[name] = stream.fileno()
         start(self, *args, **kwargs)
 
     subprocess.Popen.__init__ = hidden
