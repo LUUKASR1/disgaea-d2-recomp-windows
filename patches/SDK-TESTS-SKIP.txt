@@ -18,3 +18,7 @@ test_savedata_user_autosave.py  ps3_overlay_wait (D2 save dialog overlay) not li
 test_lwcond_layout.py  D2 has its own queue-based sys_lwcond (same 8-byte guest layout)
 test_dialog_abort.py  D2's cellMsgDialog is the on-screen overlay; Abort already drops the callback
 test_edat_guest_klicensee.py  the key is found and verified; D2 then also checks the title hash (as RPCS3), which the synthetic fixture lacks
+test_ppu_fs_aio.py  edat_resolve_key (D2 EDAT cache) not linked by the harness; D2's AIO already keeps the fd position under the stream lock
+test_spinlock_word_width.py  the harness extracts the spinlock section, which in D2 also holds PRX exports (vm_read32, prx_register_export); the LONG width fix itself is in
+test_gcm_flip_stream.py  D2 keeps its own GCM flip queue and FIFO pacing (upstream #343 not taken); the harness also lacks guest_poll and the Win32 shims
+test_gcm_get_on_jump.py  D2's FIFO walker publishes get at the end of a pass (upstream #347 not taken); the harness also lacks guest_poll and the Win32 shims

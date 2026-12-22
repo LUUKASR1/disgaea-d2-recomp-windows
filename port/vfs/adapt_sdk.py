@@ -11,8 +11,8 @@ import re
 import sys
 
 INPUTS = {
-    'runtime/ppu/ppu_fs.cpp': '1559bb3d7414c9a07c7ae00a03d5cae27d0c51ca71909158a192040afa25953c',
-    'runtime/syscalls/sys_fs.c': '726c6eb43026b7f29b9e507f8833c9ac7f6ff0ebd0cdce1d64b4f19f62cba847',
+    'runtime/ppu/ppu_fs.cpp': '78177a680e2dfca5cf026a1ebf41a642b02825c5872448992212bfb2d5591ae6',
+    'runtime/syscalls/sys_fs.c': '76237cb2f536599c57e2a673ee41743054d8450839523d0cf96da753b38e503a',
     'libs/codec/cellPngDec.c': '7df1bfed294a2d47a65219d54f0e9a99cc55e1354a82201640508b6b1d69def6',
     'libs/codec/cellJpgDec.c': '0d0136e0ce3e1593068c7cf640c707456643cce0fdbd0b4e1ab30945349012d0',
     'libs/codec/cellGifDec.c': '55b9717393d938c23711c36761ef204b82a5ea3b15c021213999342cb61d1b79',
