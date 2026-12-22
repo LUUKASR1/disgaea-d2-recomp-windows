@@ -12,7 +12,7 @@
 <img alt="EUA" src="https://img.shields.io/badge/EUA-BLUS31313%201.40-2554C7?style=flat-square">
 <img alt="Europa" src="https://img.shields.io/badge/Europa-BLES01939%201.00-2554C7?style=flat-square">
 <img alt="Japão" src="https://img.shields.io/badge/Jap%C3%A3o-BLJS10206%201.30%20(experimental)-b45f00?style=flat-square">
-<img alt="Idiomas" src="https://img.shields.io/badge/launcher-PT%20%C2%B7%20EN-6a3fd6?style=flat-square">
+<img alt="Idiomas" src="https://img.shields.io/badge/launcher-PT%20%C2%B7%20EN%20%C2%B7%20ES-6a3fd6?style=flat-square">
 <img alt="App Android" src="https://img.shields.io/badge/app%20Android-EN%20%C2%B7%20PT%20%C2%B7%20JA%20%C2%B7%20ES-6a3fd6?style=flat-square">
 <a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows/issues"><img alt="Ajuda bem-vinda" src="https://img.shields.io/badge/ajuda-bem--vinda-ff5e73?style=flat-square"></a>
 </p>
@@ -35,10 +35,10 @@
 
 ### ✨ Destaques
 
-- 🖥️ **Windows** (DirectX 12): launcher em vidro, perfis EUA/Europa/Japão, FSR 1, janela/tela cheia sem bordas, VSync, saves em slots, cheats e controles configuráveis.
+- 🖥️ **Windows** (DirectX 12): launcher em vidro com tema claro e escuro, vídeo de abertura, perfis EUA/Europa/Japão, FSR 1, janela/tela cheia sem bordas, VSync, saves em slots, cheats e controles configuráveis.
 - 📱 **Android** (Vulkan): testado no AYN Odin 2 Portal, 30–60 fps, controles na tela, menu **L3 + R3**, saves em slots, cheats e editor de personagens.
 - 🏆 **Troféus no estilo PlayStation** com nome e ícone originais (Android; Windows na 1.0.53), com trava opcional para quem usa cheats.
-- 🌍 Launcher em **Português/English**; app Android em **English, Português, 日本語 e Español**.
+- 🌍 Launcher em **Português, English e Español**; app Android em **English, Português, 日本語 e Español**.
 
 ### 🎮 Compatibilidade / Compatibility
 
@@ -80,11 +80,12 @@ Saves e configurações do Windows ficam em `%LOCALAPPDATA%\DisgaeaD2Recomp-Grap
 
 <table>
 <tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/03146694be21e4c2a3b1980aa553e72b33c69688/docs/images/jogo-titulo.jpg" width="300"><br><sub>Título / Title</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/03146694be21e4c2a3b1980aa553e72b33c69688/docs/images/jogo-cidade.jpg" width="300"><br><sub>Cidade / Town</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/03146694be21e4c2a3b1980aa553e72b33c69688/docs/images/jogo-quarto.jpg" width="300"><br><sub>Quarto / Room</sub></td></tr>
-<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/03146694be21e4c2a3b1980aa553e72b33c69688/docs/images/jogo-batalha-ataque.jpg" width="300"><br><sub>Batalha / Battle</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/03146694be21e4c2a3b1980aa553e72b33c69688/docs/images/jogo-batalha-alvo.jpg" width="300"><br><sub>Alvo / Targeting</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/03146694be21e4c2a3b1980aa553e72b33c69688/docs/images/launcher-inicio.png" width="300"><br><sub>Launcher</sub></td></tr>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/03146694be21e4c2a3b1980aa553e72b33c69688/docs/images/jogo-batalha-ataque.jpg" width="300"><br><sub>Batalha / Battle</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/03146694be21e4c2a3b1980aa553e72b33c69688/docs/images/jogo-batalha-alvo.jpg" width="300"><br><sub>Alvo / Targeting</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/1456f655531939874957a5b19a9d829df404b30d/docs/images/launcher-inicio.png" width="300"><br><sub>Launcher · tema escuro / dark</sub></td></tr>
 </table>
 
 <table>
-<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/03146694be21e4c2a3b1980aa553e72b33c69688/docs/images/launcher-video.png" width="300"><br><sub>Vídeo, FSR, resolução</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/03146694be21e4c2a3b1980aa553e72b33c69688/docs/images/launcher-controles.png" width="300"><br><sub>Controles / Controls</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/03146694be21e4c2a3b1980aa553e72b33c69688/docs/images/launcher-iso-vidro.png" width="300"><br><sub>Escolher ISO / Pick ISO</sub></td></tr>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/1456f655531939874957a5b19a9d829df404b30d/docs/images/launcher-inicio-claro.png" width="300"><br><sub>Launcher · tema claro / light</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/1456f655531939874957a5b19a9d829df404b30d/docs/images/launcher-novidades.png" width="300"><br><sub>Novidades / What's new</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/1456f655531939874957a5b19a9d829df404b30d/docs/images/launcher-video.png" width="300"><br><sub>Vídeo, FSR, resolução</sub></td></tr>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/1456f655531939874957a5b19a9d829df404b30d/docs/images/launcher-controles.png" width="300"><br><sub>Controles / Controls</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/1456f655531939874957a5b19a9d829df404b30d/docs/images/launcher-iso-vidro.png" width="300"><br><sub>Escolher ISO / Pick ISO</sub></td><td></td></tr>
 </table>
 
 **📱 Android** (AYN Odin 2 Portal)
@@ -106,9 +107,9 @@ Saves e configurações do Windows ficam em `%LOCALAPPDATA%\DisgaeaD2Recomp-Grap
 | Gráficos | DirectX 12, FSR 1, resolução interna/saída | Vulkan, resolução interna, filtros (CRT, FXAA…) |
 | Controles | Teclado, controle, guia de comandos | Controles na tela + controle físico |
 | Saves | Slots, backup automático | Slots, importar saves do PC, backup automático |
-| Cheats | Janela **F1** com personagens e troféus (1.0.53) | Menu **L3 + R3**, editor de personagens |
+| Cheats | Menu **F1** do jogo: abas Cheats e Personagens (1.0.53) | Menu **L3 + R3**, editor de personagens |
 | Troféus | Aviso PlayStation e trava opcional (1.0.53) | Aviso PlayStation, resetar e trava |
-| Idiomas | Português · English | English · Português · 日本語 · Español |
+| Idiomas | Português · English · Español | English · Português · 日本語 · Español |
 
 ### 🤝 Como ajudar
 
@@ -127,7 +128,7 @@ Nasceu da paixão por Disgaea, em especial **Disgaea D2**, e é uma aventura de 
 > **Community project, improved continuously. Any help is welcome**: testing on other devices and game versions, bug reports with logs, screenshots, translations and code.
 > **No game files, updates, firmware, keys, saves or compiled game code are distributed.** You need your own copy. Independent project, not affiliated with the rights holders.
 
-**Highlights.** 🖥️ **Windows** (DirectX 12): glass launcher, US/EU/JP profiles, FSR 1, borderless/fullscreen, save slots, cheats. 📱 **Android** (Vulkan): tested on the AYN Odin 2 Portal at 30–60 fps, on-screen controls, **L3 + R3** menu, save slots, cheats and character editor. 🏆 PlayStation-style trophy pop-up with the original names and icons. 🌍 Launcher in Portuguese/English; Android app in English, Portuguese, Japanese and Spanish.
+**Highlights.** 🖥️ **Windows** (DirectX 12): glass launcher with light and dark themes, intro movie, US/EU/JP profiles, FSR 1, borderless/fullscreen, save slots, cheats. 📱 **Android** (Vulkan): tested on the AYN Odin 2 Portal at 30–60 fps, on-screen controls, **L3 + R3** menu, save slots, cheats and character editor. 🏆 PlayStation-style trophy pop-up with the original names and icons. 🌍 Launcher in Portuguese, English and Spanish; Android app in English, Portuguese, Japanese and Spanish.
 
 **Compatibility.** US 1.40: Windows ✅, Android not tested. Europe 1.00: Windows ✅, Android ✅. Japan 1.30: Windows 🧪 (tested up to the first map), Android not tested.
 
