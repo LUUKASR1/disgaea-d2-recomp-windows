@@ -58,6 +58,10 @@ jobs:
         run: python -m unittest discover -s windows -p 'test_*.py' -v
       - name: Capture actual branded launcher
         run: python windows/preview_launcher.py
+      - name: Capture the official launcher (README images)
+        env:
+          D2_PREVIEW_DIR: launcher-previews/official
+        run: python windows/preview_launcher.py --official
       - uses: actions/upload-artifact@v4
         with:
           name: DisgaeaD2-ISO-Launcher-UI
