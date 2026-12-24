@@ -1,3 +1,7 @@
+# Próxima versão
+
+- **Vozes curtas mudas (todas as versões até a 1.0.56, Windows e Android):** o jogo entrega sempre 102.400 bytes ao cellAtrac, qualquer que seja o tamanho da fala, e o SDK recusava as menores que isso. Só tocavam falas com mais de uns 8 segundos, como a narração. Num pacote de vozes americano, 3.176 de 3.261 falas eram recusadas; agora as 3.261 decodificam. Quem usa o Android precisa gerar o núcleo de novo.
+
 # 1.0.56 — SDK v0.20, launcher em vidro com tema escuro e aba Novidades
 
 - SDK: 0fe7dbf5 (v0.15) → d81c393e (v0.20.0); testes não aplicáveis ao D2 em patches/SDK-TESTS-SKIP.txt, os demais rodam no CI do Windows. test_d2_spu_event_port cobre a trava dupla que parava o jogo na primeira tela.
