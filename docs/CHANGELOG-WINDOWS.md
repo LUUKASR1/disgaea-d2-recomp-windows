@@ -1,6 +1,7 @@
-# Próxima versão
+# 1.0.57 — Falas mudas corrigidas e prévia em PT-BR
 
 - **Vozes curtas mudas (todas as versões até a 1.0.56, Windows e Android):** o jogo entrega sempre 102.400 bytes ao cellAtrac, qualquer que seja o tamanho da fala, e o SDK recusava as menores que isso. Só tocavam falas com mais de uns 8 segundos, como a narração. Num pacote de vozes americano, 3.176 de 3.261 falas eram recusadas; agora as 3.261 decodificam. Quem usa o Android precisa gerar o núcleo de novo.
+- Tradução PT-BR (prévia): textos aplicados sobre a cópia do jogador em tempo de execução (windows/translation.py), Episódios 1 a 4; opção game_language na aba Vídeo, desligada por padrão.
 
 # 1.0.56 — SDK v0.20, launcher em vidro com tema escuro e aba Novidades
 
