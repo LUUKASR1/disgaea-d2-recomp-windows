@@ -38,8 +38,8 @@ def archive(**files):
 def font():
     atlas = bytearray(16) + bytearray(b'\x04\x88' * (1024 * 280))
     index = bytearray(16 + 400 * 4)
-    struct.pack_into('<H', index, 0, 400)
     letters = [chr(0xFF21 + i) for i in range(26)] + [chr(0xFF41 + i) for i in range(26)]
+    struct.pack_into('>H', index, 0, len(letters))
     for slot, char in enumerate(letters):
         index[16 + 4 * slot:20 + 4 * slot] = char.encode().ljust(4, b'\0')
         for y in range(3 if slot < 26 else 9, 26):
@@ -97,6 +97,7 @@ class Font(unittest.TestCase):
         self.assertEqual(result[:16 + 28 * 1024 * 2], atlas[:16 + 28 * 1024 * 2])
         codes = [new_index[16 + 4 * i:20 + 4 * i].rstrip(b'\0').decode() for i in range(400)]
         self.assertEqual(codes[52:52 + len(T.ACCENTED)], list(T.ACCENTED))
+        self.assertEqual(struct.unpack_from('>H', new_index)[0], 52 + len(T.ACCENTED))      # the game's search limit
         slot = codes.index('ã')
         inked = {y for y in range(28) for x in range(28)
                  if result[16 + ((slot // 36 * 28 + y) * 1024 + slot % 36 * 28 + x) * 2] >> 4}

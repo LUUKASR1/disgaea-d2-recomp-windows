@@ -19,7 +19,7 @@ import tempfile
 ARCHIVES = ('START.dat', 'START_1.dat', 'START_2.dat', 'START_3.dat', 'START_4.dat', 'START_5.dat', 'START_6.dat',
             'START_7.dat')
 CACHE = 'cache'                 # the game's own disc cache (/dev_hdd1) while this translation is in use
-FORMAT = 1                      # bump when build() output changes for the same translation
+FORMAT = 2                      # bump when build() output changes for the same translation
 MAX_PIXELS = 640                # longest original dialogue line: 684
 MAX_BYTES = 80                  # the game keeps each dialogue line in 84 bytes
 MAX_LINES = 3
@@ -288,9 +288,10 @@ def patch_font(packed, index):
     """Draw the accented letters into the free cells of the player's font, from its own letters."""
     atlas = _unpack_font(packed)
     index = bytearray(index)
-    count = struct.unpack_from('<H', index)[0]
-    codes = [bytes(index[16 + 4 * i:20 + 4 * i]).rstrip(b'\0') for i in range(count)]
-    used = max(i for i, code in enumerate(codes) if code) + 1
+    used = struct.unpack_from('>H', index)[0]       # the game searches exactly this many entries
+    if not 0 < used <= SLOTS or 16 + 4 * SLOTS > len(index):
+        raise TranslationError('Fonte do jogo não reconhecida.')
+    codes = [bytes(index[16 + 4 * i:20 + 4 * i]).rstrip(b'\0') for i in range(used)]
     missing = [char for char in ACCENTED if char.encode('utf-8') not in codes]
     if used + len(missing) > SLOTS:
         raise TranslationError('Sem espaço livre na fonte do jogo.')
@@ -322,6 +323,7 @@ def patch_font(packed, index):
                 old = struct.unpack_from('>H', atlas, address(slot, x, y))[0]
                 struct.pack_into('>H', atlas, address(slot, x, y), value << 12 | (colour if value else old & 0xFFF))
         index[16 + 4 * slot:20 + 4 * slot] = char.encode('utf-8').ljust(4, b'\0')
+    struct.pack_into('>H', index, 0, used + len(missing))
     return _pack_font(atlas), bytes(index)
 
 
