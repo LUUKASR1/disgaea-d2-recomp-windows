@@ -19,7 +19,7 @@ import tempfile
 ARCHIVES = ('START.dat', 'START_1.dat', 'START_2.dat', 'START_3.dat', 'START_4.dat', 'START_5.dat', 'START_6.dat',
             'START_7.dat')
 CACHE = 'cache'                 # the game's own disc cache (/dev_hdd1) while this translation is in use
-FORMAT = 2                      # bump when build() output changes for the same translation
+FORMAT = 3                      # bump when build() output changes for the same translation
 MAX_PIXELS = 640                # longest original dialogue line: 684
 MAX_BYTES = 80                  # the game keeps each dialogue line in 84 bytes
 MAX_LINES = 3
@@ -107,6 +107,17 @@ def _fits(line, pixels=MAX_PIXELS):
     return width(line) <= pixels and len(line.encode('utf-8')) <= MAX_BYTES
 
 
+def _colours(lines):
+    """A colour that goes on in the next line is closed and opened again, as the game's own texts do."""
+    result, carried = [], ''
+    for line in lines:
+        line = carried + line
+        opened = re.findall(r'<c[^<>]*>|</c>', line)
+        carried = opened[-1] if opened and opened[-1] != '</c>' else ''
+        result.append(line + '</c>' if carried else line)
+    return result
+
+
 def wrap(text, pixels=MAX_PIXELS):
     """Break a translation into display lines; an explicit newline is kept."""
     lines = []
@@ -120,7 +131,7 @@ def wrap(text, pixels=MAX_PIXELS):
             else:
                 current = candidate
         lines.append(current)
-    return lines
+    return _colours(lines)
 
 
 def lines_for(text, limit=MAX_LINES):
@@ -327,6 +338,93 @@ def patch_font(packed, index):
     return _pack_font(atlas), bytes(index)
 
 
+# --- menus ----------------------------------------------------------------------------------------------------
+FORMAT_SPEC = re.compile(r'%[-+ #0]*\d*(?:\.\d+)?[a-zA-Z]')
+MENU_STRING = re.compile(rb'(?<=\0)(?:' + CHARACTER + rb'|[\x01-\x1f])+(?=\0)')
+
+
+def menu_text(source, text):
+    """The bytes the game gets for a menu text: its punctuation, and the same printf fields in the same order."""
+    if FORMAT_SPEC.findall(source) != FORMAT_SPEC.findall(text):
+        raise TranslationError('Campos diferentes no texto de menu: ' + text)
+    pieces, last = [], 0
+    for match in FORMAT_SPEC.finditer(text):
+        pieces += (punctuate(text[last:match.start()]), match.group())
+        last = match.end()
+    return ''.join(pieces + [punctuate(text[last:])]).encode('utf-8')
+
+
+def _fnv(data):
+    value = 2166136261
+    for byte in data:
+        value = (value ^ byte) * 16777619 & 0xFFFFFFFF
+    return value
+
+
+def patch_menu(elf, texts, used=None):
+    """Writes that translate the menus in the loaded executable (port/src/d2_menu.cpp), or None.
+
+    A text that fits goes over the original one. A longer one goes to the unused addresses between
+    the code and data segments, and every pointer to the original is redirected to it."""
+    if len(elf) < 64 or elf[:6] != b'\x7fELF\x02\x02':
+        raise TranslationError('Executável do jogo não reconhecido.')
+    table, size, count = struct.unpack_from('>Q', elf, 32)[0], *struct.unpack_from('>HH', elf, 54)
+    segments = []
+    for index in range(count):
+        kind, _, offset, address, _, length, memory, _ = struct.unpack_from('>IIQQQQQQ', elf, table + index * size)
+        if kind == 1 and memory:
+            segments.append((address, offset, length, memory))
+    if len(segments) != 2:
+        raise TranslationError('Executável do jogo não reconhecido.')
+    segments.sort()
+    free, limit = (segments[0][0] + segments[0][3] + 15) & ~15, segments[1][0]
+    found, pointers = {}, {}
+    for address, offset, length, _ in segments:
+        image = elf[offset:offset + length]
+        for match in MENU_STRING.finditer(image):
+            try:
+                source = match.group().decode('utf-8')
+            except UnicodeDecodeError:
+                continue
+            if key(source) in texts:
+                end = match.end()
+                while end < length and not image[end]:
+                    end += 1
+                found[address + match.start()] = (source, match.group(), end - match.start() - 1)
+    wanted = {start for start in found}
+    inside = set()                      # empty strings kept in the padding after a text
+    for address, offset, length, _ in segments:
+        for position, (value,) in enumerate(struct.iter_unpack('>I', elf[offset:offset + length // 4 * 4])):
+            if value in wanted:
+                pointers.setdefault(value, []).append(address + position * 4)
+            elif segments[0][0] <= value < segments[1][0] + segments[1][2]:
+                inside.add(value)
+    writes, placed = [], {}
+    for start, (source, original, room) in sorted(found.items()):
+        text = menu_text(source, texts[key(source)])
+        room = min([room] + [value - start - 1 for value in range(start + 1, start + room + 1) if value in inside])
+        if len(text) <= room:
+            old = original.ljust(max(len(original), len(text)) + 1, b'\0')
+            writes.append((start, old, text.ljust(len(old), b'\0')))
+        elif start in pointers:
+            if text not in placed:
+                if free + len(text) + 1 > limit:
+                    raise TranslationError('Sem espaço para os textos dos menus.')
+                placed[text] = free
+                writes.append((free, bytes(len(text) + 1), text + b'\0'))
+                free += len(text) + 1
+            for pointer in pointers[start]:
+                writes.append((pointer, struct.pack('>I', start), struct.pack('>I', placed[text])))
+        else:
+            continue
+        if used is not None:
+            used.add(key(source))
+    if not writes:
+        return None
+    return b'D2M1' + struct.pack('>I', len(writes)) + b''.join(
+        struct.pack('>III', address, len(new), _fnv(old)) + new for address, old, new in writes)
+
+
 # --- the player's copy ----------------------------------------------------------------------------------------
 def folder_reader(root):
     """read(name) over an extracted game folder (the one holding PS3_GAME, or PS3_GAME itself)."""
@@ -391,10 +489,10 @@ def with_update(read, update):
 
 
 # --- build ---------------------------------------------------------------------------------------------------
-def load(directory):
+def load(directory, pattern='talk-*.json'):
     """Every translated sentence of a language: {key: text} merged from its JSON files."""
     texts = {}
-    for path in sorted(Path(directory).glob('*.json')):
+    for path in sorted(Path(directory).glob(pattern)):
         for name, text in json.loads(path.read_text(encoding='utf-8')).items():
             if not re.fullmatch('[0-9a-f]{12}', name) or not isinstance(text, str) or not text:
                 raise TranslationError('Entrada inválida em ' + path.name + ': ' + name)
@@ -424,6 +522,20 @@ def fingerprint(read, texts):
         data = read(name)
         digest.update(name.encode() + b'\0' + (hashlib.sha256(data).digest() if data is not None else b'-'))
     return digest.hexdigest()
+
+
+def build_menu(executable, texts, output):
+    """Prepare the menu texts for the player's decrypted EBOOT. Returns the file, or None."""
+    path = Path(output) / 'menu.bin'
+    data = patch_menu(Path(executable).read_bytes(), texts) if texts else None
+    if data is None:
+        path.unlink(missing_ok=True)
+        return None
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix('.tmp')
+    temporary.write_bytes(data)
+    os.replace(temporary, path)
+    return path
 
 
 def build(read, texts, output, progress=None):

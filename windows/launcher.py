@@ -1023,6 +1023,19 @@ class Backend:
                 output.write(datetime.now().isoformat(timespec='seconds') + ' ' + message + '\n')
             return None
 
+    def translated_menus(self, config, language, repo, output):
+        """File with the menu texts for the player's EBOOT, or None. The dialogue stays translated without it."""
+        import translation
+        try:
+            texts = translation.load(ROOT / 'windows/translations' / language, 'menu-*.json')
+            return translation.build_menu(profile_files(config, repo)[1], texts, output)
+        except (OSError, ValueError, struct.error, IndexError) as error:
+            message = 'Menus não traduzidos; aparecem no idioma original: ' + str(error)
+            self.notify(message)
+            with (self.home / 'preparacao.log').open('a', encoding='utf-8') as log:
+                log.write(datetime.now().isoformat(timespec='seconds') + ' ' + message + '\n')
+            return None
+
     def play(self, iso_path=None, iso_executable=None, iso_root=None):
         config = json.loads((self.home / 'build-atual.json').read_text(encoding='utf-8'))
         if self.sdk_base_changed(config):
@@ -1050,6 +1063,10 @@ class Backend:
             # Its own disc cache: the one of the original text would hide the translated files.
             env['PS3_HDD1_ROOT'] = str(translated / 'cache')
             (translated / 'cache').mkdir(parents=True, exist_ok=True)
+        env.pop('D2_MENU_TEXT', None)
+        menus = translated and self.translated_menus(config, settings['game_language'], repo, translated)
+        if menus:
+            env['D2_MENU_TEXT'] = str(menus)
         from frame_capture import CaptureSession, clean_capture_environment
         env = clean_capture_environment(env)
         # Let the executable start by itself later (double-click / desktop shortcut) with these same settings.
