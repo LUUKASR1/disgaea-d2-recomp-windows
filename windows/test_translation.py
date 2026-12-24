@@ -240,7 +240,7 @@ class Menus(unittest.TestCase):
 def in_font(char):
     """Letters, the full-width signs and the button drawings of the game's own font."""
     return (char.isascii() or char in T.ACCENTED or char in '，．！？：；＊♪☆・（）￥％℃　＋－＆［］○×△□→←＝™®'
-            or char in 'ъэыюбяψφχταβγδ')
+            or char in 'ъэыюбяψφχταβγδЖЗ／')
 
 
 class Catalogues(unittest.TestCase):
