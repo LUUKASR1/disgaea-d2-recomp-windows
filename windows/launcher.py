@@ -1014,8 +1014,9 @@ class Backend:
             if name == 'us140':
                 read = translation.with_update(read, Path(config['hdd0_root']) / 'game/BLUS31313')
             self.notify('Aplicando a tradução nos arquivos da sua cópia.')
-            return translation.build(read, translation.load(ROOT / 'windows/translations' / language),
-                                     self.home / 'traducoes' / language / name)
+            texts = ROOT / 'windows/translations' / language
+            return translation.build(read, translation.load(texts), self.home / 'traducoes' / language / name,
+                                     tables=translation.load(texts, 'table-*.json'))
         except (OSError, ValueError, struct.error, IndexError) as error:
             message = 'Tradução não aplicada; o jogo abre no idioma original: ' + str(error)
             self.notify(message)

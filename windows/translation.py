@@ -338,6 +338,94 @@ def patch_font(packed, index):
     return _pack_font(atlas), bytes(index)
 
 
+# --- tables ---------------------------------------------------------------------------------------------------
+# Fixed-size records after a 4-byte header. Per table: record size and its texts, each one a group of
+# lines (offsets), the bytes each line may use and the widest line in pixels. Names of items, skills,
+# spells and classes are other fields of the same records and are never touched.
+TABLES = {
+    'mitem.dat': (240, [((82,), 140, 1060)]),
+    'magic.dat': (296, [((10,), 147, 1100)]),
+    'mskill.dat': (232, [((95,), 131, 1160)]),
+    'charhelp.dat': (278, [((2, 94, 186), 91, 640)]),
+    'zukan.dat': (1340, [((40, 140, 240, 340, 440, 540, 640, 740), 99, 700)]),
+    'WISH.dat': (272, [((40,), 87, 560), ((128,), 135, 900)]),
+    'GE.dat': (164, [((46,), 116, 820)]),
+    'HABIT.dat': (416, [((72, 136, 200, 264), 63, 304)]),
+    'CheatShopInformation.dat': (782, [((46, 114, 182, 250, 318, 386, 454, 522), 67, 470)]),
+    'charPersonal.dat': (74, [((5,), 68, 290)]),
+    'LikabilityTalk.dat': (92, [((3,), 88, 600)]),
+    'TrainingContent.dat': (250, [((48,), 43, 290)]),
+    'ship.dat': (392, [((59, 167, 275), 107, 570)]),
+}
+
+
+JAPANESE = re.compile('[\u3040-\u30ff\u4e00-\u9fff]')
+
+
+def table_groups(name, data):
+    """Yield (record start, group, text) of every translatable text; lines are joined by a newline."""
+    size, groups = TABLES[name]
+    for start in range(4, len(data) - size + 1, size):
+        for group in groups:
+            lines = []
+            for offset in group[0]:
+                field = data[start + offset:start + offset + group[1] + 1]
+                try:
+                    lines.append(field.split(b'\0')[0].decode('utf-8'))
+                except UnicodeDecodeError:
+                    lines = []
+                    break
+            text = '\n'.join(lines).rstrip('\n')
+            if text:
+                yield start, group, text
+
+
+def table_lines(group, source, text):
+    """The lines of a translated table text, checked against the room of its fields."""
+    offsets, room, pixels = group
+    if FORMAT_SPEC.findall(source) != FORMAT_SPEC.findall(text):
+        raise TranslationError('Campos diferentes no texto: ' + text)
+    if len(offsets) == 1:
+        lines = [menu_text(source, text).decode('utf-8')]
+    else:
+        lines = []
+        for paragraph in punctuate(text).split('\n'):
+            current = ''
+            for word in paragraph.split(' '):
+                candidate = current + ' ' + word if current else word
+                if current and width(candidate) > pixels:
+                    lines.append(current)
+                    current = word
+                else:
+                    current = candidate
+            lines.append(current)
+        # Notes left in Japanese by the developers are not part of the text; they stay in their lines.
+        for index, line in enumerate(source.split('\n')):
+            if JAPANESE.search(line):
+                lines.insert(index, line)
+    if len(lines) > len(offsets):
+        raise TranslationError('Linhas demais: ' + text)
+    if any(width(line) > pixels or len(line.encode('utf-8')) > room for line in lines):
+        raise TranslationError('Linha longa demais: ' + text)
+    return lines
+
+
+def patch_table(name, data, texts, used=None):
+    out = bytearray(data)
+    for start, group, source in table_groups(name, data):
+        text = texts.get(key(source))
+        if text is None:
+            continue
+        lines = table_lines(group, source, text)
+        for index, offset in enumerate(group[0]):
+            line = lines[index].encode('utf-8') if index < len(lines) else b''
+            old = data[start + offset:].split(b'\0', 1)[0]
+            out[start + offset:start + offset + max(len(old), len(line))] = line.ljust(len(old), b'\0')
+        if used is not None:
+            used.add(key(source))
+    return bytes(out)
+
+
 # --- menus ----------------------------------------------------------------------------------------------------
 FORMAT_SPEC = re.compile(r'%[-+ #0]*\d*(?:\.\d+)?[a-zA-Z]')
 MENU_STRING = re.compile(rb'(?<=\0)(?:' + CHARACTER + rb'|[\x01-\x1f])+(?=\0)')
@@ -503,7 +591,7 @@ def load(directory, pattern='talk-*.json'):
     return texts
 
 
-def patch_archive(data, texts, used=None):
+def patch_archive(data, texts, used=None, tables=None):
     """The translated archive, or None when nothing in it changes."""
     contents = {name.split(b'\0')[0].decode('ascii', 'replace'): data[offset:offset + size]
                 for name, offset, size, _ in members(data)}
@@ -512,12 +600,15 @@ def patch_archive(data, texts, used=None):
         changed['talk.dat'] = patch_talk(contents['talk.dat'], texts, used)
     if 'font.lzs' in contents and 'font.ffm' in contents:
         changed['font.lzs'], changed['font.ffm'] = patch_font(contents['font.lzs'], contents['font.ffm'])
+    for name in TABLES if tables else ():
+        if name in contents:
+            changed[name] = patch_table(name, contents[name], tables, used)
     changed = {name: value for name, value in changed.items() if value != contents[name]}
     return repack(data, changed) if changed else None
 
 
-def fingerprint(read, texts):
-    digest = hashlib.sha256(json.dumps([FORMAT, sorted(texts.items())]).encode('utf-8'))
+def fingerprint(read, texts, tables=None):
+    digest = hashlib.sha256(json.dumps([FORMAT, sorted(texts.items()), sorted((tables or {}).items())]).encode('utf-8'))
     for name in ARCHIVES:
         data = read(name)
         digest.update(name.encode() + b'\0' + (hashlib.sha256(data).digest() if data is not None else b'-'))
@@ -538,11 +629,11 @@ def build_menu(executable, texts, output):
     return path
 
 
-def build(read, texts, output, progress=None):
+def build(read, texts, output, progress=None, tables=None):
     """Write the translated archives. read(name) returns the bytes of a START*.dat of the
     player's copy, or None. Returns the overlay directory; unchanged input is not rebuilt."""
     output = Path(output)
-    stamp, wanted = output / 'traducao.json', fingerprint(read, texts)
+    stamp, wanted = output / 'traducao.json', fingerprint(read, texts, tables)
     try:
         if json.loads(stamp.read_text(encoding='utf-8'))['fingerprint'] == wanted:
             return output
@@ -559,7 +650,7 @@ def build(read, texts, output, progress=None):
         if progress:
             progress(position, len(ARCHIVES))
         data = read(name)
-        patched = patch_archive(data, texts, used) if data is not None else None
+        patched = patch_archive(data, texts, used, tables) if data is not None else None
         path = target / name
         if patched is None:
             path.unlink(missing_ok=True)

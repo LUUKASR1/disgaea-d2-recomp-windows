@@ -240,7 +240,44 @@ class Menus(unittest.TestCase):
 def in_font(char):
     """Letters, the full-width signs and the button drawings of the game's own font."""
     return (char.isascii() or char in T.ACCENTED or char in '，．！？：；＊♪☆・（）￥％℃　＋－＆［］○×△□→←＝™®'
-            or char in 'ъэыюбяψφχταβγδЖЗ／')
+            or char in 'ъэыюбяψφχταβγδЖЗ／＜＞ДжКЙЛωξ〃ΑΒΓ')
+
+
+class Tables(unittest.TestCase):
+    def record(self, *lines):
+        size, groups = T.TABLES['charhelp.dat']
+        record = bytearray(size)
+        record[0:2] = b'\x01\x02'
+        for offset, line in zip(groups[0][0], lines):
+            record[offset:offset + len(line.encode())] = line.encode()
+        return bytes(record)
+
+    def lines(self, record):
+        return [record[offset:].split(b'\0')[0].decode() for offset in (2, 94, 186)]
+
+    def test_lines_are_wrapped_and_leftovers_cleared(self):
+        data = b'\2\0\0\0' + self.record('A flower.', 'It can', 'calm.') + self.record('Other.')
+        used = set()
+        out = T.patch_table('charhelp.dat', data, {T.key('A flower.\nIt can\ncalm.'): 'Uma flor.'}, used)
+        self.assertEqual(len(out), len(data))
+        self.assertEqual(self.lines(out[4:282]), ['Uma flor\uff0e', '', ''])
+        self.assertEqual(out[4:6], b'\1\2')
+        self.assertEqual(out[282:], data[282:])
+        self.assertEqual(len(used), 1)
+
+    def test_developer_notes_keep_their_line(self):
+        note = '\u30b8\u30aa\u52b9\u679c'
+        data = bytes(4) + self.record(note, 'Unable to lift.')
+        out = T.patch_table('charhelp.dat', data, {T.key(note + '\nUnable to lift.'): 'Pesado.'})
+        self.assertEqual(self.lines(out[4:]), [note, 'Pesado\uff0e', ''])
+
+    def test_text_that_does_not_fit_is_refused(self):
+        group = T.TABLES['charhelp.dat'][1][0]
+        for text in ('palavra ' * 60, 'a' * 95):
+            with self.assertRaises(T.TranslationError):
+                T.table_lines(group, 'Short.', text)
+        with self.assertRaises(T.TranslationError):
+            T.table_lines(group, 'Up by %d.', 'Sobe.')
 
 
 class Catalogues(unittest.TestCase):
@@ -253,16 +290,16 @@ class Catalogues(unittest.TestCase):
                         self.assertFalse([c for c in T.TAG.sub('', line)
                                           if not in_font(c)])
 
-    def test_menu_texts_use_the_font(self):
+    def test_menu_and_table_texts_use_the_font(self):
         for language in LANGUAGES:
-            for name, text in T.load(language, 'menu-*.json').items():
+            for name, text in {**T.load(language, 'menu-*.json'), **T.load(language, 'table-*.json')}.items():
                 with self.subTest(language=language.name, key=name, text=text):
-                    self.assertFalse([c for c in text if not in_font(c)])
+                    self.assertFalse([c for c in T.TAG.sub('', text) if c != '\n' and not in_font(c)])
 
     def test_no_original_text_is_shipped(self):
         """Keys are hashes; a value equal to its own source would mean game text in the repository."""
         for language in LANGUAGES:
-            for name, text in T.load(language).items():
+            for name, text in {**T.load(language), **T.load(language, 'table-*.json')}.items():
                 self.assertNotEqual(T.key(T.punctuate(text)), name, json.dumps(text))
 
 
