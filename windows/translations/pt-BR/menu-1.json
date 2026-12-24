@@ -274,7 +274,7 @@
 "ab1378e00c86": "○ Remover",
 "01b13d65d0c1": "□ Ver Golpes",
 "f886933f3484": "    Trocar Mestre",
-"d29d91a5a988": "б Dispensar Todos",
+"d29d91a5a988": "б Soltar Todos",
 "709d9085c264": " Voltar",
 "81db8d5089ae": "Escolha quem será o aprendiz.",
 "2feb9877b8a0": "Não há golpes para aprender.",
@@ -569,5 +569,6 @@
 "5834dab08544": "Promover",
 "103b25087519": "（Manter Cor）",
 "22f5a78b8553": "Pensar Mais um Pouco",
-"5c5093b4e6c9": "Convocar a Assembleia."
+"5c5093b4e6c9": "Convocar a Assembleia.",
+"e8f498a8b5f5": "Domínio de Armas"
 }
