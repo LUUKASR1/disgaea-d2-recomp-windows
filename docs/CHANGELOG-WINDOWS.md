@@ -1,3 +1,9 @@
+# 1.0.58 — Tradução PT-BR completa: diálogos, menus e descrições
+
+- Diálogos: as 9.519 caixas do talk.dat (EUA e Europa). Descrições: cerca de 3.800 textos das tabelas de START*.dat (translation.TABLES).
+- Menus: cerca de 1.670 textos do EBOOT. O launcher gera as trocas a partir do EBOOT do jogador e port/src/d2_menu.cpp aplica antes de o jogo começar (D2_MENU_TEXT). O runtime é recompilado no primeiro Jogar.
+- Nomes de itens, golpes, magias, classes e Evilities e os bordões ficam no original; textos em imagem continuam em inglês.
+
 # 1.0.57 — Falas mudas corrigidas e prévia em PT-BR
 
 - **Vozes curtas mudas (todas as versões até a 1.0.56, Windows e Android):** o jogo entrega sempre 102.400 bytes ao cellAtrac, qualquer que seja o tamanho da fala, e o SDK recusava as menores que isso. Só tocavam falas com mais de uns 8 segundos, como a narração. Num pacote de vozes americano, 3.176 de 3.261 falas eram recusadas; agora as 3.261 decodificam. Quem usa o Android precisa gerar o núcleo de novo.

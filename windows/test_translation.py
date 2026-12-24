@@ -168,6 +168,118 @@ class Build(unittest.TestCase):
             T.iso_reader(self.root / 'x.iso')
 
 
+def elf(code, data):
+    """A minimal 64-bit big-endian executable with a code and a data segment."""
+    header = b'\x7fELF\x02\x02' + bytes(26) + struct.pack('>Q', 64) + bytes(14) + struct.pack('>HH', 56, 2) + bytes(6)
+    first = 64 + 2 * 56
+    rows = [struct.pack('>IIQQQQQQ', 1, 5, first, 0x10000, 0, len(code), len(code), 0),
+            struct.pack('>IIQQQQQQ', 1, 6, first + len(code), 0x20000, 0, len(data), len(data), 0)]
+    return header + b''.join(rows) + code + data
+
+
+def apply_menu(image, patch):
+    """What port/src/d2_menu.cpp does, over the two segments of elf()."""
+    memory, size = bytearray(0x30000), (len(image) - 176) // 2
+    memory[0x10000:0x10000 + size], memory[0x20000:0x20000 + size] = image[176:176 + size], image[176 + size:]
+    at = 8
+    for _ in range(struct.unpack_from('>I', patch, 4)[0]):
+        address, count, old = struct.unpack_from('>III', patch, at)
+        assert T._fnv(memory[address:address + count]) == old
+        memory[address:address + count] = patch[at + 12:at + 12 + count]
+        at += 12 + count
+    assert at == len(patch)
+    return memory
+
+
+class Colours(unittest.TestCase):
+    def test_a_colour_is_reopened_on_the_next_line(self):
+        self.assertEqual(T.lines_for('Use <c青>um dois\ntres</c> agora'),
+                         ['Use <c青>um dois</c>', '<c青>tres</c> agora'])
+        self.assertEqual(T.lines_for('Use <c青>um</c>\nagora'), ['Use <c青>um</c>', 'agora'])
+
+
+class Menus(unittest.TestCase):
+    TEXTS = {T.key('Help'): 'Ajuda', T.key('End Turn'): 'Encerrar turno', T.key('Turn %2d'): 'Rodada %2d'}
+
+    def setUp(self):
+        self.code = b'\0Help\0\0\0End Turn\0\0\0\0Turn %2d\0\0\0\0'.ljust(64, b'\0')
+        self.data = struct.pack('>4I', 0x10001, 0x10008, 0x10008, 0x10014).ljust(64, b'\0')
+
+    def text(self, memory, pointer):
+        start = struct.unpack_from('>I', memory, pointer)[0]
+        return start, memory[start:memory.index(0, start)].decode('utf-8')
+
+    def test_short_text_stays_and_long_one_moves_with_every_pointer(self):
+        image = elf(self.code, self.data)
+        memory = apply_menu(image, T.patch_menu(image, self.TEXTS))
+        self.assertEqual(self.text(memory, 0x20000), (0x10001, 'Ajuda'))
+        moved, text = self.text(memory, 0x20004)
+        self.assertEqual(text, 'Encerrar turno')
+        self.assertTrue(0x10040 <= moved < 0x20000)
+        self.assertEqual(self.text(memory, 0x20008), (moved, text))
+        self.assertEqual(self.text(memory, 0x2000C)[1], 'Rodada %2d')
+
+    def test_an_empty_string_in_the_padding_survives(self):
+        self.data = struct.pack('>2I', 0x10001, 0x10006).ljust(64, b'\0')     # 0x10006: "" after "Help"
+        image = elf(self.code, self.data)
+        memory = apply_menu(image, T.patch_menu(image, self.TEXTS))
+        self.assertEqual(self.text(memory, 0x20000)[1], 'Ajuda')
+        self.assertEqual(self.text(memory, 0x20004), (0x10006, ''))
+
+    def test_printf_fields_must_match(self):
+        with self.assertRaises(T.TranslationError):
+            T.menu_text('Turn %2d', 'Rodada %s')
+        self.assertEqual(T.menu_text('%d％, %.1f', '%d％, %.1f').decode(), '%d％， %.1f')
+
+    def test_unknown_executable_and_no_match(self):
+        with self.assertRaises(T.TranslationError):
+            T.patch_menu(b'x' * 100, self.TEXTS)
+        self.assertIsNone(T.patch_menu(elf(self.code, self.data), {T.key('Other'): 'Outro'}))
+
+
+def in_font(char):
+    """Letters, the full-width signs and the button drawings of the game's own font."""
+    return (char.isascii() or char in T.ACCENTED or char in '，．！？：；＊♪☆・（）￥％℃　＋－＆［］○×△□→←＝™®'
+            or char in 'ъэыюбяψφχταβγδЖЗИ／＜＞ДжКЙЛωξ〃ΑΒΓ＄＃＠～')
+
+
+class Tables(unittest.TestCase):
+    def record(self, *lines):
+        size, groups = T.TABLES['charhelp.dat']
+        record = bytearray(size)
+        record[0:2] = b'\x01\x02'
+        for offset, line in zip(groups[0][0], lines):
+            record[offset:offset + len(line.encode())] = line.encode()
+        return bytes(record)
+
+    def lines(self, record):
+        return [record[offset:].split(b'\0')[0].decode() for offset in (2, 94, 186)]
+
+    def test_lines_are_wrapped_and_leftovers_cleared(self):
+        data = b'\2\0\0\0' + self.record('A flower.', 'It can', 'calm.') + self.record('Other.')
+        used = set()
+        out = T.patch_table('charhelp.dat', data, {T.key('A flower.\nIt can\ncalm.'): 'Uma flor.'}, used)
+        self.assertEqual(len(out), len(data))
+        self.assertEqual(self.lines(out[4:282]), ['Uma flor\uff0e', '', ''])
+        self.assertEqual(out[4:6], b'\1\2')
+        self.assertEqual(out[282:], data[282:])
+        self.assertEqual(len(used), 1)
+
+    def test_developer_notes_keep_their_line(self):
+        note = '\u30b8\u30aa\u52b9\u679c'
+        data = bytes(4) + self.record(note, 'Unable to lift.')
+        out = T.patch_table('charhelp.dat', data, {T.key(note + '\nUnable to lift.'): 'Pesado.'})
+        self.assertEqual(self.lines(out[4:]), [note, 'Pesado\uff0e', ''])
+
+    def test_text_that_does_not_fit_is_refused(self):
+        group = T.TABLES['charhelp.dat'][1][0]
+        for text in ('palavra ' * 60, 'a' * 95):
+            with self.assertRaises(T.TranslationError):
+                T.table_lines(group, 'Short.', text)
+        with self.assertRaises(T.TranslationError):
+            T.table_lines(group, 'Up by %d.', 'Sobe.')
+
+
 class Catalogues(unittest.TestCase):
     def test_every_sentence_fits_and_uses_the_font(self):
         self.assertTrue(LANGUAGES)
@@ -176,12 +288,18 @@ class Catalogues(unittest.TestCase):
                 with self.subTest(language=language.name, key=name, text=text):
                     for line in T.lines_for(text):
                         self.assertFalse([c for c in T.TAG.sub('', line)
-                                          if not (c.isascii() or c in T.ACCENTED or c in '，．！？：；＊♪☆・（）')])
+                                          if not in_font(c)])
+
+    def test_menu_and_table_texts_use_the_font(self):
+        for language in LANGUAGES:
+            for name, text in {**T.load(language, 'menu-*.json'), **T.load(language, 'table-*.json')}.items():
+                with self.subTest(language=language.name, key=name, text=text):
+                    self.assertFalse([c for c in T.TAG.sub('', text) if c != '\n' and not in_font(c)])
 
     def test_no_original_text_is_shipped(self):
         """Keys are hashes; a value equal to its own source would mean game text in the repository."""
         for language in LANGUAGES:
-            for name, text in T.load(language).items():
+            for name, text in {**T.load(language), **T.load(language, 'table-*.json')}.items():
                 self.assertNotEqual(T.key(T.punctuate(text)), name, json.dumps(text))
 
 
