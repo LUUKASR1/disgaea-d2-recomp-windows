@@ -356,6 +356,9 @@ TABLES = {
     'LikabilityTalk.dat': (92, [((3,), 88, 600)]),
     'TrainingContent.dat': (250, [((48,), 43, 290)]),
     'ship.dat': (392, [((59, 167, 275), 107, 570)]),
+    'Feature.dat': (92, [((3,), 88, 632)]),
+    'EventViewer.dat': (128, [((4,), 123, 583)]),
+    'dungeon.dat': (90, [((38,), 51, 321)]),
 }
 
 
