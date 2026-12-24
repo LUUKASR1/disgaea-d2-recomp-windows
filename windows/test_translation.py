@@ -176,7 +176,7 @@ class Catalogues(unittest.TestCase):
                 with self.subTest(language=language.name, key=name, text=text):
                     for line in T.lines_for(text):
                         self.assertFalse([c for c in T.TAG.sub('', line)
-                                          if not (c.isascii() or c in T.ACCENTED or c in '，．！？：；＊♪・（）')])
+                                          if not (c.isascii() or c in T.ACCENTED or c in '，．！？：；＊♪☆・（）')])
 
     def test_no_original_text_is_shipped(self):
         """Keys are hashes; a value equal to its own source would mean game text in the repository."""
