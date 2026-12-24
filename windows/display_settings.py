@@ -46,7 +46,8 @@ def _valid_render(text):
 DEFAULTS = {'graphics_api': 'd3d12', 'resolution': '1280x720', 'mode': 'windowed', 'vsync': False,
             'render_resolution': 'native', 'upscaler': 'native', 'fsr_sharpness': 0.2, 'frame_generation': False,
             'hud_after_upscale': False, 'quality_preset': 'custom', 'frame_log': False, 'refresh_rate': 'native', 'fps_unlimited': False, 'vrr': False,
-            'intro_movie': True}
+            'intro_movie': True, 'game_language': 'original'}
+GAME_LANGUAGES = ('original', 'pt-BR')
 
 
 def validate_settings(value):
@@ -63,6 +64,8 @@ def validate_settings(value):
         raise ValueError('VSync deve estar ligado ou desligado.')
     if type(result['intro_movie']) is not bool:
         raise ValueError('O vídeo de abertura deve estar ligado ou desligado.')
+    if result['game_language'] not in GAME_LANGUAGES:
+        raise ValueError('Selecione um idioma do jogo da lista.')
     for name in ('fps_unlimited', 'vrr'):
         if type(result[name]) is not bool:
             raise ValueError('Taxa máxima e VRR devem estar ligados ou desligados.')

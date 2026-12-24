@@ -8,6 +8,7 @@
 #include <limits>
 #include <mutex>
 #include <unordered_map>
+#include <sys/stat.h>
 
 namespace {
 using namespace d2::vfs;
@@ -69,6 +70,17 @@ bool mapPath(std::string path, std::string& internal) {
         }
     }
     return false;
+}
+// PS3_DISC_OVERLAY (see ps3_vfs_disc_overlay in the SDK's sys_fs.c) replaces disc
+// files with ones derived from the player's own copy. The host backend serves
+// those, so the ISO only has to stand aside for them.
+bool overlaid(const std::string& internal) {
+    const char* root = std::getenv("PS3_DISC_OVERLAY");
+    constexpr std::string_view prefix = "/PS3_GAME/USRDIR/";
+    if (!root || !*root || !internal.starts_with(prefix)) return false;
+    struct stat info{};
+    return !stat((std::string(root) + "/" + internal.substr(prefix.size())).c_str(), &info) &&
+        (info.st_mode & S_IFMT) == S_IFREG;
 }
 bool virtualFd(std::uint64_t value) {
     auto fd = static_cast<std::uint32_t>(value);
@@ -196,6 +208,7 @@ extern "C" int d2_iso_request(int op, const std::uint64_t a[6], std::int64_t* re
             if (!mapPath(pathAt(a[0]), path)) {
                 if (op != D2_ISO_RENAME || !mapPath(pathAt(a[1]), path)) return 0;
             }
+            if ((op == D2_ISO_OPEN || op == D2_ISO_STAT) && overlaid(path)) return 0;
         } else if (!virtualFd(a[0])) return 0;
         owned = true;
         switch (op) {

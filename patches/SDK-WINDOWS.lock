@@ -1,7 +1,7 @@
 {
   "repository": "https://github.com/sp00nznet/ps3recomp.git",
   "base": "d81c393ee72db80ef89aa4464b23c466edda44b0",
-  "tree": "16a1659f82b7fcdc0ce6747aa5403323b1a22a29",
+  "tree": "3da50112f470f5b9fa16a0f72b95f7f36062b159",
   "patch": "ps3recomp-d2-windows.diff",
-  "patch_sha256": "73251ba0a0d65cff5aa709897e19fda72aed269d16358665a57cc11ca2419963"
+  "patch_sha256": "4848e5b3a967cec14c6f74c6d643539026a4d23865355acf079209bacbc818d4"
 }

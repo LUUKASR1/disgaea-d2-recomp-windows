@@ -30553,7 +30553,7 @@ index 00000000..009c0c32
 +}
 +#endif
 diff --git a/runtime/ppu/ppu_fs.cpp b/runtime/ppu/ppu_fs.cpp
-index 76fc1973..b917995f 100644
+index 76fc1973..ff6cecb6 100644
 --- a/runtime/ppu/ppu_fs.cpp
 +++ b/runtime/ppu/ppu_fs.cpp
 @@ -14,14 +14,16 @@
@@ -30615,7 +30615,16 @@ index 76fc1973..b917995f 100644
      const char* rel = guest;
      /* /dev_hdd0 overlays the installed game-update dir (a disc title patched to
       * e.g. v1.30 runs the update's EBOOT and reads its patchN.farc from
-@@ -261,27 +250,11 @@ static char  g_dir_path[FS_MAX][1024];   /* host path per open dir (for readdir
+@@ -170,6 +159,8 @@ static void host_path(char* out, size_t cap, const char* guest)
+     if (hdd0_root && strncmp(guest, "/dev_hdd0/", 10) == 0) {
+         snprintf(out, cap, "%s/%s", hdd0_root, guest + 10);
+         for (char* p = out; *p; p++) if (*p == '\\') *p = '/';
++        static const char* overlay = ps3_env_once("PS3_DISC_OVERLAY");
++        if (overlay && *overlay && strstr(out, "/USRDIR/")) ps3_vfs_ps3game_fallback(out, cap);
+         return;
+     }
+ 
+@@ -261,27 +252,11 @@ static char  g_dir_path[FS_MAX][1024];   /* host path per open dir (for readdir
   * claim the same slot, and every handler reads its slot once (fd_file/fd_dir)
   * rather than re-reading a pointer another thread's close may have cleared. */
  static std::mutex g_fd_lock;
@@ -30644,7 +30653,7 @@ index 76fc1973..b917995f 100644
              g_fd_dir[i] = 0;
              __atomic_store_n(&g_files[i], f, __ATOMIC_RELEASE);
              return i;
-@@ -292,10 +265,7 @@ static int fd_alloc_dir(DIR* d)
+@@ -292,10 +267,7 @@ static int fd_alloc_dir(DIR* d)
  {
      std::lock_guard<std::mutex> hold(g_fd_lock);
      for (int i = 3; i < FS_MAX; i++)
@@ -30656,7 +30665,7 @@ index 76fc1973..b917995f 100644
      return -1;
  }
  static FILE* fd_file(int fd)
-@@ -306,13 +276,6 @@ static DIR* fd_dir(int fd)
+@@ -306,13 +278,6 @@ static DIR* fd_dir(int fd)
  {
      return fd >= 0 && fd < FS_MAX ? __atomic_load_n(&g_dirs[fd], __ATOMIC_ACQUIRE) : nullptr;
  }
@@ -30670,7 +30679,7 @@ index 76fc1973..b917995f 100644
  
  /* ---- handlers ---- */
  static void cellFsOpen(ppu_context* ctx)
-@@ -327,6 +290,9 @@ static void cellFsOpen(ppu_context* ctx)
+@@ -327,6 +292,9 @@ static void cellFsOpen(ppu_context* ctx)
       * file and that is opened in its place. */
      { char dec_path[1200];
        const char* use = edat_resolve(hpath, dec_path, sizeof dec_path);
@@ -30680,7 +30689,7 @@ index 76fc1973..b917995f 100644
        if (use != hpath) snprintf(hpath, sizeof hpath, "%s", use); }
  
      /* fopen() mode strings can't express the PS3/POSIX open semantics (e.g.
-@@ -354,9 +320,12 @@ static void cellFsOpen(ppu_context* ctx)
+@@ -354,9 +322,12 @@ static void cellFsOpen(ppu_context* ctx)
              return;
          }
      }
@@ -30694,7 +30703,7 @@ index 76fc1973..b917995f 100644
          ctx->gpr[3] = (uint64_t)(int64_t)CELL_FS_ENOENT; return;
      }
      const char* fmode = (acc == CELL_FS_O_RDWR)
-@@ -369,6 +338,9 @@ static void cellFsOpen(ppu_context* ctx)
+@@ -369,6 +340,9 @@ static void cellFsOpen(ppu_context* ctx)
          close(hfd);
          ctx->gpr[3] = (uint64_t)(int64_t)CELL_FS_EIO; return;
      }
@@ -30704,7 +30713,7 @@ index 76fc1973..b917995f 100644
      int fd = fd_alloc_file(f);
      if (fd < 0) { fclose(f); ctx->gpr[3] = (uint64_t)(int64_t)CELL_FS_EMFILE; return; }
      if (fd_ptr) vm_write32(fd_ptr, (uint32_t)fd);
-@@ -427,6 +399,9 @@ static void cellFsSdataOpen(ppu_context* ctx)
+@@ -427,6 +401,9 @@ static void cellFsSdataOpen(ppu_context* ctx)
       * cellFsOpen. One decryptor, reached from both doors. */
      { char dec_path[1200];
        const char* use = edat_resolve(hpath, dec_path, sizeof dec_path);
@@ -30714,7 +30723,7 @@ index 76fc1973..b917995f 100644
        if (use != hpath) snprintf(hpath, sizeof hpath, "%s", use); }
  
      int hfd = open(hpath, O_RDONLY | O_BINARY, 0666);
-@@ -455,8 +430,8 @@ static void cellFsSdataOpen(ppu_context* ctx)
+@@ -455,8 +432,8 @@ static void cellFsSdataOpen(ppu_context* ctx)
          free(enc);
          if (!dec) {
              fprintf(stderr, "[fs] SdataOpen '%s' NPD decrypt FAILED (unsupported "
@@ -30725,7 +30734,7 @@ index 76fc1973..b917995f 100644
          }
          char dmagic[4] = {0};
          if (dec_sz >= 4) memcpy(dmagic, dec, 4);
-@@ -477,6 +452,9 @@ static void cellFsSdataOpen(ppu_context* ctx)
+@@ -477,6 +454,9 @@ static void cellFsSdataOpen(ppu_context* ctx)
          ctx->gpr[3] = CELL_OK;
          return;
      }
@@ -30735,7 +30744,7 @@ index 76fc1973..b917995f 100644
      int fd = fd_alloc_file(f);
      if (fd < 0) { fclose(f); ctx->gpr[3] = (uint64_t)(int64_t)CELL_FS_EMFILE; return; }
      if (fd_ptr) vm_write32(fd_ptr, (uint32_t)fd);
-@@ -539,9 +517,9 @@ static void cellFsRead(ppu_context* ctx)
+@@ -539,9 +519,9 @@ static void cellFsRead(ppu_context* ctx)
      if (ppu_vm_size && (uint64_t)buf + nbytes > ppu_vm_size) nbytes = ppu_vm_size - buf;
      fs_prefault(buf, nbytes);
      fs_set_dir(fd, f, 1);
@@ -30747,7 +30756,7 @@ index 76fc1973..b917995f 100644
      /* PS3_FSLOG_EOF=<fd>,<bytes>: report end-of-file past <bytes> on one descriptor.
       * The intro cinematic is 28 seconds and this port renders it at a few frames
       * a second, so it cannot be watched to its end -- truncating the stream makes
-@@ -610,11 +588,7 @@ static void cellFsWrite(ppu_context* ctx)
+@@ -610,11 +590,7 @@ static void cellFsWrite(ppu_context* ctx)
      if (!f) { ctx->gpr[3] = (uint64_t)(int64_t)CELL_FS_EBADF; return; }
      fs_prefault(buf, nbytes);   /* kernel READS the buffer; same reserved-page trap */
      fs_set_dir(fd, f, 2);
@@ -30759,7 +30768,7 @@ index 76fc1973..b917995f 100644
      /* DIAGNOSTIC (PS3_FSLOG_BT=1): dump the guest back-chain when the game logs the
       * render-config failure, to locate setScreenRenderTargetInternal & the config obj. */
      if (ps3_env_once("PS3_FSLOG_BT") && buf && nbytes > 0 && nbytes < 4096 && vm_base) {
-@@ -637,7 +611,7 @@ static void cellFsWrite(ppu_context* ctx)
+@@ -637,7 +613,7 @@ static void cellFsWrite(ppu_context* ctx)
          }
      }
      if (nwr_ptr) vm_write64(nwr_ptr, n);
@@ -30768,7 +30777,7 @@ index 76fc1973..b917995f 100644
  }
  
  /* cellFsFGetBlockSize(int fd, u64* sector_size, u64* block_size)
-@@ -945,32 +919,18 @@ static void cellFsMkdir(ppu_context* ctx)
+@@ -945,32 +921,18 @@ static void cellFsMkdir(ppu_context* ctx)
  static void cellFsRmdir(ppu_context* ctx)  { ctx->gpr[3] = CELL_OK; }
  static void cellFsUnlink(ppu_context* ctx)
  {
@@ -30812,7 +30821,7 @@ index 76fc1973..b917995f 100644
  }
  static void cellFsFsync(ppu_context* ctx)
  {
-@@ -994,57 +954,9 @@ static void cellFsFtruncate(ppu_context* ctx)
+@@ -994,57 +956,9 @@ static void cellFsFtruncate(ppu_context* ctx)
                                       (int)(uint32_t)ctx->gpr[3], (unsigned long long)ctx->gpr[4], rc);
      ctx->gpr[3] = rc == 0 ? CELL_OK : (uint64_t)(int64_t)CELL_FS_EIO;
  }
@@ -30873,7 +30882,7 @@ index 76fc1973..b917995f 100644
  
  /* Free space for (path, u32* block_size, u64* free_block_count). Unregistered,
   * the call took the unresolved-NID path: CELL_OK with both out-params left as
-@@ -1059,15 +971,7 @@ static void cellFsGetFreeSize(ppu_context* ctx)
+@@ -1059,15 +973,7 @@ static void cellFsGetFreeSize(ppu_context* ctx)
  }
  static void cellFsChmod(ppu_context* ctx) { ctx->gpr[3] = CELL_OK; }   /* host ignores PS3 mode bits */
  static void cellFsUtime(ppu_context* ctx) { ctx->gpr[3] = CELL_OK; }   /* timestamps are not modelled */
@@ -30890,7 +30899,7 @@ index 76fc1973..b917995f 100644
  
  /* ---- cellFs AIO -----------------------------------------------------------
   *
-@@ -1115,110 +1019,218 @@ static void cellFsAioFinish(ppu_context* ctx) { ctx->gpr[3] = CELL_OK; }
+@@ -1115,110 +1021,218 @@ static void cellFsAioFinish(ppu_context* ctx) { ctx->gpr[3] = CELL_OK; }
   * done", which is exactly true here. */
  static void cellFsAioCancel(ppu_context* ctx) { ctx->gpr[3] = CELL_OK; }
  
@@ -31195,7 +31204,7 @@ index 76fc1973..b917995f 100644
      ps3_hle_register_ctx(ps3_compute_nid("cellFsOpen"),     "cellFsOpen",     cellFsOpen);
      /* Register by the literal import NID: LBP imports 0xB1840B53 for
       * cellFsSdataOpen, which ps3_compute_nid("cellFsSdataOpen") does NOT match
-@@ -1227,8 +1239,6 @@ extern "C" void ppu_fs_register(void)
+@@ -1227,8 +1241,6 @@ extern "C" void ppu_fs_register(void)
      ps3_hle_register_ctx(ps3_compute_nid("cellFsClose"),    "cellFsClose",    cellFsClose);
      ps3_hle_register_ctx(ps3_compute_nid("cellFsRead"),     "cellFsRead",     cellFsRead);
      ps3_hle_register_ctx(ps3_compute_nid("cellFsWrite"),    "cellFsWrite",    cellFsWrite);
@@ -35370,10 +35379,10 @@ index 68ecc446..7fecb6a9 100644
  uint32_t sys_event_find_queue_by_key(uint64_t key);
  
 diff --git a/runtime/syscalls/sys_fs.c b/runtime/syscalls/sys_fs.c
-index a5cdd430..c1e56b74 100644
+index a5cdd430..dedec6e7 100644
 --- a/runtime/syscalls/sys_fs.c
 +++ b/runtime/syscalls/sys_fs.c
-@@ -148,6 +148,29 @@ static void fs_normalize_sep(char* p) {
+@@ -148,6 +148,63 @@ static void fs_normalize_sep(char* p) {
   *
   * All three path translators call this -- sys_fs, cellFs and ppu_fs each do
   * their own translation (see docs), and a guest path can arrive at any of them. */
@@ -35400,18 +35409,53 @@ index a5cdd430..c1e56b74 100644
 +    snprintf(path, cap, "%s", update);
 +    return 1;
 +}
++/* PS3_DISC_OVERLAY names a host directory laid out like the disc's USRDIR. A
++ * regular file in it replaces the disc's (and the installed update's) file of
++ * the same relative path; everything else resolves as before. Ports use it for
++ * files they derive locally from the player's own copy (a translation), so the
++ * game tree or ISO is never written to. */
++int ps3_vfs_disc_overlay(const char* rel, char* out, size_t cap)
++{
++    const char* root = getenv("PS3_DISC_OVERLAY");
++    if (!root || !*root || !rel || !*rel || strstr(rel, "..")) return 0;
++    const int n = snprintf(out, cap, "%s/%s", root, rel);
++    if (n < 0 || (size_t)n >= cap) return 0;
++    for (char* p = out; *p; p++) if (*p == '\\') *p = '/';
++    struct stat st;
++    return !stat(out, &st) && (st.st_mode & S_IFMT) == S_IFREG;
++}
++
++static int ps3_vfs_disc_overlay_path(char* path, size_t cap)
++{
++    const char* hdd0 = getenv("PS3_HDD0_ROOT");
++    const char* title = getenv("PS3_GAME_UPDATE_ID");
++    if (!path) return 0;
++    if (hdd0 && *hdd0 && !strncmp(path, hdd0, strlen(hdd0))) {
++        /* The installed update's own files count as the disc's; saves, DLC and other titles do not. */
++        char update[1024];
++        const int n = title && *title ? snprintf(update, sizeof update, "%s/game/%s/USRDIR/", hdd0, title) : 0;
++        if (n <= 0 || (size_t)n >= sizeof update || strncmp(path, update, (size_t)n)) return 0;
++    }
++    const char* u = strstr(path, "/USRDIR/");
++    if (!u) u = strstr(path, "\\USRDIR\\");
++    char over[1024];
++    if (!u || !ps3_vfs_disc_overlay(u + 8, over, sizeof over)) return 0;
++    snprintf(path, cap, "%s", over);
++    return 1;
++}
  /* cellGame.c; weak so fixtures that link sys_fs.c without it still link on
   * ELF. ld64 does not accept an undefined weak symbol, so on macOS such a
   * fixture defines it (test_sys_fs.c). The only weak reference to it: under
-@@ -156,6 +179,7 @@ extern __attribute__((weak)) const char* cellGame_get_hdd_title_id(void);
+@@ -156,6 +213,8 @@ extern __attribute__((weak)) const char* cellGame_get_hdd_title_id(void);
  
  void ps3_vfs_ps3game_fallback(char* path, size_t cap)
  {
++    if (ps3_vfs_disc_overlay_path(path, cap)) return;
 +    if (ps3_vfs_game_overlay(path, cap)) return;
      struct stat st;
      if (!path || !*path || stat(path, &st) == 0)
          return;
-@@ -210,8 +234,61 @@ void ps3_vfs_ps3game_fallback(char* path, size_t cap)
+@@ -210,8 +269,61 @@ void ps3_vfs_ps3game_fallback(char* path, size_t cap)
      snprintf(path, cap, "%s", alt);
  }
  
@@ -35473,7 +35517,7 @@ index a5cdd430..c1e56b74 100644
      /* /dev/null / dev/null device mapping */
      if (ps3_path && (strcmp(ps3_path, "/dev/null") == 0 || strcmp(ps3_path, "dev/null") == 0)) {
  #ifdef _WIN32
-@@ -395,6 +472,8 @@ int64_t sys_fs_open(ppu_context* ctx)
+@@ -395,6 +507,8 @@ int64_t sys_fs_open(ppu_context* ctx)
      const char* ps3_path = (const char*)vm_to_host(path_addr);
      char host_path[1024];
      sys_fs_translate_path(ps3_path, host_path, sizeof(host_path));
@@ -35482,7 +35526,7 @@ index a5cdd430..c1e56b74 100644
  
      { extern char* getenv(const char*); if (getenv("FLOW_TITLEOPEN") && ps3_path && strstr(ps3_path, "Titles")) {
          size_t _l = strlen(ps3_path);
-@@ -425,6 +504,7 @@ int64_t sys_fs_open(ppu_context* ctx)
+@@ -425,6 +539,7 @@ int64_t sys_fs_open(ppu_context* ctx)
       * every read/seek/stat path below stays unchanged. (libs/filesystem/edat.c) */
      { char dec_path[1200];
        const char* use = edat_resolve(host_path, dec_path, sizeof dec_path);

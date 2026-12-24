@@ -1,0 +1,464 @@
+"""Game text translations, applied to a local copy of the player's own files.
+
+The repository ships only the translated sentences, keyed by a hash of the
+original one; no game text, font or archive is distributed. build() reads the
+START*.dat archives of the player's copy and writes translated ones to a
+separate directory, which the port overlays on the disc (PS3_DISC_OVERLAY).
+The game folder or ISO is never written to. Standard library only.
+"""
+from collections import Counter
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import struct
+import tempfile
+
+ARCHIVES = ('START.dat', 'START_1.dat', 'START_2.dat', 'START_3.dat', 'START_4.dat', 'START_5.dat', 'START_6.dat',
+            'START_7.dat')
+CACHE = 'cache'                 # the game's own disc cache (/dev_hdd1) while this translation is in use
+FORMAT = 2                      # bump when build() output changes for the same translation
+MAX_PIXELS = 640                # longest original dialogue line: 684
+MAX_BYTES = 80                  # the game keeps each dialogue line in 84 bytes
+MAX_LINES = 3
+CELL, COLUMNS, SLOTS = 28, 36, 360
+ACCENTED = 'áàâãéêíóôõúüçÁÀÂÃÉÊÍÓÔÕÚÜÇ'
+BASE = dict(zip(ACCENTED, 'aaaaeeiooouucAAAAEEIOOOUUC'))
+CHARACTER = rb'(?:[\x20-\x7e]|[\xc2-\xdf][\x80-\xbf]|[\xe0-\xef][\x80-\xbf]{2})'
+LINE = re.compile(rb'\x01(' + CHARACTER + rb'+)\x00\x00')
+BOX = re.compile(rb'(?:\x01' + CHARACTER + rb'+\x00\x00)+')
+TAG = re.compile(r'<[^<>]*>')
+# Pixel advance of each glyph at the dialogue size, used only to break lines.
+_UPPER = (21, 20, 20, 22, 18, 17, 21, 19, 6, 12, 18, 16, 26, 20, 21, 21, 21, 21, 17, 19, 19, 22, 27, 19, 19, 18)
+_LOWER = (17, 17, 16, 19, 17, 11, 17, 16, 6, 8, 16, 6, 23, 16, 18, 17, 18, 10, 15, 10, 17, 18, 24, 16, 17, 15)
+_OTHER = {' ': 8, "'": 7, '"': 13, '-': 17, '&': 15, '(': 12, ')': 12, '=': 14, '．': 9, '，': 7, '！': 9, '？': 15,
+          '：': 8, '；': 8, '・': 9}
+
+
+class TranslationError(ValueError):
+    pass
+
+
+# --- archives -------------------------------------------------------------------------------------------------
+def members(data):
+    """[(name bytes, offset, size, unknown word)] of a NISPACK archive."""
+    if len(data) < 16 or data[:8] != b'NISPACK\0':
+        raise TranslationError('Arquivo START.dat não reconhecido.')
+    count = struct.unpack_from('>I', data, 12)[0]
+    if count > 100000 or 16 + count * 44 > len(data):
+        raise TranslationError('Tabela do START.dat inválida.')
+    rows = []
+    for index in range(count):
+        name, offset, size, word = struct.unpack_from('>32sIII', data, 16 + index * 44)
+        if offset + size > len(data):
+            raise TranslationError('Tabela do START.dat inválida.')
+        rows.append((name, offset, size, word))
+    return rows
+
+
+def repack(data, replacements):
+    """The same archive with some members replaced; order and unknown words are kept."""
+    rows = members(data)
+    header, body = bytearray(data[:16]), []
+    cursor = 16 + len(rows) * 44
+    for name, offset, size, word in rows:
+        content = replacements.get(name.split(b'\0')[0].decode('ascii', 'replace'))
+        if content is None:
+            content = data[offset:offset + size]
+        padding = -cursor % 2048
+        cursor += padding
+        header += struct.pack('>32sIII', name, cursor, len(content), word)
+        body += (b'\0' * padding, content)
+        cursor += len(content)
+    return bytes(header) + b''.join(body)
+
+
+# --- dialogue -------------------------------------------------------------------------------------------------
+def key(text):
+    return hashlib.sha256(text.encode('utf-8')).hexdigest()[:12]
+
+
+def width(text):
+    total = 0
+    for char in TAG.sub('', text):
+        char = BASE.get(char, char)
+        if 'A' <= char <= 'Z':
+            total += _UPPER[ord(char) - 65]
+        elif 'a' <= char <= 'z':
+            total += _LOWER[ord(char) - 97]
+        elif '0' <= char <= '9':
+            total += 20
+        else:
+            total += _OTHER.get(char, 16 if char < '\x7f' else CELL)
+    return total
+
+
+def punctuate(text):
+    """The game's own lines use full-width punctuation, drawn at the right width by its font."""
+    table = str.maketrans({',': '，', '.': '．', '!': '！', '?': '？', ':': '：', ';': '；', '*': '＊',
+                           '…': '．．．', '—': '-', '–': '-', '“': '"', '”': '"', '‘': "'", '’': "'"})
+    parts = re.split(r'(<[^<>]*>)', text)
+    return ''.join(part if part.startswith('<') else part.translate(table) for part in parts)
+
+
+def _fits(line, pixels=MAX_PIXELS):
+    return width(line) <= pixels and len(line.encode('utf-8')) <= MAX_BYTES
+
+
+def wrap(text, pixels=MAX_PIXELS):
+    """Break a translation into display lines; an explicit newline is kept."""
+    lines = []
+    for paragraph in punctuate(text).split('\n'):
+        current = ''
+        for word in paragraph.split(' '):
+            candidate = current + ' ' + word if current else word
+            if current and not _fits(candidate, pixels):
+                lines.append(current)
+                current = word
+            else:
+                current = candidate
+        lines.append(current)
+    return lines
+
+
+def lines_for(text, limit=MAX_LINES):
+    """Balanced lines: the narrowest width that still needs the fewest lines."""
+    best = wrap(text)
+    if any(not _fits(line) for line in best):
+        raise TranslationError('Linha longa demais: ' + text)
+    if len(best) > limit:
+        raise TranslationError('Mais de %d linhas: %s' % (limit, text))
+    if '\n' not in text and len(best) > 1:
+        for pixels in range(MAX_PIXELS // 2, MAX_PIXELS, 20):
+            trial = wrap(text, pixels)
+            if len(trial) == len(best) and all(_fits(line) for line in trial):
+                return trial
+    return best
+
+
+def talk_records(data):
+    """[(offset, raw)] of each distinct script in talk.dat, plus the base of the scripts."""
+    count, again = struct.unpack_from('>II', data)
+    base = 8 + count * 56
+    if count != again or base > len(data):
+        raise TranslationError('talk.dat não reconhecido.')
+    offsets = sorted({struct.unpack_from('>I', data, 8 + i * 56)[0] for i in range(count)})
+    if offsets and base + offsets[-1] > len(data):
+        raise TranslationError('talk.dat não reconhecido.')
+    ends = offsets[1:] + [len(data) - base]
+    return base, [(start, data[base + start:base + end]) for start, end in zip(offsets, ends)]
+
+
+def box_text(raw):
+    return '\n'.join(match.group(1).decode('utf-8') for match in LINE.finditer(raw))
+
+
+def patch_talk(data, texts, used=None):
+    base, records = talk_records(data)
+
+    def replace(match):
+        original = key(box_text(match.group()))
+        if original not in texts:
+            return match.group()
+        if used is not None:
+            used.add(original)
+        return b''.join(b'\x01' + line.encode('utf-8') + b'\0\0' for line in lines_for(texts[original]))
+
+    moved, body, cursor = {}, [], 0
+    for start, raw in records:
+        raw = BOX.sub(replace, raw)
+        moved[start] = cursor
+        body.append(raw)
+        cursor += len(raw)
+    table = bytearray(data[:base])
+    for index in range(struct.unpack_from('>I', data)[0]):
+        position = 8 + index * 56
+        struct.pack_into('>I', table, position, moved[struct.unpack_from('>I', table, position)[0]])
+    return bytes(table) + b''.join(body)
+
+
+# --- font -----------------------------------------------------------------------------------------------------
+def _unpack_font(data):
+    if data[:4] != b'txf\0':
+        raise TranslationError('Fonte do jogo não reconhecida.')
+    expected, packed, marker = struct.unpack_from('<III', data, 4)
+    if packed != len(data) - 4 or expected != 16 + 1024 * CELL * (SLOTS // COLUMNS) * 2:
+        raise TranslationError('Fonte do jogo não reconhecida.')
+    out, i = bytearray(), 16
+    while i < len(data):
+        value = data[i]
+        i += 1
+        if value != marker:
+            out.append(value)
+            continue
+        distance = data[i]
+        i += 1
+        if distance == marker:
+            out.append(marker)
+            continue
+        distance -= distance > marker
+        count = data[i]
+        i += 1
+        pattern = bytes(out[-distance:])
+        out += (pattern * (count // distance + 1))[:count]
+    if len(out) != expected:
+        raise TranslationError('Fonte do jogo não reconhecida.')
+    return out
+
+
+def _pack_font(data):
+    """The game's escape LZ. References never overlap their output (its copy may run in wide chunks)."""
+    counts = Counter(data)
+    marker = min(range(256), key=lambda value: (counts[value], value))
+    out, last, i, size = bytearray(), {}, 0, len(data)
+    while i < size:
+        length = distance = 0
+        chunk = bytes(data[i:i + 4])
+        if len(chunk) == 4:
+            for previous in (last.get(chunk), i - 4, i - 64, i - 128, i - 254):
+                if previous is None or previous < 0 or not 4 <= i - previous <= 254:
+                    continue
+                limit, count = min(255, size - i, i - previous), 0
+                while count < limit and data[previous + count] == data[i + count]:
+                    count += 1
+                if count > length:
+                    length, distance = count, i - previous
+            last[chunk] = i
+        if length >= 4:
+            out += bytes((marker, distance + (distance >= marker), length))
+            i += length
+        else:
+            value = data[i]
+            out.append(value)
+            if value == marker:
+                out.append(marker)
+            i += 1
+    return b'txf\0' + struct.pack('<III', size, len(out) + 12, marker) + bytes(out)
+
+
+def _stroke(points, thickness):
+    segments = list(zip(points, points[1:])) or [(points[0], points[0])]
+
+    def alpha(x, y):
+        best = 99.0
+        for (ax, ay), (bx, by) in segments:
+            dx, dy = bx - ax, by - ay
+            length = dx * dx + dy * dy
+            t = max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / length)) if length else 0.0
+            best = min(best, ((x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2) ** 0.5)
+        return max(0.0, min(1.0, thickness + 0.5 - best))
+    return alpha
+
+
+def _accent(char, center):
+    """Accent strokes around x = center, drawn in rows 1 to 7 of the cell."""
+    c = center
+    if char in 'áéíóúÁÉÍÓÚ':
+        return [_stroke([(c - 1.4, 6.0), (c + 2.0, 2.4)], 1.35)]
+    if char in 'àÀ':
+        return [_stroke([(c + 1.4, 6.0), (c - 2.0, 2.4)], 1.35)]
+    if char in 'âêôÂÊÔ':
+        return [_stroke([(c - 4.0, 6.0), (c, 2.6), (c + 4.0, 6.0)], 1.1)]
+    if char in 'ãõÃÕ':
+        return [_stroke([(c - 4.6, 5.2), (c - 3.4, 3.9), (c - 1.8, 3.6), (c, 4.4),
+                         (c + 1.8, 5.2), (c + 3.4, 4.9), (c + 4.6, 3.6)], 1.05)]
+    if char in 'üÜ':
+        return [_stroke([(c - 3.3, 4.4)], 1.7), _stroke([(c + 3.3, 4.4)], 1.7)]
+    return [_stroke([(c + 0.2, 23.8), (c + 1.7, 25.0), (c + 0.9, 26.6), (c - 1.6, 26.5)], 0.85)]
+
+
+def _resample(rows, top, bottom, new_top, new_bottom):
+    """Squash rows top..bottom into new_top..new_bottom (area average)."""
+    result = [[0.0] * CELL for _ in range(CELL)]
+    scale = (bottom - top + 1) / (new_bottom - new_top + 1)
+    for row in range(new_top, new_bottom + 1):
+        start = top + (row - new_top) * scale
+        end, y = start + scale, int(start)
+        while y < end - 1e-9 and y < CELL:
+            part = min(end, y + 1) - max(start, y)
+            for x in range(CELL):
+                result[row][x] += rows[y][x] * part / scale
+            y += 1
+    return result
+
+
+def patch_font(packed, index):
+    """Draw the accented letters into the free cells of the player's font, from its own letters."""
+    atlas = _unpack_font(packed)
+    index = bytearray(index)
+    used = struct.unpack_from('>H', index)[0]       # the game searches exactly this many entries
+    if not 0 < used <= SLOTS or 16 + 4 * SLOTS > len(index):
+        raise TranslationError('Fonte do jogo não reconhecida.')
+    codes = [bytes(index[16 + 4 * i:20 + 4 * i]).rstrip(b'\0') for i in range(used)]
+    missing = [char for char in ACCENTED if char.encode('utf-8') not in codes]
+    if used + len(missing) > SLOTS:
+        raise TranslationError('Sem espaço livre na fonte do jogo.')
+
+    def address(slot, x, y):
+        return 16 + ((slot // COLUMNS * CELL + y) * 1024 + slot % COLUMNS * CELL + x) * 2
+
+    for slot, char in enumerate(missing, used):
+        # Plain letters are displayed with the full-width set (U+FF21...), so accents build on it.
+        source = codes.index(chr(ord(BASE[char]) + 0xFEE0).encode('utf-8'))
+        words = [[struct.unpack_from('>H', atlas, address(source, x, y))[0] for x in range(CELL)] for y in range(CELL)]
+        colour = Counter(word & 0xFFF for row in words for word in row if word >> 12 == 15).most_common(1)[0][0]
+        alpha = [[(word >> 12) / 15 for word in row] for row in words]
+        if char == 'í':
+            alpha = [[0.0] * CELL if y < 8 else row for y, row in enumerate(alpha)]
+        inked = [y for y in range(CELL) if any(alpha[y])]
+        columns = [x for x in range(CELL) if any(row[x] > 0.5 for row in alpha)]
+        if char in 'çÇ':
+            alpha = _resample(alpha, inked[0], inked[-1], inked[0], 23)
+        elif char.isupper():
+            alpha = _resample(alpha, inked[0], inked[-1], 8, inked[-1])
+        for stroke in _accent(char, (columns[0] + columns[-1] + 1) / 2):
+            for y in range(CELL):
+                for x in range(CELL):
+                    alpha[y][x] = max(alpha[y][x], stroke(x + 0.5, y + 0.5))
+        for y in range(CELL):
+            for x in range(CELL):
+                value = min(15, int(alpha[y][x] * 15 + 0.5))
+                old = struct.unpack_from('>H', atlas, address(slot, x, y))[0]
+                struct.pack_into('>H', atlas, address(slot, x, y), value << 12 | (colour if value else old & 0xFFF))
+        index[16 + 4 * slot:20 + 4 * slot] = char.encode('utf-8').ljust(4, b'\0')
+    struct.pack_into('>H', index, 0, used + len(missing))
+    return _pack_font(atlas), bytes(index)
+
+
+# --- the player's copy ----------------------------------------------------------------------------------------
+def folder_reader(root):
+    """read(name) over an extracted game folder (the one holding PS3_GAME, or PS3_GAME itself)."""
+    root = Path(root)
+    data = next((path for path in (root / 'PS3_GAME/USRDIR/Data', root / 'USRDIR/Data', root / 'Data') if path.is_dir()), None)
+    if data is None:
+        raise TranslationError('Pasta do jogo não encontrada: ' + str(root))
+    return lambda name: (data / name).read_bytes() if (data / name).is_file() else None
+
+
+def iso_reader(image):
+    """read(name) over the ISO 9660 directory of a decrypted PS3 image."""
+    image = Path(image)
+    block = 2048
+
+    def entries(stream, extent, size):
+        stream.seek(extent * block)
+        data, position = stream.read(size), 0
+        while position < len(data):
+            length = data[position]
+            if not length:                                      # records never cross a block
+                position = (position // block + 1) * block
+                continue
+            record = data[position:position + length]
+            position += length
+            if len(record) < 34:
+                raise TranslationError('Diretório da ISO inválido.')
+            name = record[33:33 + record[32]]
+            yield (name.split(b';')[0].decode('ascii', 'replace').upper(), struct.unpack_from('<I', record, 2)[0],
+                   struct.unpack_from('<I', record, 10)[0], record[25])
+
+    with image.open('rb') as stream:
+        stream.seek(16 * block)
+        volume = stream.read(block)
+        if len(volume) != block or volume[:6] != b'\x01CD001':
+            raise TranslationError('A tradução não consegue ler esta ISO; use a pasta do jogo.')
+        extent, size = struct.unpack_from('<I', volume, 158)[0], struct.unpack_from('<I', volume, 166)[0]
+        for part in ('PS3_GAME', 'USRDIR', 'DATA'):
+            found = [row for row in entries(stream, extent, size) if row[0] == part and row[3] & 2]
+            if not found:
+                raise TranslationError('Pasta ' + part + ' não encontrada na ISO.')
+            extent, size = found[0][1:3]
+        files = {name: (start, length) for name, start, length, flags in entries(stream, extent, size) if not flags & 0x82}
+
+    def read(name):
+        row = files.get(name.upper())
+        if row is None:
+            return None
+        with image.open('rb') as stream:
+            stream.seek(row[0] * block)
+            data = stream.read(row[1])
+        if len(data) != row[1]:
+            raise TranslationError('ISO incompleta.')
+        return data
+    return read
+
+
+def with_update(read, update):
+    """The disc's archives plus START_7.dat of the installed 1.40 update."""
+    path = Path(update) / 'USRDIR/Data/START_7.dat'
+    return lambda name: (path.read_bytes() if path.is_file() else None) if name == 'START_7.dat' else read(name)
+
+
+# --- build ---------------------------------------------------------------------------------------------------
+def load(directory):
+    """Every translated sentence of a language: {key: text} merged from its JSON files."""
+    texts = {}
+    for path in sorted(Path(directory).glob('*.json')):
+        for name, text in json.loads(path.read_text(encoding='utf-8')).items():
+            if not re.fullmatch('[0-9a-f]{12}', name) or not isinstance(text, str) or not text:
+                raise TranslationError('Entrada inválida em ' + path.name + ': ' + name)
+            if texts.setdefault(name, text) != text:
+                raise TranslationError('Tradução repetida em ' + path.name + ': ' + name)
+    if not texts:
+        raise TranslationError('Tradução não encontrada.')
+    return texts
+
+
+def patch_archive(data, texts, used=None):
+    """The translated archive, or None when nothing in it changes."""
+    contents = {name.split(b'\0')[0].decode('ascii', 'replace'): data[offset:offset + size]
+                for name, offset, size, _ in members(data)}
+    changed = {}
+    if 'talk.dat' in contents:
+        changed['talk.dat'] = patch_talk(contents['talk.dat'], texts, used)
+    if 'font.lzs' in contents and 'font.ffm' in contents:
+        changed['font.lzs'], changed['font.ffm'] = patch_font(contents['font.lzs'], contents['font.ffm'])
+    changed = {name: value for name, value in changed.items() if value != contents[name]}
+    return repack(data, changed) if changed else None
+
+
+def fingerprint(read, texts):
+    digest = hashlib.sha256(json.dumps([FORMAT, sorted(texts.items())]).encode('utf-8'))
+    for name in ARCHIVES:
+        data = read(name)
+        digest.update(name.encode() + b'\0' + (hashlib.sha256(data).digest() if data is not None else b'-'))
+    return digest.hexdigest()
+
+
+def build(read, texts, output, progress=None):
+    """Write the translated archives. read(name) returns the bytes of a START*.dat of the
+    player's copy, or None. Returns the overlay directory; unchanged input is not rebuilt."""
+    output = Path(output)
+    stamp, wanted = output / 'traducao.json', fingerprint(read, texts)
+    try:
+        if json.loads(stamp.read_text(encoding='utf-8'))['fingerprint'] == wanted:
+            return output
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    target = output / 'Data'
+    target.mkdir(parents=True, exist_ok=True)
+    stamp.unlink(missing_ok=True)           # an interrupted build is never taken as complete
+    # The game keeps what it read in a cache on /dev_hdd1, by file name: after a change it would show the old text.
+    if (output / CACHE).exists():
+        shutil.rmtree(output / CACHE)
+    used = set()
+    for position, name in enumerate(ARCHIVES):
+        if progress:
+            progress(position, len(ARCHIVES))
+        data = read(name)
+        patched = patch_archive(data, texts, used) if data is not None else None
+        path = target / name
+        if patched is None:
+            path.unlink(missing_ok=True)
+            continue
+        handle, temporary = tempfile.mkstemp(dir=target, prefix=name)
+        try:
+            with os.fdopen(handle, 'wb') as stream:
+                stream.write(patched)
+            os.replace(temporary, path)
+        except BaseException:
+            Path(temporary).unlink(missing_ok=True)
+            raise
+    stamp.write_text(json.dumps({'fingerprint': wanted, 'sentences': len(used)}), encoding='utf-8')
+    return output

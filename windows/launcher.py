@@ -9,6 +9,7 @@ import queue
 import re
 import runpy
 import shutil
+import struct
 import subprocess
 import sys
 import sysconfig  # Required by CMake's interpreter probes inside the frozen worker.
@@ -1001,6 +1002,27 @@ class Backend:
                   '--json-include', ROOT / 'vendor/include'], env, label='Preparar runtime gráfico separado')
         return output / 'build/DisgaeaD2Recomp.exe'
 
+    def translated_files(self, config, language, iso_path=None):
+        """Directory with the translated archives made from the player's copy, or None for the original
+        text. A translation that cannot be applied never keeps the game from starting."""
+        name = profile_name(config)
+        if language == 'original' or name == 'jp130':
+            return None
+        import translation
+        try:
+            read = translation.iso_reader(iso_path) if iso_path else translation.folder_reader(config['game_root'])
+            if name == 'us140':
+                read = translation.with_update(read, Path(config['hdd0_root']) / 'game/BLUS31313')
+            self.notify('Aplicando a tradução nos arquivos da sua cópia.')
+            return translation.build(read, translation.load(ROOT / 'windows/translations' / language),
+                                     self.home / 'traducoes' / language / name)
+        except (OSError, ValueError, struct.error, IndexError) as error:
+            message = 'Tradução não aplicada; o jogo abre no idioma original: ' + str(error)
+            self.notify(message)
+            with (self.home / 'preparacao.log').open('a', encoding='utf-8') as output:
+                output.write(datetime.now().isoformat(timespec='seconds') + ' ' + message + '\n')
+            return None
+
     def play(self, iso_path=None, iso_executable=None, iso_root=None):
         config = json.loads((self.home / 'build-atual.json').read_text(encoding='utf-8'))
         if self.sdk_base_changed(config):
@@ -1021,6 +1043,13 @@ class Backend:
         from display_settings import load_settings, display_environment, configure_game_window
         settings = load_settings(self.home)
         env = display_environment(launch_environment(profile, config, os.environ), settings, home=self.home)
+        env.pop('PS3_DISC_OVERLAY', None)
+        translated = self.translated_files(config, settings['game_language'], iso_path)
+        if translated:
+            env['PS3_DISC_OVERLAY'] = str(translated)
+            # Its own disc cache: the one of the original text would hide the translated files.
+            env['PS3_HDD1_ROOT'] = str(translated / 'cache')
+            (translated / 'cache').mkdir(parents=True, exist_ok=True)
         from frame_capture import CaptureSession, clean_capture_environment
         env = clean_capture_environment(env)
         # Let the executable start by itself later (double-click / desktop shortcut) with these same settings.

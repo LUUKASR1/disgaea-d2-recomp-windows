@@ -1,5 +1,7 @@
 #include "iso_vfs.h"
 #include "iso_runtime.h"
+#include <cstdlib>
+#include <filesystem>
 #include <array>
 #include <atomic>
 #include <cstring>
@@ -148,6 +150,26 @@ int main(int count, char** args) {
         check(d2_iso_request(D2_ISO_STAT, std::array<std::uint64_t, 6>{64, 1000}.data(), &result) == 0, "save backend unchanged");
         putPath("/dev_hdd0/game/BLUS31313/USRDIR/Data/START_7.dat");
         check(d2_iso_request(D2_ISO_STAT, std::array<std::uint64_t, 6>{64, 1000}.data(), &result) == 0, "update backend unchanged");
+        {   // A derived file outside the ISO is left to the host backend; its neighbours are not.
+            const auto overlay = root / "overlay";
+            std::filesystem::create_directories(overlay / "Data");
+            std::ofstream(overlay / "Data/START_7.dat") << "x";
+#ifdef _WIN32
+            _putenv_s("PS3_DISC_OVERLAY", overlay.generic_string().c_str());
+#else
+            setenv("PS3_DISC_OVERLAY", overlay.c_str(), 1);
+#endif
+            putPath("/dev_bdvd/PS3_GAME/USRDIR/Data/START_7.dat");
+            check(d2_iso_request(D2_ISO_OPEN, std::array<std::uint64_t, 6>{64, 0, 512}.data(), &result) == 0, "overlaid open left to the host");
+            check(d2_iso_request(D2_ISO_STAT, std::array<std::uint64_t, 6>{64, 1000}.data(), &result) == 0, "overlaid stat left to the host");
+            putPath("/dev_bdvd/PS3_GAME/USRDIR/Data/fragment.bin");
+            check(d2_iso_request(D2_ISO_STAT, std::array<std::uint64_t, 6>{64, 1000}.data(), &result) == 1, "other disc files stay on the ISO");
+#ifdef _WIN32
+            _putenv_s("PS3_DISC_OVERLAY", "");
+#else
+            unsetenv("PS3_DISC_OVERLAY");
+#endif
+        }
         putPath("/dev_bdvd/PS3_GAME/USRDIR/Data/fragment.bin");
         check(request(D2_ISO_OPEN, {64, 0, 512}) == 0, "guest open");
         auto fd = be(512, 4);
