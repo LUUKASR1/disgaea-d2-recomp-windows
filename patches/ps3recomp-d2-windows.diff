@@ -2388,7 +2388,7 @@ index 2282b242..b9a53d00 100644
  
  /* NOT a host function pointer. The guest's cbFunc is a guest EA naming an OPD,
 diff --git a/libs/codec/cellAtrac.c b/libs/codec/cellAtrac.c
-index 61386584..7dc0052b 100644
+index 61386584..62af966d 100644
 --- a/libs/codec/cellAtrac.c
 +++ b/libs/codec/cellAtrac.c
 @@ -1,8 +1,8 @@
@@ -2727,7 +2727,7 @@ index 61386584..7dc0052b 100644
      AtracSlot* s = slot_of(pHandle);
      if (!s) s = slot_of(0);
      if (!s) return (s32)CELL_ATRAC_ERROR_API_FAIL;
-@@ -153,23 +359,36 @@ s32 cellAtracSetDataAndGetMemSize(u32 pHandle, u32 pucBufferAddr, u32 uiReadByte
+@@ -153,23 +359,40 @@ s32 cellAtracSetDataAndGetMemSize(u32 pHandle, u32 pucBufferAddr, u32 uiReadByte
          fprintf(stderr, "[cellAtrac] SetData: not an ATRAC3plus file (0x%08X)\n", (u32)rc);
          return rc;
      }
@@ -2736,8 +2736,12 @@ index 61386584..7dc0052b 100644
 -                        "not implemented; this track will decode garbage\n",
 -                uiReadByte, t.data_off + t.data_bytes);
 +    const u32 file_bytes = t.data_off + t.data_bytes;
-+    if (uiBufferByte < t.block_align || uiReadByte > file_bytes)
++    if (uiBufferByte < t.block_align)
 +        return (s32)CELL_ATRAC_ERROR_ILLEGAL_DATA;
++    /* A title may read a fixed amount whatever the file's size, as Disgaea D2
++     * does for its voices (always 0x19000 bytes, out of an archive). What lies
++     * past the end is not part of the stream: the file is all in memory. */
++    if (uiReadByte > file_bytes) uiReadByte = file_bytes;
 +    u8* copy = (u8*)malloc(file_bytes);
 +    if (!copy) return (s32)CELL_ATRAC_ERROR_API_FAIL;
 +    memcpy(copy, file, uiReadByte);
@@ -2772,7 +2776,7 @@ index 61386584..7dc0052b 100644
      return CELL_OK;
  }
  
-@@ -196,7 +415,12 @@ s32 cellAtracDeleteDecoder(u32 pHandle)
+@@ -196,7 +419,12 @@ s32 cellAtracDeleteDecoder(u32 pHandle)
  {
      AtracSlot* s = slot_of(pHandle);
      if (!s) return (s32)CELL_ATRAC_ERROR_UNSET_DATA;
@@ -2785,7 +2789,7 @@ index 61386584..7dc0052b 100644
      memset(s, 0, sizeof(*s));
      return CELL_OK;
  }
-@@ -207,13 +431,15 @@ s32 cellAtracDecode(u32 pHandle, u32 pfOutAddr, u32 puiSamples, u32 puiFinishfla
+@@ -207,13 +435,15 @@ s32 cellAtracDecode(u32 pHandle, u32 pfOutAddr, u32 puiSamples, u32 puiFinishfla
                      u32 piRemainFrame)
  {
      AtracSlot* s = slot_of(pHandle);
@@ -2804,7 +2808,7 @@ index 61386584..7dc0052b 100644
          }
          s->pos = s->t.loop_start;
          if (s->loop_num > 0) s->loop_num--;
-@@ -222,7 +448,8 @@ s32 cellAtracDecode(u32 pHandle, u32 pfOutAddr, u32 puiSamples, u32 puiFinishfla
+@@ -222,7 +452,8 @@ s32 cellAtracDecode(u32 pHandle, u32 pfOutAddr, u32 puiSamples, u32 puiFinishfla
      const s32 k = s->pos / AT3P_SAMPLES, at = s->pos - k * AT3P_SAMPLES;
      s32 n = AT3P_SAMPLES - at;
      if (n > limit - s->pos) n = limit - s->pos;
@@ -2814,7 +2818,7 @@ index 61386584..7dc0052b 100644
      const u32 ch = s->t.channels;
      for (s32 i = 0; i < n; i++)
          for (u32 c = 0; c < ch; c++) {
-@@ -231,16 +458,28 @@ s32 cellAtracDecode(u32 pHandle, u32 pfOutAddr, u32 puiSamples, u32 puiFinishfla
+@@ -231,16 +462,28 @@ s32 cellAtracDecode(u32 pHandle, u32 pfOutAddr, u32 puiSamples, u32 puiFinishfla
              vm_write32(pfOutAddr + ((u32)i * ch + c) * 4, bits);
          }
      s->pos += n;
@@ -2847,7 +2851,7 @@ index 61386584..7dc0052b 100644
      return CELL_OK;
  }
  
-@@ -264,8 +503,11 @@ s32 cellAtracGetNextSample(u32 pHandle, u32 puiNextSample)
+@@ -264,8 +507,11 @@ s32 cellAtracGetNextSample(u32 pHandle, u32 puiNextSample)
  {
      AtracSlot* s = slot_of(pHandle);
      if (!s) return (s32)CELL_ATRAC_ERROR_UNSET_DATA;
@@ -2861,7 +2865,7 @@ index 61386584..7dc0052b 100644
      return CELL_OK;
  }
  
-@@ -285,8 +527,10 @@ s32 cellAtracGetNextDecodePosition(u32 pHandle, u32 puiSamplePosition)
+@@ -285,8 +531,10 @@ s32 cellAtracGetNextDecodePosition(u32 pHandle, u32 puiSamplePosition)
  {
      AtracSlot* s = slot_of(pHandle);
      if (!s) return (s32)CELL_ATRAC_ERROR_UNSET_DATA;
@@ -2874,7 +2878,7 @@ index 61386584..7dc0052b 100644
      return CELL_OK;
  }
  
-@@ -294,8 +538,8 @@ s32 cellAtracGetBitrate(u32 pHandle, u32 puiBitrate)
+@@ -294,8 +542,8 @@ s32 cellAtracGetBitrate(u32 pHandle, u32 puiBitrate)
  {
      AtracSlot* s = slot_of(pHandle);
      if (!s) return (s32)CELL_ATRAC_ERROR_UNSET_DATA;
@@ -2885,7 +2889,7 @@ index 61386584..7dc0052b 100644
      return CELL_OK;
  }
  
-@@ -313,17 +557,126 @@ s32 cellAtracSetLoopNum(u32 pHandle, s32 iLoopNum)
+@@ -313,17 +561,126 @@ s32 cellAtracSetLoopNum(u32 pHandle, s32 iLoopNum)
      AtracSlot* s = slot_of(pHandle);
      if (!s) return (s32)CELL_ATRAC_ERROR_UNSET_DATA;
      if (s->t.loop_start < 0 && iLoopNum != 0) return (s32)CELL_ATRAC_ERROR_UNSET_LOOP_NUM;
@@ -6368,7 +6372,7 @@ index 00000000..309cff33
 +    CFRelease(image); return 0;
 +}
 diff --git a/libs/codec/tests/test_cellAtrac.c b/libs/codec/tests/test_cellAtrac.c
-index 8cfd2ec0..9a364351 100644
+index 8cfd2ec0..ed8617e4 100644
 --- a/libs/codec/tests/test_cellAtrac.c
 +++ b/libs/codec/tests/test_cellAtrac.c
 @@ -13,7 +13,7 @@
@@ -6419,7 +6423,7 @@ index 8cfd2ec0..9a364351 100644
          assert(rc == CELL_OK);
          const u32 got = rd32(ARGS);
          assert(got <= 2048);
-@@ -131,7 +156,82 @@ int main(int argc, char** argv)
+@@ -131,7 +156,100 @@ int main(int argc, char** argv)
          }
          fclose(w);
      }
@@ -6462,6 +6466,7 @@ index 8cfd2ec0..9a364351 100644
 +    }
 +    assert(cellAtracDeleteDecoder(H) == CELL_OK);
 +
++    if (initial < bytes) {
 +    /* Seek into data that has never been submitted. BufferInfo includes the
 +     * preceding frame needed by decoder overlap; reset must not start at 0. */
 +    memcpy(vm_base + FILE_EA, source, initial);
@@ -6496,6 +6501,23 @@ index 8cfd2ec0..9a364351 100644
 +        free(streamed);
 +    }
 +    assert(cellAtracDeleteDecoder(H) == CELL_OK);
++    }
++
++    if (bytes < 102400) {
++        /* A fixed-size read out of an archive: the file, then whatever follows
++         * it there. The tail is not the file's, and the file is complete. */
++        memset(vm_base + FILE_EA, 0xA5, 102400);
++        memcpy(vm_base + FILE_EA, source, bytes);
++        assert(cellAtracSetDataAndGetMemSize(H, FILE_EA, 102400, 102400, ARGS) == CELL_OK);
++        assert(cellAtracCreateDecoder(H, WORK, 0, 0) == CELL_OK);
++        assert(cellAtracGetRemainFrame(H, ARGS) == CELL_OK);
++        assert((s32)rd32(ARGS) == CELL_ATRAC_ALLDATA_IS_ON_MEMORY);
++        streamed = decode_all(ch, 0, &ns);
++        assert(ns == n1 && memcmp(once, streamed, n1 * ch * sizeof(float)) == 0);
++        printf("read past the end: %u of 102400 bytes used, identical PCM PASS\n", bytes);
++        free(streamed);
++        assert(cellAtracDeleteDecoder(H) == CELL_OK);
++    }
 +    free(source);
      free(once);
 +    free(vm_base);
