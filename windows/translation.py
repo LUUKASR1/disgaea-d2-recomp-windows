@@ -12,11 +12,13 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import struct
 import tempfile
 
 ARCHIVES = ('START.dat', 'START_1.dat', 'START_2.dat', 'START_3.dat', 'START_4.dat', 'START_5.dat', 'START_6.dat',
             'START_7.dat')
+CACHE = 'cache'                 # the game's own disc cache (/dev_hdd1) while this translation is in use
 FORMAT = 1                      # bump when build() output changes for the same translation
 MAX_PIXELS = 640                # longest original dialogue line: 684
 MAX_BYTES = 80                  # the game keeps each dialogue line in 84 bytes
@@ -435,6 +437,9 @@ def build(read, texts, output, progress=None):
     target = output / 'Data'
     target.mkdir(parents=True, exist_ok=True)
     stamp.unlink(missing_ok=True)           # an interrupted build is never taken as complete
+    # The game keeps what it read in a cache on /dev_hdd1, by file name: after a change it would show the old text.
+    if (output / CACHE).exists():
+        shutil.rmtree(output / CACHE)
     used = set()
     for position, name in enumerate(ARCHIVES):
         if progress:

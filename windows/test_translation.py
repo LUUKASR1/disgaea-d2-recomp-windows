@@ -131,7 +131,11 @@ class Build(unittest.TestCase):
         os.utime(output / 'Data/START.dat', (1, 1))
         T.build(self.files.get, self.texts, output)
         self.assertEqual((output / 'Data/START.dat').stat().st_mtime, 1)
+        (output / T.CACHE / 'NPUB31321').mkdir(parents=True)
+        T.build(self.files.get, self.texts, output)
+        self.assertTrue((output / T.CACHE).exists())
         T.build(self.files.get, dict(self.texts, **{'0' * 12: 'nova'}), output)
+        self.assertFalse((output / T.CACHE).exists())          # the game would keep showing the old text
         self.assertNotEqual((output / 'Data/START.dat').stat().st_mtime, 1)
 
     def test_folder_and_update(self):

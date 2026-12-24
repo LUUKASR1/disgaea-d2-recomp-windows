@@ -1047,6 +1047,9 @@ class Backend:
         translated = self.translated_files(config, settings['game_language'], iso_path)
         if translated:
             env['PS3_DISC_OVERLAY'] = str(translated)
+            # Its own disc cache: the one of the original text would hide the translated files.
+            env['PS3_HDD1_ROOT'] = str(translated / 'cache')
+            (translated / 'cache').mkdir(parents=True, exist_ok=True)
         from frame_capture import CaptureSession, clean_capture_environment
         env = clean_capture_environment(env)
         # Let the executable start by itself later (double-click / desktop shortcut) with these same settings.
