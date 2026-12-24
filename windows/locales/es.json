@@ -408,5 +408,11 @@
   "As notas desta versão estão na página do lançamento no GitHub.": "Las notas de esta versión están en su página de lanzamiento en GitHub.",
   "Veja as notas completas na página do lançamento no GitHub.": "Mira las notas completas en la página del lanzamiento en GitHub.",
   "Claro": "Claro",
-  "Escuro": "Oscuro"
+  "Escuro": "Oscuro",
+  "Idioma do jogo": "Idioma del juego",
+  "Original (inglês)": "Original (inglés)",
+  "Português do Brasil (prévia)": "Portugués de Brasil (versión previa)",
+  "A tradução é aplicada em arquivos separados, feitos a partir da sua cópia; a ISO ou a pasta do jogo não muda. As vozes continuam no original. O que ainda não foi traduzido aparece em inglês. Vale para as versões americana e europeia.": "La traducción se aplica en archivos aparte, hechos a partir de tu copia; la ISO o la carpeta del juego no cambia. Las voces siguen como en el original. Lo que aún no está traducido aparece en inglés. Funciona con las versiones americana y europea.",
+  "Selecione um idioma do jogo da lista.": "Selecciona un idioma del juego de la lista.",
+  "Aplicando a tradução nos arquivos da sua cópia.": "Aplicando la traducción a archivos hechos a partir de tu copia."
 }

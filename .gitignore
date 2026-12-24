@@ -220,3 +220,7 @@ vulkan-m2-log.txt
 __pycache__/
 *.pyc
 !/VERSION
+# Game translations: only our own sentences, keyed by a hash of the original (no game text).
+!windows/translations/
+!windows/translations/**/
+!windows/translations/**/*.json

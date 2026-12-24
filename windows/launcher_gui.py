@@ -210,6 +210,8 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     mode = TextVariable(choice=True, value='Janela' if settings['mode'] == 'windowed' else 'Tela cheia sem bordas')
     vsync = tk.BooleanVar(value=settings['vsync'])
     intro_movie = tk.BooleanVar(value=settings['intro_movie'])
+    LANGUAGE_LABELS = {'original': 'Original (inglês)', 'pt-BR': 'Português do Brasil (prévia)'}
+    game_language = TextVariable(choice=True, value=LANGUAGE_LABELS[settings['game_language']])
     refresh_rate = TextVariable(choice=True, value='Nativo' if settings['refresh_rate']=='native' else settings['refresh_rate']+' Hz')
     fps_unlimited = tk.BooleanVar(value=settings['fps_unlimited'])
     vrr = tk.BooleanVar(value=settings['vrr'])
@@ -456,6 +458,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
                 'upscaler': 'fsr1' if upscaler.get().startswith('FSR 1') else 'native',
                 'fsr_sharpness': sharpness.get(), 'frame_generation': False,
                 'hud_after_upscale': hud_after_upscale.get(), 'frame_log': frame_log.get(), 'intro_movie': intro_movie.get(),
+                'game_language': next(key for key, text in LANGUAGE_LABELS.items() if text == game_language.get()),
                 'quality_preset': next(key for key, text in PRESET_LABELS.items() if text == quality_preset.get())}
 
     def update_summary(*unused):
@@ -772,6 +775,10 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
 
     page = bodies['Vídeo']
     heading(page, 'EXIBIÇÃO', 'Do seu jeito', 'Escolha como o jogo aparece na tela. Aplique antes de jogar.')
+    language_card = card(page)
+    label(language_card, 'Idioma do jogo', bold=True)
+    choice(language_card, game_language, tuple(LANGUAGE_LABELS.values()))
+    label(language_card, 'A tradução é aplicada em arquivos separados, feitos a partir da sua cópia; a ISO ou a pasta do jogo não muda. As vozes continuam no original. O que ainda não foi traduzido aparece em inglês. Vale para as versões americana e europeia.', 10, MUTED)
     video = card(page)
     label(video, 'API gráfica', bold=True)
     api_dx12 = GlassRadio(ui, video, text='DirectX 12', variable=graphics_api, value='d3d12')
@@ -860,7 +867,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     button(page, 'Salvar configurações', save_video, True)
     def reset():
         graphics_api.set(DEFAULTS['graphics_api'])
-        resolution.set(DEFAULTS['resolution']); mode.set('Janela'); vsync.set(DEFAULTS['vsync']); intro_movie.set(DEFAULTS['intro_movie']); refresh_rate.set('Nativo'); fps_unlimited.set(DEFAULTS['fps_unlimited']); vrr.set(DEFAULTS['vrr'])
+        resolution.set(DEFAULTS['resolution']); mode.set('Janela'); vsync.set(DEFAULTS['vsync']); intro_movie.set(DEFAULTS['intro_movie']); game_language.set(LANGUAGE_LABELS[DEFAULTS['game_language']]); refresh_rate.set('Nativo'); fps_unlimited.set(DEFAULTS['fps_unlimited']); vrr.set(DEFAULTS['vrr'])
         render_resolution.set('native'); upscaler.set('Desligado'); sharpness.set(DEFAULTS['fsr_sharpness'])
         hud_after_upscale.set(False); frame_log.set(False); quality_preset.set(PRESET_LABELS['custom'])
         save_video()

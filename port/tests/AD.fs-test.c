@@ -31,6 +31,22 @@ int main(int argc, char** argv)
     snprintf(path, sizeof path, "%s/PS3_GAME/USRDIR/Data/disc-only.dat", disc);
     write_file(path); snprintf(expected, sizeof expected, "%s", path);
     ps3_vfs_ps3game_fallback(path, sizeof path); assert(!strcmp(path, expected));
+    /* A translated file made from the player's copy wins over both; nothing else moves. */
+    char over[1024], translated[1024];
+    snprintf(over, sizeof over, "%s/overlay", argv[1]); setenv("PS3_DISC_OVERLAY", over, 1);
+    snprintf(translated, sizeof translated, "%s/Data/START_7.dat", over); write_file(translated);
+    snprintf(path, sizeof path, "%s/PS3_GAME/USRDIR/Data/START_7.dat", disc);
+    ps3_vfs_ps3game_fallback(path, sizeof path); assert(!strcmp(path, translated));
+    snprintf(path, sizeof path, "%s/PS3_GAME/USRDIR/Data/disc-only.dat", disc);
+    ps3_vfs_ps3game_fallback(path, sizeof path); assert(!strcmp(path, expected));
+    snprintf(path, sizeof path, "%s", update);
+    ps3_vfs_ps3game_fallback(path, sizeof path); assert(!strcmp(path, translated));
+    snprintf(path, sizeof path, "%s/game/OTHER0000/USRDIR/Data/START_7.dat", hdd); write_file(path);
+    snprintf(expected, sizeof expected, "%s", path);
+    ps3_vfs_ps3game_fallback(path, sizeof path); assert(!strcmp(path, expected));
+    snprintf(path, sizeof path, "%s/PS3_GAME/USRDIR/../USRDIR/Data/START_7.dat", disc);
+    ps3_vfs_ps3game_fallback(path, sizeof path); assert(strcmp(path, translated));
+    unsetenv("PS3_DISC_OVERLAY");
     unsetenv("PS3_GAME_UPDATE_ID");
     snprintf(path, sizeof path, "%s/PS3_GAME/USRDIR/Data/START_7.dat", disc);
     snprintf(expected, sizeof expected, "%s", path);
