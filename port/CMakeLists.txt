@@ -177,7 +177,7 @@ if(NOT "${D2_TEXT_FOUND}" STREQUAL "${D2_TEXT_OVERRIDES}")
 endif()
 set(D2_NATIVE_SOURCES)
 if(D2_NATIVE_OVERRIDES)
-    set(D2_NATIVE_SOURCES src/d2_fill.cpp src/d2_shader.cpp src/d2_menu.cpp)
+    set(D2_NATIVE_SOURCES src/d2_fill.cpp src/d2_shader.cpp)
 endif()
 if(D2_TEXT_OVERRIDES)
     list(APPEND D2_NATIVE_SOURCES src/d2_text.cpp)
@@ -295,6 +295,7 @@ set(D2_GAME_SOURCES
     src/d2_debug_warp.cpp
     src/d2_cheats.cpp
     src/d2_items.cpp
+    src/d2_menu.cpp
     ${D2_NATIVE_SOURCES}
     ${PS3RECOMP_SCAFFOLD}
     ${HLE_NID_TABLE}
