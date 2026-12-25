@@ -1,3 +1,7 @@
+# 1.0.59 — Versão europeia volta a compilar
+
+- BLES01939 (D2_GAME_VERSION 100), Windows e Android: `undefined symbol: d2_menu_text_load`. port/src/d2_menu.cpp só entrava nas edições com D2_NATIVE_OVERRIDES (130 e 140), mas stubs.cpp o chama em todas; agora ele está em D2_GAME_SOURCES.
+
 # 1.0.58 — Tradução PT-BR completa: diálogos, menus e descrições
 
 - Diálogos: as 9.519 caixas do talk.dat (EUA e Europa). Descrições: cerca de 3.800 textos das tabelas de START*.dat (translation.TABLES).
