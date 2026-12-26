@@ -20,32 +20,25 @@ conectado nessa porta e a janela do jogo tem foco.
 | 1 / 2 | L2 / R2 |
 | Enter / Tab | START / SELECT |
 
-Este guia não acrescenta remapeamento nem seleção direta pelo mouse dentro do
-jogo. Os cliques do launcher funcionam normalmente.
+### Mouse e opções dentro do jogo (versão americana 1.40)
 
-### Remapear o teclado (novo)
+As opções ficam no próprio jogo: menu → **Settings** → **□ Tela e Controles**, com as páginas Tela, Imagem,
+Controles, Sistema, Trapaças, Personagem e Troféus (L1/R1 troca de página). As teclas são escolhidas em
+**Controles**: confirme na ação e aperte a nova tecla; Esc cancela. Nas versões europeia e japonesa as opções
+continuam no painel **F1**.
 
-Em **F1 → CONTROLES** (na janela do jogo) clique em uma ação e aperte a nova tecla;
-Esc cancela e o botão direito do mouse também. Se a tecla já era de outra ação, as
-duas trocam de lugar. As teclas ficam salvas em `settings.ini` (`key0`…`key13`) e só
-valem quando não há controle conectado (o controle XInput tem prioridade). F1, F11 e Esc
-são reservadas. O mouse dentro do jogo (selecionar casas e menus pelo ponteiro) continua
-não disponível, pelos motivos abaixo.
+| Mouse | O que faz |
+| --- | --- |
+| Mover | A linha apontada fica destacada (a seta substitui o dedo do jogo) |
+| Botão esquerdo | Confirma; no mapa, leva o cursor ao quadrado; no quadrado do cursor, confirma |
+| Arrastar com o esquerdo | Direcional: anda e move o cursor |
+| Botão direito | Volta; arrastando, gira a câmera |
+| Roda | Sobe e desce |
+| Botão do meio | Triângulo (menu) |
+| Botões laterais | L1 / R1 |
 
-### Próxima etapa: ponteiro dentro do jogo
-
-A auditoria encontrou a leitura do controle no runtime e um gancho de
-`cellPadGetData` na thread PPU usado por ferramentas do port. Ainda não identificou
-endereços validados para o cursor de batalha, suas casas selecionáveis ou os
-retângulos dos itens de menu. Os endereços de câmera, unidades e cenário existentes
-não substituem essas informações.
-
-Antes de habilitar a opção, precisamos localizar e validar a seleção no executável
-USA 1.40, converter coordenadas da janela para a área renderizada (incluindo DPI e
-barras), resolver o alvo por contexto e aplicar a ação na thread do jogo. Os testes
-precisam cobrir menus, quatro orientações da câmera, casas ocupadas e vazias,
-cancelamento, mudança de resolução e perda de foco. Não simular uma seleção direta
-apenas associando o clique ao botão de confirmar.
+Usar o teclado ou o controle traz o dedo de volta e esconde a seta. Em **Ícones dos Botões**, "Auto" mostra os
+botões do aparelho em uso (as teclas mostradas são as que você escolheu).
 
 ## English
 
@@ -66,12 +59,13 @@ port and the game window has focus.
 | 1 / 2 | L2 / R2 |
 | Enter / Tab | START / SELECT |
 
-The guide does not add remapping or direct pointer selection inside the game.
-Launcher buttons support normal mouse clicks.
+### Mouse and in-game options (US version 1.40)
 
-Direct pointer selection requires validated menu and battlefield selection hooks
-for the USA 1.40 executable. Existing camera/unit addresses do not establish those
-hooks. Window coordinates must account for DPI, scaling and letterboxing; selection
-must execute on the game thread. Validation must cover menus, four camera
-orientations, occupied/empty tiles, cancellation, resolution changes and focus loss.
-Mapping a click to the confirm button alone does not implement direct selection.
+Options live in the game: menu → **Settings** → **□ Display and Controls**, with the pages Display, Image, Controls,
+System, Cheats, Character and Trophies (L1/R1 turns the page). Keys are chosen in **Controls**. The European and
+Japanese versions keep the **F1** panel.
+
+Point at a line to light it, left click confirms, right click goes back, the wheel moves up and down, the middle
+button is Triangle and the side buttons are L1/R1. On the battle map a click takes the cursor to that square and a
+click on the cursor's own square confirms. Dragging with the left button is the stick; with the right one, the camera.
+Using the keyboard or a controller brings the game's hand back.

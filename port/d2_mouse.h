@@ -32,15 +32,18 @@ public:
         if (right_down && !right_drag && beyond(right_x, right_y)) right_drag = true;
     }
 
-    void left(bool down, int x, int y, bool hand, uint64_t now)
+    /* True when the click was for the battle map: the caller asks the game which square it is. */
+    bool left(bool down, int x, int y, bool hand, uint64_t now, bool map = false)
     {
-        if (down) { left_down = true; left_drag = false; left_x = x; left_y = y; hand_at_press = hand; mx = x; my = y; return; }
+        if (down) { left_down = true; left_drag = false; left_x = x; left_y = y; hand_at_press = hand; mx = x; my = y; return false; }
         const bool click = left_down && !left_drag;
         left_down = left_drag = false;
-        if (!click) return;
-        if (!hand) { push(CROSS); return; }
+        if (!click) return false;
+        if (!hand && map) return true;
+        if (!hand) { push(CROSS); return false; }
         clicked = follow = true;   // confirm once the hand has reached the line under the pointer
         tries = 0; last_dir = 0; moved = now;
+        return false;
     }
 
     void right(bool down, int x, int y)

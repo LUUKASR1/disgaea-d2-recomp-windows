@@ -107,9 +107,11 @@ def generate(source, output):
     text = replace(text, '    u32 d2_diag_valid;',
         '    ID3D12PipelineState* d2_hud_pso;\n    u32 d2_capture_vs_hash;\n    u32 d2_diag_valid;')
     text = replace(text, '        r->d2_diag_valid = enabled ? 1u : 0u;',
-        '        r->d2_capture_vs_hash = (enabled || d2_posthud_enabled()) && vs_idx >= 0 && vs_idx < s_d3d.vp_vs_n\n'
+        '        r->d2_capture_vs_hash = (enabled || d2_posthud_enabled() || d2_camera_wanted()) && vs_idx >= 0 && vs_idx < s_d3d.vp_vs_n\n'
         '            ? s_d3d.vp_vs[vs_idx].hash : 0;\n'
         '        r->d2_diag_valid = enabled ? 1u : 0u;')
+    text = replace(text, '    s_d3d.draw_count = 0;\n    s_d3d.vp_parity ^= 1;',
+        '    d2_camera_observe(s_d3d.draw_count);\n    s_d3d.draw_count = 0;\n    s_d3d.vp_parity ^= 1;')
     # Existing readbacks execute only upon request and restore each resource state.
     # Convert capture-only paths to UTF-8-aware Win32 IO; preserve ordinary SDK IO.
     start = text.index('static void cap_write_bmp(')
@@ -126,7 +128,7 @@ def generate(source, output):
     capture = capture.replace('+ d) * VP_CB_STRIDE', '+ r->cb_slot) * VP_CB_STRIDE')
     text = text[:start] + capture + text[end:]
     text = replace(text, 'static void render_frame(void)\n{',
-        '#include "hud_adapter.inc"\n#include "outline_adapter.inc"\n#include "temporal_adapter.inc"\n\nstatic void render_frame(void)\n{')
+        '#include "hud_adapter.inc"\n#include "camera_adapter.inc"\n#include "outline_adapter.inc"\n#include "temporal_adapter.inc"\n\nstatic void render_frame(void)\n{')
     text = replace(text, '                s_d3d.cmd_list->lpVtbl->SetPipelineState(s_d3d.cmd_list,\n                                                         dpso ? dpso : vpso);',
         '                s_d3d.cmd_list->lpVtbl->SetPipelineState(s_d3d.cmd_list,\n                                                         dpso ? dpso : vpso);\n                d2_alpha_record_pso(d,dpso);')
     text = replace(text, '    off = _off0; mapped = _map0;\n    t->up->lpVtbl->Unmap(t->up, 0, NULL);',

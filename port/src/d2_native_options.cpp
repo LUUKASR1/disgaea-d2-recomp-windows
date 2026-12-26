@@ -7,14 +7,19 @@
  * func_0019BF58 draws the pointing hand of nearly every menu (r4 x, r5 y, r8 1 = the active one). While the mouse is in
  * use the hand is not drawn: the line it points at is lit instead, as wide as the window it is in, which is why the
  * window functions are watched too. func_00049A70 is the main menu, whose icons have no hand.
+ * func_0005E798 tells the battle map's cursor which way to go, once per frame while it stands still; a click on a
+ * square slides it there the way the game does (func_0001666C), and a click on its own square confirms.
  *
  * Addresses come from the 1.40 executable; other versions build without this file. */
 #include "ppu_recomp.h"
 #include "d2_native_options.h"
+#include "d2_tile_pick.h"
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <initializer_list>
 #include <mutex>
@@ -26,6 +31,11 @@ void d2_original_0019AE90(ppu_context*);
 void d2_original_0019D904(ppu_context*);
 void d2_original_0019DC84(ppu_context*);
 void d2_original_0019DF10(ppu_context*);
+void d2_original_0005E798(ppu_context*);
+void func_0005A39C(ppu_context*);   // ground height at f1 = x, f2 = z; 0 where there is none
+void func_0001666C(ppu_context*);   // slide object r3 to f1, f2, f3 in f4 frames
+extern "C" void d2_camera_ask(const float target[4]);
+extern "C" int d2_camera_get(float world_to_clip[16]);
 void func_0019BF58(ppu_context*);
 void func_0019BB3C(ppu_context*);   // filled rectangle: layer, x, y, z, w, h, &rgba, blend
 void func_0019E474(ppu_context*);   // layer(root, order, 0x7f)
@@ -56,6 +66,7 @@ void run(void (*f)(ppu_context*), ppu_context* ctx)
     }
 }
 
+enum : uint32_t { CAMERA = 0xE2CD30, MAP_CURSOR = 0xF70D20 };
 enum : uint32_t { TOC = 0x47DF98, SCREEN = 0x9CD7D0, BUSY = 0x101AFB0, WHITE = 0x1554678 };
 enum Button { LEFT = 0, BELOW = 1, RIGHT = 2, ABOVE = 3, SQUARE = 6, L1 = 10, R1 = 13 };
 enum Sound { MOVE = 3, CHANGE = 1, BACK = 7 };
@@ -77,6 +88,9 @@ std::mutex hints_lock;
 Hint hints[HINTS];                             // places where a click presses a button
 std::atomic<uint64_t> hand{0};                 // milliseconds << 24 | x << 12 | y
 std::atomic<uint32_t> pointer{0};              // 1 << 31 | x << 12 | y while the mouse is in use
+std::atomic<uint64_t> map_seen{0}, map_clicked{0};
+std::atomic<uint32_t> map_click{0};            // 1 << 31 | x << 12 | y
+std::atomic<int> map_answer{0};
 struct Box { uint64_t seen; int x, y, w, h; };
 Box boxes[48];                                 // windows drawn lately; only the thread that draws uses them
 unsigned box_next = 0;
@@ -337,6 +351,61 @@ void func_0019BF58(ppu_context* ctx)
     if (active) f.rect(l, left, y - 1, z, 4, 31, 255, 206, 96, 128);
 }
 
+float guest_float(uint32_t at)
+{
+    const uint32_t v = vm_read32(at);
+    float f;
+    std::memcpy(&f, &v, 4);
+    return f;
+}
+
+/* Called by the cursor's per-frame update, which keeps the limits of the map in these registers. */
+void func_0005E798(ppu_context* ctx)
+{
+    const bool map = (uint32_t)ctx->gpr[3] == CAMERA && (uint32_t)ctx->gpr[31] == MAP_CURSOR && (uint32_t)ctx->lr == 0x603E8;
+    const d2tile::Bounds bounds = {(int32_t)ctx->gpr[21], (int32_t)ctx->gpr[22], (int32_t)ctx->gpr[20], (int32_t)ctx->gpr[29]};
+    run(d2_original_0005E798, ctx);
+    if (!map) return;
+    map_seen.store(now_ms(), std::memory_order_relaxed);
+    const float looks_at[4] = {guest_float(CAMERA + 0xD0), guest_float(CAMERA + 0xD4), guest_float(CAMERA + 0xD8), guest_float(CAMERA + 0x17C)};
+    int px, py;
+    if (pointing(&px, &py)) d2_camera_ask(looks_at);
+    const uint32_t click = map_click.exchange(0, std::memory_order_acq_rel);
+    float m[16];
+    if (!click || now_ms() - map_clicked.load() > 1500) return;
+    if (!d2_camera_get(m) || bounds.x1 - bounds.x0 > 200 || bounds.z1 - bounds.z0 > 200) { map_answer = 1; return; }   // no camera: a click confirms, as before
+    const int64_t answer = (int64_t)ctx->gpr[3];
+    const float x = guest_float(MAP_CURSOR + 4), y = guest_float(MAP_CURSOR + 8), z = guest_float(MAP_CURSOR + 0xC);
+    const int here_x = (int)std::floor(x / 12), here_z = (int)std::floor(z / 12);
+    Frame f(ctx);
+    auto level = [&](float gx, float gz, float* out) {
+        ctx->fpr[1] = gx;
+        ctx->fpr[2] = gz;
+        f.call(func_0005A39C, {0, 0, -1});
+        *out = (float)ctx->fpr[1];
+        return *out != 0;
+    };
+    float own = 0;
+    level(here_x * 12.f + 6, here_z * 12.f + 6, &own);
+    const float side = std::fabs(y - own) <= std::fabs(y + own) ? 1.f : -1.f;   // which way the map counts heights
+    const d2tile::Pick to = d2tile::pick(m, bounds, (float)(click >> 12 & 0xFFF), (float)(click & 0xFFF),
+                                         [&](float gx, float gz, float* out) { const bool ok = level(gx, gz, out); *out *= side; return ok; });
+    std::fprintf(stderr, "[D2MOUSE] map click %u,%u -> %s %d,%d (cursor %d,%d height %.1f ground %.1f)\n", click >> 12 & 0xFFF, click & 0xFFF,
+                 to.found ? "square" : "nothing", to.x, to.z, here_x, here_z, y, own);
+    if (to.found && to.x == here_x && to.z == here_z) map_answer = 1;
+    else if (to.found) {
+        const int far_off = std::abs(to.x - here_x) + std::abs(to.z - here_z);
+        ctx->fpr[1] = to.x * 12 + 6;
+        ctx->fpr[2] = 0;
+        ctx->fpr[3] = to.z * 12 + 6;
+        ctx->fpr[4] = far_off < 3 ? 6 : far_off < 8 ? 10 : 14;
+        f.call(func_0001666C, {(int64_t)MAP_CURSOR});
+        ctx->gpr[3] = (uint64_t)(int64_t)-1;   // no step on top of the slide
+        return;
+    }
+    ctx->gpr[3] = (uint64_t)answer;
+}
+
 /* Main menu: five icons in a zigzag at the right, chosen with up and down. */
 void func_00049A70(ppu_context* ctx)
 {
@@ -392,6 +461,15 @@ extern "C" void d2_native_pointer(int on, int x, int y)
     auto fit = [](int v, int most) { return (uint32_t)(v < 0 ? 0 : v > most ? most : v); };
     pointer.store(on ? 1u << 31 | fit(x, 1279) << 12 | fit(y, 719) : 0u, std::memory_order_relaxed);
 }
+
+/* The cursor is not asked where to go while it slides: a click then waits for it. */
+extern "C" int d2_native_map(void)
+{
+    const uint64_t v = map_seen.load(std::memory_order_relaxed), age = v ? now_ms() - v : ~0ull;
+    return age < 100 || (age < 1200 && vm_read16(MAP_CURSOR + 0x6E));
+}
+extern "C" void d2_native_map_click(int x, int y) { map_clicked.store(now_ms()); map_click.store(1u << 31 | (uint32_t)(x & 0xFFF) << 12 | (uint32_t)(y & 0xFFF), std::memory_order_release); }
+extern "C" int d2_native_map_answer(void) { return map_answer.exchange(0); }
 
 extern "C" unsigned d2_native_button_at(int x, int y)
 {

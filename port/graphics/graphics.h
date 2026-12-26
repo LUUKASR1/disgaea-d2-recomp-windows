@@ -36,6 +36,12 @@ void d2_screenshot_save(const void* pixels,uint32_t w,uint32_t h,int bgra); /* t
 unsigned d2_screenshot_last(char* path,unsigned size); /* returns a counter that grows with every saved shot */
 int d2_texture_pack_enabled(void);
 /* RGBA8 replacement for the texture (malloc'd, free with d2_texture_free) or NULL. */
+/* The camera of the battle map for the mouse (camera_adapter.inc). target: x, y, z it looks at and the distance. */
+void d2_camera_ask(const float target[4]);
+int d2_camera_wanted(void);
+int d2_camera_asked(float target[4]);
+void d2_camera_give(const float world_to_clip[16],float error);
+int d2_camera_get(float world_to_clip[16]);
 unsigned d2_buttons_revision(void); /* changes when the button icons do */
 int d2_buttons_sheet(const uint8_t* source,uint32_t source_bytes,uint32_t w,uint32_t h,uint32_t format);
 uint8_t* d2_texture_replacement(const uint8_t* source,uint32_t source_bytes,uint32_t w,uint32_t h,uint32_t format,uint32_t* out_w,uint32_t* out_h);

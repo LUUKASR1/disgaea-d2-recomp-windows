@@ -917,6 +917,16 @@ extern "C" void d2_buttons_set(int style,const int* keys,int count){
     buttons::style=style;for(int i=0;i<d2btn::KEYS;++i)buttons::names[i]=names[i];
     buttons::on=style!=0;++buttons::revision;
 }
+namespace camera{std::mutex lock;float target[4],matrix[16];std::atomic<ULONGLONG> asked{0},given{0};}
+extern "C" void d2_camera_ask(const float target[4]){std::lock_guard<std::mutex> hold(camera::lock);std::memcpy(camera::target,target,sizeof camera::target);camera::asked=GetTickCount64();}
+extern "C" int d2_camera_wanted(void){const ULONGLONG at=camera::asked.load();return at&&GetTickCount64()-at<1000?1:0;}
+extern "C" int d2_camera_asked(float target[4]){if(!d2_camera_wanted())return 0;std::lock_guard<std::mutex> hold(camera::lock);std::memcpy(target,camera::target,sizeof camera::target);return 1;}
+extern "C" void d2_camera_give(const float m[16],float error){
+    static ULONGLONG said=0;const ULONGLONG now=GetTickCount64();
+    if(!said||now-said>60000){said=now;std::fprintf(stderr,"[D2MOUSE] map camera found (error %.4f)\n",error);}
+    std::lock_guard<std::mutex> hold(camera::lock);std::memcpy(camera::matrix,m,sizeof camera::matrix);camera::given=now;
+}
+extern "C" int d2_camera_get(float m[16]){const ULONGLONG at=camera::given.load();if(!at||GetTickCount64()-at>300)return 0;std::lock_guard<std::mutex> hold(camera::lock);std::memcpy(m,camera::matrix,sizeof camera::matrix);return 1;}
 extern "C" unsigned d2_buttons_revision(void){return buttons::revision.load();}
 /* Is this texture the sheet of button icons? */
 extern "C" int d2_buttons_sheet(const uint8_t* source,uint32_t source_bytes,uint32_t w,uint32_t h,uint32_t format){
