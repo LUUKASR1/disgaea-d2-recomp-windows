@@ -80,6 +80,14 @@ Saves e configurações do Windows ficam em `%LOCALAPPDATA%\DisgaeaD2Recomp-Grap
 
 ### 🖼️ Galeria / Gallery
 
+**🖥️ Windows · novidades da 1.0.61 / new in 1.0.61**
+
+<table>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/ac7c58845bf15ee89bc6dcb933a6a6ffc6039630/docs/images/1.0.61/opcoes-tela.jpg" width="380"><br><sub>Opções dentro do jogo: Tela / In-game options</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/ac7c58845bf15ee89bc6dcb933a6a6ffc6039630/docs/images/1.0.61/opcoes-controles.jpg" width="380"><br><sub>Controles: teclas, mouse e ícones / Controls</sub></td></tr>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/ac7c58845bf15ee89bc6dcb933a6a6ffc6039630/docs/images/1.0.61/batalha-comandos.jpg" width="380"><br><sub>Comandos da batalha com o mouse / Battle with the mouse</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/ac7c58845bf15ee89bc6dcb933a6a6ffc6039630/docs/images/1.0.61/batalha-personagens.jpg" width="380"><br><sub>Escolha de personagens com o mouse / Choosing characters</sub></td></tr>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/ac7c58845bf15ee89bc6dcb933a6a6ffc6039630/docs/images/1.0.61/opcoes-trofeus.jpg" width="380"><br><sub>Troféus dentro do jogo / Trophies in game</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/ac7c58845bf15ee89bc6dcb933a6a6ffc6039630/docs/images/1.0.61/launcher-trofeus.png" width="380"><br><sub>Aba Troféus do launcher / Trophies tab</sub></td></tr>
+</table>
+
 **🖥️ Windows**
 
 <table>

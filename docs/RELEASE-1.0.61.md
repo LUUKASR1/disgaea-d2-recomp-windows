@@ -9,12 +9,22 @@ Lançamento oficial do projeto comunitário que roda **Disgaea D2: A Brighter Da
 
 **Nenhum arquivo do jogo, atualização, firmware, chave, save ou código compilado do jogo é distribuído.** Você precisa da sua própria cópia do jogo. Projeto independente, sem vínculo com os detentores dos direitos.
 
+## Imagens da 1.0.61
+
+<table>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/ac7c58845bf15ee89bc6dcb933a6a6ffc6039630/docs/images/1.0.61/opcoes-tela.jpg" width="420"><br><sub>Opções dentro do jogo: Tela</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/ac7c58845bf15ee89bc6dcb933a6a6ffc6039630/docs/images/1.0.61/opcoes-controles.jpg" width="420"><br><sub>Controles: teclas, mouse e ícones</sub></td></tr>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/ac7c58845bf15ee89bc6dcb933a6a6ffc6039630/docs/images/1.0.61/batalha-comandos.jpg" width="420"><br><sub>Comandos da batalha com o mouse</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/ac7c58845bf15ee89bc6dcb933a6a6ffc6039630/docs/images/1.0.61/batalha-personagens.jpg" width="420"><br><sub>Escolha de personagens com o mouse</sub></td></tr>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/ac7c58845bf15ee89bc6dcb933a6a6ffc6039630/docs/images/1.0.61/opcoes-trofeus.jpg" width="420"><br><sub>Troféus dentro do jogo</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/ac7c58845bf15ee89bc6dcb933a6a6ffc6039630/docs/images/1.0.61/launcher-trofeus.png" width="420"><br><sub>Aba Troféus do launcher</sub></td></tr>
+</table>
+
+<sub>As imagens usam a tradução em português, que é opcional.</sub>
+
 ## Novidades da 1.0.61 (Windows e núcleo Android)
 
 **Na versão americana (BLUS31313 1.40):**
 
 - **Opções dentro do jogo:** menu → **Settings** → **□ Tela e Controles**. São sete páginas: Tela, Imagem, Controles, Sistema, Trapaças, Personagem e Troféus. O **F1** não é mais necessário.
-- **Mouse no jogo:** aponte, clique para confirmar e use o botão direito para voltar. No mapa de batalha, o clique leva o cursor ao quadrado, a roda aproxima a câmera e arrastar de lado com o botão direito gira um quarto de volta. A seta substitui a mãozinha, que volta quando você usa o teclado ou o controle.
+- **Mouse no jogo:** aponte, clique para confirmar e use o botão direito para voltar. No mapa de batalha, o clique leva o cursor ao quadrado, a roda aproxima a câmera e arrastar de lado com o botão direito gira um quarto de volta. A seta substitui a mãozinha, que volta quando você usa o teclado ou o controle. Para escolher o alvo de um ataque, clique no nome dele na lista à direita; clicar no inimigo no mapa ainda não funciona.
 - **Ícones dos botões:** mostram o aparelho em uso (PlayStation, Xbox ou as suas teclas), ou sempre o que você escolher.
 
 **Em todas as versões:**
@@ -24,7 +34,7 @@ Lançamento oficial do projeto comunitário que roda **Disgaea D2: A Brighter Da
 - **Contador de FPS novo:** simples ou detalhado, em qualquer canto da tela.
 - **Para quem já joga:** não precisa escolher arquivos de novo. No primeiro **Jogar**, o launcher compila o jogo outra vez (alguns minutos). Os saves continuam onde estão.
 - **Europa e Japão:** as opções continuam no **F1**. Os menus novos e o mouse chegam a essas versões depois.
-- Testado no PC na versão americana: opções, mouse nos menus e no mapa, câmera e aba Troféus. Na europeia: abrir, carregar um save e entrar no mapa. Ainda não foram testados os comandos de batalha só com o mouse nem o botão **Reiniciar Agora** das opções. A japonesa não foi compilada nem testada com esta versão.
+- Testado no PC na versão americana: opções, mouse nos menus e no mapa, câmera, aba Troféus, **Reiniciar Agora** e um turno de batalha só com o mouse (mover, atacar e executar). Na europeia: abrir, carregar um save e entrar no mapa. Os golpes especiais com o mouse ainda não foram testados. A japonesa não foi compilada nem testada com esta versão.
 
 **Android (versão americana):**
 
@@ -134,12 +144,22 @@ Official release of the community project that runs a recompiled **Disgaea D2: A
 
 **No game files, updates, firmware, keys, saves or compiled game code are distributed.** You need your own copy of the game. Independent project, not affiliated with the rights holders.
 
+## Pictures of 1.0.61
+
+<table>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/ac7c58845bf15ee89bc6dcb933a6a6ffc6039630/docs/images/1.0.61/opcoes-tela.jpg" width="420"><br><sub>Options inside the game: Display</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/ac7c58845bf15ee89bc6dcb933a6a6ffc6039630/docs/images/1.0.61/opcoes-controles.jpg" width="420"><br><sub>Controls: keys, mouse and icons</sub></td></tr>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/ac7c58845bf15ee89bc6dcb933a6a6ffc6039630/docs/images/1.0.61/batalha-comandos.jpg" width="420"><br><sub>Battle commands with the mouse</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/ac7c58845bf15ee89bc6dcb933a6a6ffc6039630/docs/images/1.0.61/batalha-personagens.jpg" width="420"><br><sub>Choosing characters with the mouse</sub></td></tr>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/ac7c58845bf15ee89bc6dcb933a6a6ffc6039630/docs/images/1.0.61/opcoes-trofeus.jpg" width="420"><br><sub>Trophies inside the game</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/ac7c58845bf15ee89bc6dcb933a6a6ffc6039630/docs/images/1.0.61/launcher-trofeus.png" width="420"><br><sub>Trophies tab in the launcher</sub></td></tr>
+</table>
+
+<sub>The pictures use the optional Brazilian Portuguese translation; the options are also in English.</sub>
+
 ## What's new in 1.0.61 (Windows and Android core)
 
 **On the US version (BLUS31313 1.40):**
 
 - **Options inside the game:** menu → **Settings** → **□ Display and Controls**. There are seven pages: Display, Image, Controls, System, Cheats, Character and Trophies. **F1** is no longer needed.
-- **Mouse in game:** point, click to confirm and right-click to go back. On the battle map a click takes the cursor to that square, the wheel zooms, and dragging sideways with the right button turns the camera a quarter turn. The arrow replaces the hand, which returns when you use the keyboard or a controller.
+- **Mouse in game:** point, click to confirm and right-click to go back. On the battle map a click takes the cursor to that square, the wheel zooms, and dragging sideways with the right button turns the camera a quarter turn. The arrow replaces the hand, which returns when you use the keyboard or a controller. To choose the target of an attack, click its name in the list on the right; clicking the enemy on the map does not work yet.
 - **Button icons:** they show the device in use (PlayStation, Xbox or your own keys), or always the one you choose.
 
 **On every version:**
@@ -149,7 +169,7 @@ Official release of the community project that runs a recompiled **Disgaea D2: A
 - **New FPS counter:** simple or detailed, in any corner of the screen.
 - **If you already play:** you don't pick any files again. On the first **Play**, the launcher compiles the game once more (a few minutes). Saves stay where they are.
 - **Europe and Japan:** the options stay in the **F1** panel. The new menus and the mouse come to these versions later.
-- Tested on PC with the US version: options, mouse in menus and on the map, camera and Trophies tab. On the European version: starting, loading a save and entering the map. Not tested yet: battle commands with the mouse only and the **Restart Now** button of the options. The Japanese version has not been built or tested with this release.
+- Tested on PC with the US version: options, mouse in menus and on the map, camera, Trophies tab, **Restart Now** and one battle turn with the mouse only (move, attack and execute). On the European version: starting, loading a save and entering the map. Special skills with the mouse have not been tested yet. The Japanese version has not been built or tested with this release.
 
 **Android (US version):**
 

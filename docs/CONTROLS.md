@@ -37,6 +37,8 @@ continuam no painel **F1**.
 | Botão do meio | Triângulo (menu) |
 | Botões laterais | L1 / R1 |
 
+Ao escolher o alvo de um ataque, clique no nome dele na lista à direita (clicar no inimigo no mapa ainda não o escolhe).
+
 Usar o teclado ou o controle traz o dedo de volta e esconde a seta. Em **Ícones dos Botões**, "Auto" mostra os
 botões do aparelho em uso (as teclas mostradas são as que você escolheu).
 
@@ -68,4 +70,5 @@ Japanese versions keep the **F1** panel.
 Point at a line to light it, left click confirms, right click goes back, the wheel moves up and down, the middle
 button is Triangle and the side buttons are L1/R1. On the battle map a click takes the cursor to that square and a
 click on the cursor's own square confirms. Dragging with the left button is the stick; with the right one, sideways, it turns the camera; on the map the wheel is the zoom.
+To choose the target of an attack, click its name in the list on the right (clicking the enemy on the map does not choose it yet).
 Using the keyboard or a controller brings the game's hand back.
