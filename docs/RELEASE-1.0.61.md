@@ -24,7 +24,7 @@ Lançamento oficial do projeto comunitário que roda **Disgaea D2: A Brighter Da
 - **Contador de FPS novo:** simples ou detalhado, em qualquer canto da tela.
 - **Para quem já joga:** não precisa escolher arquivos de novo. No primeiro **Jogar**, o launcher compila o jogo outra vez (alguns minutos). Os saves continuam onde estão.
 - **Europa e Japão:** as opções continuam no **F1**. Os menus novos e o mouse chegam a essas versões depois.
-- Testado no PC na versão americana: opções, mouse nos menus e no mapa, câmera e aba Troféus. A europeia compila. A japonesa não foi compilada nem testada com esta versão.
+- Testado no PC na versão americana: opções, mouse nos menus e no mapa, câmera e aba Troféus. Na europeia: abrir, carregar um save e entrar no mapa. Ainda não foram testados os comandos de batalha só com o mouse nem o botão **Reiniciar Agora** das opções. A japonesa não foi compilada nem testada com esta versão.
 
 **Android (versão americana):**
 
@@ -149,7 +149,7 @@ Official release of the community project that runs a recompiled **Disgaea D2: A
 - **New FPS counter:** simple or detailed, in any corner of the screen.
 - **If you already play:** you don't pick any files again. On the first **Play**, the launcher compiles the game once more (a few minutes). Saves stay where they are.
 - **Europe and Japan:** the options stay in the **F1** panel. The new menus and the mouse come to these versions later.
-- Tested on PC with the US version: options, mouse in menus and on the map, camera and Trophies tab. The European version builds. The Japanese version has not been built or tested with this release.
+- Tested on PC with the US version: options, mouse in menus and on the map, camera and Trophies tab. On the European version: starting, loading a save and entering the map. Not tested yet: battle commands with the mouse only and the **Restart Now** button of the options. The Japanese version has not been built or tested with this release.
 
 **Android (US version):**
 
