@@ -2124,6 +2124,7 @@ static bool mouse_message(UINT m, WPARAM w, LPARAM l)
         pointer_x = x; pointer_y = y;
         use_device(DEV_MOUSE);
         if (const unsigned hint = d2_native_button_at(x, y)) { mouse.press(hint); return true; }
+        { const d2mouse::Hand h = mouse_hand(); fprintf(stderr, "[D2HAND] click %d,%d hand %d at %d,%d map %d camera %d\n", x, y, (int)h.seen, h.x, h.y, d2_native_map(), d2_native_camera()); }
         SetCapture(game); mouse.left(true, x, y, mouse_hand().seen, now); return true;
     case WM_LBUTTONUP:
         ReleaseCapture();

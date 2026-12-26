@@ -384,6 +384,20 @@ void func_0019BF58(ppu_context* ctx)
     const bool active = (uint32_t)ctx->gpr[8] != 0;
     int px, py;
     if (active) point_hand(x, y);
+    {
+        struct Seen { uint32_t from; int x, y, act; uint64_t at; };
+        static Seen last[24]; static unsigned next = 0; static int lines = 0;
+        const uint32_t who = (uint32_t)ctx->lr; Seen* s = nullptr;
+        for (Seen& k : last) if (k.from == who && k.act == (int)active) s = &k;
+        const uint64_t t = now_ms();
+        if (!s) { s = &last[next++ % 24]; *s = Seen{who, -9999, -9999, (int)active, 0}; }
+        if (lines < 3000 && t - s->at > 400 && (s->at == 0 || s->x != x || s->y != y || t - s->at > 3000)) {
+            lines++; s->x = x; s->y = y; s->at = t;
+            const Box* k = box_around(x + 14, y + 14);
+            std::fprintf(stderr, "[D2HAND] from %08X at %d,%d,%d active %u pointing %d text %d box %d,%d,%d,%d\n", who, x, y, z, (unsigned)ctx->gpr[8], (int)pointing(&px, &py),
+                         (int)(text_beside(k ? k->x + 5 : x - 4, k ? k->x + k->w - 5 : x + 280, y) != 0), k ? k->x : -1, k ? k->y : -1, k ? k->w : -1, k ? k->h : -1);
+        }
+    }
     if (!pointing(&px, &py)) { d2_original_0019BF58(ctx); return; }
     const uint32_t from = (uint32_t)ctx->lr;
     if (from == 0x19C118 || from == 0x19C13C) return;   // lists that already light their line
