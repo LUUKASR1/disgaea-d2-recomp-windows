@@ -191,6 +191,13 @@ def icon(name, color):
             d.line(p(3.5, 13.5, 3.5, 18.5, 18.5, 18.5, 18.5, 13.5), fill=c, width=line, joint='curve')
         elif name == 'folder':
             d.line(p(2.8, 17.5, 2.8, 4.8, 8.6, 4.8, 10.8, 7.4, 19.2, 7.4, 19.2, 17.5, 2.8, 17.5, 2.8, 16), fill=c, width=line, joint='curve')
+        elif name == 'cup':
+            d.line(p(6.6, 3.4, 15.4, 3.4), fill=c, width=line)
+            d.line(p(6.8, 3.4, 6.8, 7.2, 8.0, 10.2, 11, 11.8, 14.0, 10.2, 15.2, 7.2, 15.2, 3.4), fill=c, width=line, joint='curve')
+            d.line(p(6.8, 5, 3.6, 5, 4.0, 7.6, 7.2, 9), fill=c, width=line, joint='curve')
+            d.line(p(15.2, 5, 18.4, 5, 18.0, 7.6, 14.8, 9), fill=c, width=line, joint='curve')
+            d.line(p(11, 11.8, 11, 16.6), fill=c, width=line)
+            d.line(p(7.2, 18.2, 14.8, 18.2), fill=c, width=line)
         elif name == 'sun':
             d.ellipse(p(7, 7, 15, 15), fill=c)
             for k in range(8):

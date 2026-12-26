@@ -208,6 +208,7 @@ def _int(value):
 class TrophyEntry:
     def __init__(self, name='', grade='', icon=None):
         self.name, self.grade, self.icon = name, grade, icon   # icon: PNG bytes or None
+        self.detail, self.hidden = '', False
 
 
 def builtin_entry(trophy_id):
@@ -290,6 +291,11 @@ class TrophyInfo:
             name = re.search(r'<name[^>]*>(.*?)</name>', body, re.DOTALL)
             if name and not entry.name:
                 entry.name = clean_xml(name.group(1))
+            detail = re.search(r'<detail[^>]*>(.*?)</detail>', body, re.DOTALL)
+            if detail and not entry.detail:
+                entry.detail = ' '.join(clean_xml(detail.group(1)).split())
+            if re.search(r'\bhidden="yes"', attrs):
+                entry.hidden = True
 
     def get(self, trophy_id):
         entry = self.entries.get(trophy_id)

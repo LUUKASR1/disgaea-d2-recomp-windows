@@ -389,7 +389,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         surfaces[name].paint()
 
     surfaces = {}
-    for name, icon in (('Início', 'home'), ('Novidades', 'news'), ('Vídeo', 'video'), ('Controles', 'pad'), ('Preparação', 'tools'),
+    for name, icon in (('Início', 'home'), ('Novidades', 'news'), ('Vídeo', 'video'), ('Controles', 'pad'), ('Troféus', 'cup'), ('Preparação', 'tools'),
                        ('Arquivos e suporte', 'folder')):
         page = tk.Frame(content)
         pages[name] = page
@@ -404,7 +404,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         body.bind('<Configure>', lambda event: ui.schedule(30))
         bodies[name], canvases[name] = body, canvas
         surfaces[name] = Surface(ui, canvas, body, item, SIDEBAR)
-        nav = NavButton(ui, sidebar, 24, 176 + 43 * len(nav_buttons), icon, name, lambda n=name: show(n))
+        nav = NavButton(ui, sidebar, 24, 176 + 41 * len(nav_buttons), icon, name, lambda n=name: show(n))
         side_cartoon.append(nav)
         nav_buttons[name] = nav
 
@@ -828,8 +828,13 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
             shutil.rmtree(target, ignore_errors=True)
     button_row(stutter, ('Limpar cache de shaders', clear_shader_cache),
                ('Abrir pasta dos registros', lambda: (home / 'logs').mkdir(parents=True, exist_ok=True) or open_path(home / 'logs')))
+    page = bodies['Troféus']
+    heading(page, 'RUMO À PLATINA', 'Troféus', 'O que você já conquistou e o que falta. A lista acompanha o jogo enquanto você joga.')
+    from trophy_page import TrophyPage
+    trophy_page = TrophyPage(ui, app, page, translate, home, lambda: config, card, label, choice, switch, lambda: active_page[0] == 'Troféus')
+    page_hooks.append(trophy_page.opened)
     trophies = card(page)
-    label(trophies, 'Troféus', 13, GOLD, True)
+    label(trophies, 'Recomeçar', 13, GOLD, True)
     label(trophies, 'Recomeça os troféus do zero. Os arquivos atuais são guardados em trophy-backups, não são apagados. Só funciona com o jogo fechado.', 10, MUTED)
     def reset_trophy_progress():
         from trophies import trophy_files, reset_trophies
@@ -838,8 +843,10 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         if not messagebox.askyesno('Troféus', 'Resetar todos os troféus? Uma cópia de segurança fica em trophy-backups.'):
             return
         count, backup = reset_trophies(home, datetime.now().strftime('%Y%m%d-%H%M%S'))
+        trophy_page.refresh(True)
         messagebox.showinfo('Troféus', f'{count} arquivo(s) de troféus movido(s) para:\n{backup}')
     button(trophies, 'Resetar troféus', reset_trophy_progress)
+    page = bodies['Vídeo']
 
     syncing = [False]
     def apply_preset(*unused):

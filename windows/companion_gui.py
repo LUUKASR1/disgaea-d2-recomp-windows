@@ -188,8 +188,9 @@ class CompanionUI:
             self.queue_toast(int(ident), kind == '1')
 
     def on_connected(self):
-        root = self.config.get('game_root') if isinstance(self.config, dict) else None
-        self.trophies.load(root, str(self.home / 'TROPHY.TRP'))
+        from trophies import locate_trp
+        trp = locate_trp(self.home, self.config)
+        self.trophies.load(None, str(trp) if trp else None)
 
     # ------------------------------------------------------------------ trophy pop-up
     def queue_toast(self, trophy_id, blocked, sample=False):

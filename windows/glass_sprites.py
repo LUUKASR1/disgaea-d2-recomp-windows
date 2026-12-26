@@ -9,7 +9,7 @@ NAV = (188, 38)
 ICON = 22
 SEGMENT = (92, 30)
 BAR_HEIGHT = 46
-NAV_ICONS = ('home', 'news', 'video', 'pad', 'tools', 'folder', 'sun', 'moon')
+NAV_ICONS = ('home', 'news', 'video', 'pad', 'tools', 'folder', 'cup', 'sun', 'moon')
 
 
 def _layout():
