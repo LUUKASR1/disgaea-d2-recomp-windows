@@ -27,8 +27,8 @@ if(NOT EXISTS "${D2_RSX_SDK_DIR}/libs/video/rsx_vp_decompiler.c")
 endif()
 file(SHA256 "${D2_RSX_SDK_DIR}/libs/video/rsx_vp_decompiler.c" vp_hash)
 file(SHA256 "${D2_RSX_SDK_DIR}/libs/video/rsx_fp_decompiler.c" fp_hash)
-if(NOT vp_hash STREQUAL "7cf1603dbe8ff18689a537bb0b4c06786b78920f29dd48147fe70a178bdc486f" OR
-   NOT fp_hash STREQUAL "f1c5e67b6a098019d8a790b5c3cd9035f311aea3860bc31af63bb718776dc903")
+if(NOT vp_hash STREQUAL "6a8fb7a2e203135e2d2ce34d65555bbdec443cc4ac073539a2722efc4cba3420" OR
+   NOT fp_hash STREQUAL "2009ffb28a4570be2aeed27563234bc50c15f1a37327db4bf2d7e6ab27e491cb")
     message(FATAL_ERROR "Audited RSX decompiler source mismatch")
 endif()
 # No game shaders or bytecode are included. Fixture programs are assembled

@@ -1,9 +1,9 @@
 name: Vulkan RSX shader compiler
 on:
   push:
-    paths: ['port/vulkan/**', '.github/workflows/vulkan-shaders.yml']
+    paths: ['port/vulkan/**', 'patches/**', '.github/workflows/vulkan-shaders.yml']
   pull_request:
-    paths: ['port/vulkan/**', '.github/workflows/vulkan-shaders.yml']
+    paths: ['port/vulkan/**', 'patches/**', '.github/workflows/vulkan-shaders.yml']
   workflow_dispatch:
 permissions:
   contents: read
