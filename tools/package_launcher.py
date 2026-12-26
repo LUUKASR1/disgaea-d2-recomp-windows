@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import time
 import urllib.request
 
 onefile = '--onefile' in sys.argv
@@ -61,14 +62,26 @@ for name in ('cmake', 'ninja'):
     else:
         import ninja
         shutil.copy2(Path(ninja.BIN_DIR) / 'ninja.exe', vendor / 'bin/ninja.exe')
+def fetch(url):
+    # The file servers answer 502/503 now and then: wait and ask again before giving up on the whole package.
+    for wait in (5, 15, 30, 60, 120, None):
+        try:
+            return urllib.request.urlopen(url, timeout=60).read()
+        except OSError as error:   # HTTPError and URLError included
+            if wait is None or 400 <= getattr(error, 'code', 500) < 500 and error.code != 429:
+                raise
+            print('Download failed (%s); trying again in %d s: %s' % (error, wait, url), flush=True)
+            time.sleep(wait)
+
+
 url = 'https://raw.githubusercontent.com/nlohmann/json/v3.11.3/single_include/nlohmann/json.hpp'
-data = urllib.request.urlopen(url, timeout=60).read()
+data = fetch(url)
 if hashlib.sha256(data).hexdigest() != '9bea4c8066ef4a1c206b2be5a36302f8926f7fdc6087af5d20b417d0cf103ea6':
     raise RuntimeError('nlohmann/json header checksum mismatch')
 header = vendor / 'include/nlohmann/json.hpp'
 header.parent.mkdir(parents=True)
 header.write_bytes(data)
-(vendor / 'JSON-LICENSE.MIT').write_bytes(urllib.request.urlopen('https://raw.githubusercontent.com/nlohmann/json/v3.11.3/LICENSE.MIT', timeout=60).read())
+(vendor / 'JSON-LICENSE.MIT').write_bytes(fetch('https://raw.githubusercontent.com/nlohmann/json/v3.11.3/LICENSE.MIT'))
 (vendor / 'json-sha256.txt').write_text(hashlib.sha256(data).hexdigest() + '\n')
 # Windows version resource: an executable with no company/product/description metadata is one of the signals that make
 # antivirus heuristics distrust a PyInstaller launcher.
