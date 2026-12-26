@@ -21,8 +21,11 @@ struct Hand {
     int x, y;
     int left = 0, top = 0, right = 0, bottom = 0;   // the window it is in; right 0 = not known
     void within(int bx, int by, int w, int h) { left = bx; top = by; right = bx + w; bottom = by + h; }
+    bool outside(int px, int py) const { return right && (px < left || px > right || py < top || py > bottom); }
 };
 struct Output { uint32_t buttons, sticks; };
+/* For the games that confirm with circle. */
+inline uint32_t swapped(uint32_t b) { return (b & ~(CROSS | CIRCLE)) | (b & CROSS ? CIRCLE : 0) | (b & CIRCLE ? CROSS : 0); }
 
 class Control {
 public:

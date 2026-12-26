@@ -44,6 +44,8 @@ static int d2_native_page_open_none() { return 0; }
 #define d2_native_zoom(steps) ((void)(steps))
 #define d2_native_map_click(x, y) ((void)0)
 #define d2_native_map_answer() 0
+#define d2_native_targets() 0
+#define d2_native_swapped() 0
 #define d2_native_hand(x, y, box) ((void)(x), (void)(y), (void)(box), 0)
 #define d2_native_button_at(x, y) ((void)(x), (void)(y), 0u)
 #endif
@@ -2127,10 +2129,13 @@ static bool mouse_message(UINT m, WPARAM w, LPARAM l)
         use_device(DEV_MOUSE);
         if (const unsigned hint = d2_native_button_at(x, y)) { mouse.press(hint); return true; }
         SetCapture(game); mouse.left(true, x, y, mouse_hand().seen, now); return true;
-    case WM_LBUTTONUP:
+    case WM_LBUTTONUP: {
         ReleaseCapture();
-        if (mouse.left(false, x, y, mouse_hand().seen, now, d2_native_map() != 0)) d2_native_map_click(x, y);
+        const d2mouse::Hand hand = mouse_hand();
+        const bool target = d2_native_targets() && hand.outside(x, y);   // the map beside a list of targets
+        if (mouse.left(false, x, y, hand.seen && !target, now, target || d2_native_map() != 0)) d2_native_map_click(x, y);
         return true;
+    }
     case WM_RBUTTONDOWN: case WM_RBUTTONDBLCLK: SetCapture(game); mouse.right(true, x, y, mouse_hand().seen); return true;
     case WM_RBUTTONUP: ReleaseCapture(); mouse.right(false, x, y); return true;
     case WM_MBUTTONDOWN: mouse.press(d2mouse::TRIANGLE); return true;
@@ -2162,7 +2167,7 @@ static void mouse_tick()
     playing = true;
     if (d2_native_map_answer()) mouse.press(d2mouse::CROSS);
     const d2mouse::Output out = mouse.tick(now, mouse_hand());
-    ps3_pad_set_aux(out.buttons, out.sticks);
+    ps3_pad_set_aux(d2_native_swapped() ? d2mouse::swapped(out.buttons) : out.buttons, out.sticks);
 }
 
 /* ---- game window hook -------------------------------------------------------------------------------------- */

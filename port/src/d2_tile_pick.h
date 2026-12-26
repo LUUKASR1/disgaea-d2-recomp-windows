@@ -2,6 +2,7 @@
  * at 12 n + 6. No game code here: tests/BB.tile-test.cpp runs it against a camera of its own. */
 #pragma once
 #include <cmath>
+#include <initializer_list>
 
 namespace d2tile {
 
@@ -43,5 +44,32 @@ template <class Height> Pick pick(const float* m, Bounds b, float px, float py, 
         }
     return best.found ? best : beside;   // the side of a step belongs to the square next to it
 }
+
+/* Which of the characters standing on the map was clicked: the picture of one goes from its feet to about two squares up. */
+class Nearest {
+public:
+    Nearest(float x, float y) : px(x), py(y) {}
+    int found = -1;
+    void see(const float* m, int who, float x, float y, float z)
+    {
+        float fx, fy, fw, hx, hy, hw;
+        if (!project(m, x, y, z, &fx, &fy, &fw)) return;
+        bool standing = false;
+        for (float up : {TALL, -TALL})   // whichever way heights count, the head is above the feet in the picture
+            if (project(m, x, y + up, z, &hx, &hy, &hw) && hy < fy) { standing = true; break; }
+        if (!standing) return;
+        const float dx = hx - fx, dy = hy - fy, length = dx * dx + dy * dy;
+        float along = length > 0 ? ((px - fx) * dx + (py - fy) * dy) / length : 0;
+        along = along < 0 ? 0 : along > 1 ? 1 : along;
+        const float ox = px - (fx + dx * along), oy = py - (fy + dy * along), reach = std::sqrt(length) * 0.6f + 12;
+        const float off = std::sqrt(ox * ox + oy * oy) / reach;
+        if (off > 1 || (found >= 0 && off >= least)) return;
+        found = who;
+        least = off;
+    }
+private:
+    static constexpr float TALL = 22;
+    float px, py, least = 0;
+};
 
 } // namespace d2tile

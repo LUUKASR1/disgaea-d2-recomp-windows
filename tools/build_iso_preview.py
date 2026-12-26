@@ -80,7 +80,7 @@ def build(source, workspace, preview, include, run, env, profile_name='us140'):
         '-DCMAKE_EXE_LINKER_FLAGS=-static -ldxguid -ld3d12 -ldxgi -ld3dcompiler -luuid -lpthread -lxinput9_1_0']
     run(['cmake', '-S', preview / 'port', '-B', preview / 'build', '-G', 'Ninja',
          '-DCMAKE_BUILD_TYPE=Release', *compiler_options, '-DBUILD_TESTING=OFF',
-         '-DD2_GAME_VERSION=' + profile['game'], '-DD2_ENABLE_ISO_VFS=ON', '-DD2_SPU_SIMD_SSE41=ON',
+         '-DD2_GAME_VERSION=' + profile['game'], '-DD2_ELF=' + elf.as_posix(), '-DD2_ENABLE_ISO_VFS=ON', '-DD2_SPU_SIMD_SSE41=ON',
          '-DPS3RECOMP_DIR=' + sdk.as_posix(), '-DPython3_EXECUTABLE=' + sys.executable,
          '-DD2_JSON_INCLUDE_DIR=' + (preview / 'include').as_posix(),
          '-DRECOMP_DIR=' + (generated / profile['recomp']).as_posix(),

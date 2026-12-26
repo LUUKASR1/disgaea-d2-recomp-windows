@@ -20,6 +20,7 @@
 
 extern "C" void ps3_hle_register_ctx(uint32_t nid, const char* name, void (*fn)(ppu_context*));
 extern "C" int32_t sceNpTrophyUnlockTrophy(int32_t context, int32_t handle, int32_t trophyId, int32_t* platinumId);
+extern "C" int32_t sceNpTrophyRegisterContext(int32_t context, int32_t handle, uint32_t statusCb, uint32_t arg, uint64_t options);
 extern "C" int d2_cheats_used(void);
 extern "C" void vm_write32(uint64_t addr, uint32_t value);
 
@@ -65,6 +66,28 @@ bool setting_on()
     return on;
 }
 
+/* The console gives the platinum with the last trophy it asks for; the game never does. Returns it, or -1. */
+int give_platinum(int32_t context, int32_t handle, int just_earned)
+{
+    const char* trp = std::getenv("D2_TROPHY_TRP");
+    const char* data = std::getenv("PS3_GAMEDATA_ROOT");
+    const int due = d2_trophy_platinum_due(d2_trophy_list_read(trp ? trp : "", (data && *data ? std::string(data) : std::string("gamedata")) + "/trophies"), just_earned);
+    if (due < 0 || sceNpTrophyUnlockTrophy(context, handle, due, nullptr) != 0) return -1;
+    std::printf("[d2] platinum trophy #%d earned\n", due);
+    std::fflush(stdout);
+    push_event(0, due);
+    return due;
+}
+
+/* The game registers its trophies when it starts: who had every one of them before the port gave platinums gets it here. */
+void register_context(ppu_context* ctx)
+{
+    const int32_t context = int32_t(ctx->gpr[3]), handle = int32_t(ctx->gpr[4]);
+    const int32_t result = sceNpTrophyRegisterContext(context, handle, uint32_t(ctx->gpr[5]), uint32_t(ctx->gpr[6]), ctx->gpr[7]);
+    if (result == 0) give_platinum(context, handle, -1);
+    ctx->gpr[3] = uint32_t(result);
+}
+
 void unlock_trophy(ppu_context* ctx)
 {
     const int32_t context = int32_t(ctx->gpr[3]), handle = int32_t(ctx->gpr[4]), trophy = int32_t(ctx->gpr[5]);
@@ -82,15 +105,8 @@ void unlock_trophy(ppu_context* ctx)
                                                    reinterpret_cast<int32_t*>(uintptr_t(platinum)));
     if (result == 0) {   // newly recorded (already-unlocked and error results show nothing)
         push_event(0, trophy);
-        const char* trp = std::getenv("D2_TROPHY_TRP");
-        const char* data = std::getenv("PS3_GAMEDATA_ROOT");
-        const int due = d2_trophy_platinum_due(d2_trophy_list_read(trp ? trp : "", (data && *data ? std::string(data) : std::string("gamedata")) + "/trophies"), trophy);
-        if (due >= 0 && sceNpTrophyUnlockTrophy(context, handle, due, nullptr) == 0) {
-            std::printf("[d2] platinum trophy #%d earned\n", due);
-            std::fflush(stdout);
-            push_event(0, due);
-            if (platinum) vm_write32(platinum, uint32_t(due));
-        }
+        const int due = give_platinum(context, handle, trophy);
+        if (due >= 0 && platinum) vm_write32(platinum, uint32_t(due));
     }
     ctx->gpr[3] = uint32_t(result);
 }
@@ -120,5 +136,6 @@ extern "C" unsigned d2_trophy_lock_blocked(void) { return blocked_count.load(); 
 extern "C" void d2_register_trophy_lock(void)
 {
     ps3_hle_register_ctx(ps3_compute_nid("sceNpTrophyUnlockTrophy"), "sceNpTrophyUnlockTrophy", unlock_trophy);
+    ps3_hle_register_ctx(ps3_compute_nid("sceNpTrophyRegisterContext"), "sceNpTrophyRegisterContext", register_context);
     std::printf("[d2] trophy lock handler registered (off unless enabled)\n");
 }

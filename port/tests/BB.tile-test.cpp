@@ -51,6 +51,20 @@ int main()
         if (pick(m, Bounds{0, 0, 13, 13}, 3, 3, [](float, float, float*) { return false; }).found) failed++;
     }
     if (tried < 300) failed++;
+    // someone of a list of targets, by the feet, the body or the head; and the ground away from everyone
+    for (float yaw : {0.785f, 2.356f, 3.927f, 5.498f}) for (float up : {22.f, -22.f}) {   // heights may count either way
+        const float t[3] = {84, 0, 84}, who[3][3] = {{66, 0, 66}, {90, 0, 66}, {90, 0, 114}};
+        float m[16], sx, sy, w;
+        camera(t, yaw, 260, m);
+        if (up < 0) for (int i = 0; i < 4; i++) m[i * 4 + 1] = -m[i * 4 + 1];
+        auto at = [&](float px, float py) { Nearest n(px, py); for (int i = 0; i < 3; i++) n.see(m, i, who[i][0], who[i][1], who[i][2]); return n.found; };
+        for (int i = 0; i < 3; i++) for (float part : {0.f, 0.5f, 0.9f}) {
+            project(m, who[i][0], up * part, who[i][2], &sx, &sy, &w);
+            if (at(sx, sy) != i) { std::printf("yaw %.2f target %d at %.1f -> %d\n", yaw, i, part, at(sx, sy)); failed++; }
+        }
+        project(m, 30, 0, 114, &sx, &sy, &w);
+        if (at(sx, sy) != -1) { std::printf("yaw %.2f empty ground -> %d\n", yaw, at(sx, sy)); failed++; }
+    }
     std::printf(failed ? "%d failures\n" : "tiles ok\n", failed);
     return failed != 0;
 }

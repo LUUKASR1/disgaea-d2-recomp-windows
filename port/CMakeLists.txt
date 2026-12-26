@@ -49,11 +49,6 @@ if(D2_GAME_VERSION STREQUAL "140")
     set(D2_MOVIE_OVERRIDES 001686AC 00168304 00167FC8)
     set(D2_NATIVE_OVERRIDES 002FE4AC 0033D91C)   # VP upload -> d2_shader.cpp, memset -> d2_fill.cpp (lift file order)
     set(D2_TEXT_OVERRIDES 00098B20)   # glyph advance -> d2_text.cpp
-    if(WIN32)
-        # main menu, options screen, map cursor, camera, menu hands, text, windows -> d2_native_options.cpp (lift file order)
-        set(D2_UI_OVERRIDES 00049A70 0004ABC8 0005E798 00081E2C 000F1B34 0017D84C 0018FCF0 0018FD64 00192C60 00192D54
-            0019AE90 0019BF58 0019CBC4 0019CF7C 0019D904 0019DC84 0019DF10)
-    endif()
 elseif(D2_GAME_VERSION STREQUAL "130")
     # Japanese BLJS10206 1.30. Addresses mapped from 1.40 by masked-signature
     # function matching; every mapped body is identical apart from addresses.
@@ -90,6 +85,42 @@ message(STATUS "Disgaea D2:     ${D2_GAME_VERSION}")
 
 message(STATUS "ps3recomp SDK:   ${PS3RECOMP_DIR}")
 message(STATUS "Lifted output:   ${RECOMP_DIR}")
+
+# Main menu, options screen, map cursor, camera, lists of targets, menu hands, text, windows -> d2_native_options.cpp.
+# These are their places in 1.40; src/d2_ui_map.h has the ones of the other executables.
+if(WIN32)
+    set(D2_UI_NAMES 00049A70 0004ABC8 0005E798 00081E2C 000F1B34 0017D84C 0018FCF0 0018FD64 00192C60 00192D54
+        0019AE90 0019BF58 0019C044 0019CBC4 0019CF7C 0019D904 0019DC84 0019DF10 0023F1C8 0024CFDC)
+    if(D2_GAME_VERSION STREQUAL "140")
+        set(D2_UI_OVERRIDES ${D2_UI_NAMES})
+    elseif(D2_GAME_VERSION STREQUAL "100")
+        file(READ src/d2_ui_map.h map)
+        foreach(name IN LISTS D2_UI_NAMES)
+            if(NOT map MATCHES "#define d2_original_${name} d2_original_([0-9A-F]+)")
+                message(FATAL_ERROR "src/d2_ui_map.h does not say where ${name} is")
+            endif()
+            list(APPEND D2_UI_OVERRIDES ${CMAKE_MATCH_1})
+        endforeach()
+    elseif(D2_ELF AND EXISTS "${D2_ELF}")
+        # Japan 1.30: looked up in the player's executable. Without a complete match the game keeps the F1 panel only.
+        find_package(Python3 COMPONENTS Interpreter REQUIRED)
+        execute_process(
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/src/d2_ui_find.py" --elf "${D2_ELF}"
+                    --functions "${D2_OUT_DIR}/EBOOT.functions.json" --out "${CMAKE_CURRENT_BINARY_DIR}/d2_ui_map_130.h"
+            RESULT_VARIABLE failed OUTPUT_VARIABLE places ERROR_VARIABLE reason OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_STRIP_TRAILING_WHITESPACE)
+        if(failed)
+            message(STATUS "Menus inside the game: off (${reason})")
+        else()
+            message(STATUS "Menus inside the game: ${places}")
+            foreach(name IN LISTS D2_UI_NAMES)
+                if(NOT places MATCHES "${name}=([0-9A-F]+)")
+                    message(FATAL_ERROR "d2_ui_find.py did not report ${name}")
+                endif()
+                list(APPEND D2_UI_OVERRIDES ${CMAKE_MATCH_1})
+            endforeach()
+        endif()
+    endif()
+endif()
 
 if(NOT EXISTS "${RECOMP_DIR}/ppu_recomp.h")
     message(FATAL_ERROR
@@ -191,6 +222,10 @@ if(NOT "${D2_NATIVE_FOUND}" STREQUAL "${D2_NATIVE_OVERRIDES}")
 endif()
 if(NOT "${D2_TEXT_FOUND}" STREQUAL "${D2_TEXT_OVERRIDES}")
     message(FATAL_ERROR "D2 text override '${D2_TEXT_OVERRIDES}' not found in this lift")
+endif()
+if(D2_UI_FOUND AND D2_UI_OVERRIDES)
+    list(SORT D2_UI_FOUND)
+    list(SORT D2_UI_OVERRIDES)
 endif()
 if(NOT "${D2_UI_FOUND}" STREQUAL "${D2_UI_OVERRIDES}")
     message(FATAL_ERROR "D2 options overrides '${D2_UI_OVERRIDES}' not all found in this lift")
@@ -420,6 +455,7 @@ endif()
 target_compile_definitions(${PROJECT_NAME} PRIVATE D2_GAME_VERSION=${D2_GAME_VERSION})
 if(D2_UI_OVERRIDES)
     set_property(SOURCE main.cpp APPEND PROPERTY COMPILE_DEFINITIONS D2_NATIVE_UI=1)
+    target_include_directories(${PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")   # d2_ui_map_130.h
 endif()
 if(D2_ENABLE_ISO_VFS)
     target_compile_definitions(${PROJECT_NAME} PRIVATE D2_ENABLE_ISO_VFS=1)

@@ -1,4 +1,4 @@
-/* The port's own option pages inside the game's options screen (BLUS31313 1.40), where the menus' hand is, and the
+/* The port's own option pages inside the game's options screen, where the menus' hand is, and the
  * mouse pointer taking its place.
  *
  * func_0004ABC8 is the whole options screen: it reads the pad, changes the settings and draws, once per frame, and
@@ -15,9 +15,13 @@
  * func_000F1B34 is the camera's control (L1/R1 turn it a quarter, square with them changes its distance): the wheel
  * changes the distance through the same function the game uses.
  *
- * Addresses come from the 1.40 executable; other versions build without this file. */
+ * func_0023F1C8 and func_0024CFDC are the lists of targets of the battle: a click on the target itself, on the map,
+ * chooses its line. func_0019C044 is what lights the line of the lists that do it themselves.
+ *
+ * Functions are named after their place in the 1.40 executable; d2_ui_map.h says where each one is in the others. */
 #include "ppu_recomp.h"
 #include "d2_native_options.h"
+#include "d2_ui_map.h"
 #include "d2_tile_pick.h"
 #include <atomic>
 #include <chrono>
@@ -31,6 +35,9 @@
 
 void d2_original_0004ABC8(ppu_context*);
 void d2_original_0019BF58(ppu_context*);
+void d2_original_0019C044(ppu_context*);
+void d2_original_0023F1C8(ppu_context*);
+void d2_original_0024CFDC(ppu_context*);
 void d2_original_00049A70(ppu_context*);
 void d2_original_000F1B34(ppu_context*);
 void d2_original_0019AE90(ppu_context*);
@@ -86,8 +93,6 @@ void run(void (*f)(ppu_context*), ppu_context* ctx)
     }
 }
 
-enum : uint32_t { CAMERA = 0xE2CD30, MAP_CURSOR = 0xF70D20 };
-enum : uint32_t { TOC = 0x47DF98, SCREEN = 0x9CD7D0, BUSY = 0x101AFB0, WHITE = 0x1554678 };
 enum Button { LEFT = 0, BELOW = 1, RIGHT = 2, ABOVE = 3, SQUARE = 6, L1 = 10, R1 = 13 };
 enum Sound { MOVE = 3, CHANGE = 1, BACK = 7 };
 constexpr float SCALE = 0.95f;                 // the options screen's own text size and line height
@@ -120,6 +125,9 @@ std::atomic<uint64_t> camera_seen{0};
 std::atomic<int> camera_zoom{0};
 Box boxes[96];                                 // windows drawn lately; only the thread that draws uses them
 unsigned box_next = 0;
+bool in_list = false;                          // inside a list that lights its own line
+std::atomic<uint64_t> targets_seen{0};
+std::atomic<bool> swapped{false};              // circle confirms
 uint64_t drawn = 0;                            // counts what is drawn, to tell what came first
 
 uint64_t now_ms()
@@ -160,17 +168,17 @@ public:
         for (int i = 0; i < 4; i++) vm_write32(at + 4 * i, (uint32_t)rgba[i]);
         if (w > 0 && h > 0) call(func_0019BB3C, {(int64_t)layer, x, y, z, w, h, (int64_t)at, 7});
     }
-    /* The colours are the game's (0x4044F8): the ones its lists give this same bar. */
+    /* The colours are the game's: the ones its lists give this same bar. */
     void bar(uint32_t layer, int x, int y, int z, int w, int h)
     {
         vm_write64(ctx->gpr[1] + 0x70, 0x80);
         vm_write64(ctx->gpr[1] + 0x78, 7);
-        if (w > 0 && h > 0) call(func_00198A78, {(int64_t)layer, x, y, z, w, h, 0x4044F8 + 0x340, 0x4044F8 + 0x350});
+        if (w > 0 && h > 0) call(func_00198A78, {(int64_t)layer, x, y, z, w, h, BAR_EDGE, BAR_MIDDLE});
     }
     void bar_now(int x, int y, int z, int w, int h)
     {
         vm_write64(ctx->gpr[1] + 0x70, 7);
-        if (w > 0 && h > 0) call(func_0018EEDC, {x, y, z, w, h, 0x4044F8 + 0x340, 0x4044F8 + 0x350, 0x80});
+        if (w > 0 && h > 0) call(func_0018EEDC, {x, y, z, w, h, BAR_EDGE, BAR_MIDDLE, 0x80});
     }
 private:
     ppu_context* ctx;
@@ -192,6 +200,7 @@ void saw_box(int64_t x, int64_t y, int64_t w, int64_t h, int64_t z = 0)
 
 void saw_text(int x, int y, uint32_t s)
 {
+    swapped.store(vm_read32(CONFIRM) == 7, std::memory_order_relaxed);
     if (s && vm_read8(s) && !(vm_read8(s) == ' ' && !vm_read8(s + 1))) texts[text_next++ % 192] = Text{now_ms(), x, y, ++drawn};
 }
 
@@ -225,7 +234,7 @@ void point_hand(int x, int y, const Box* in)
 }
 
 /* Layers are drawn at the end through the same functions the menus without layers call: those calls were seen already. */
-bool from_layer(const ppu_context* ctx) { return (uint32_t)ctx->lr >= 0x1947C0 && (uint32_t)ctx->lr < 0x199000; }
+bool from_layer(const ppu_context* ctx) { return (uint32_t)ctx->lr >= LAYERS_FROM && (uint32_t)ctx->lr < LAYERS_TO; }
 
 /* How far back the bar of a line goes: behind the hand's place, but never behind the window. */
 int bar_depth(int x, int y, int z, uint64_t text)
@@ -250,13 +259,12 @@ bool light_now(ppu_context* ctx, int x, int y, int z)
     return true;
 }
 
-uint32_t toc(int32_t offset) { return vm_read32(TOC + (uint32_t)offset); }
 int state(Frame& f, int button) { return (int)f.call(func_0006AF8C, {button, 0}); }
 void used(Frame& f, int sound) { f.call(func_0006A678, {}); f.call(func_0006C1A8, {sound}); }
 
 uint32_t layer(Frame& f, int order, int a)
 {
-    const uint32_t l = (uint32_t)f.call(func_0019E474, {(int64_t)toc(-0x7A24), order, 0x7F});
+    const uint32_t l = (uint32_t)f.call(func_0019E474, {LAYERS, order, 0x7F});
     f.call(func_00194148, {(int64_t)l + 0x804, a, 8, 4});
     if (a != 1) f.call(func_00194390, {(int64_t)l + 0x804, 5, 4, 0});
     else if (order == 0x50) f.call(func_00194390, {(int64_t)l + 0x804, 1, 4, 0});
@@ -357,7 +365,7 @@ void run_page(ppu_context* ctx, Frame& f)
     }
 
     if (listens) {
-        const int confirm = (int32_t)vm_read32(toc(-0x79EC)), cancel = (int32_t)vm_read32(toc(-0x79F8));
+        const int confirm = (int32_t)vm_read32(CONFIRM), cancel = (int32_t)vm_read32(CANCEL);
         if (state(f, cancel) == 2) { used(f, BACK); open_page = 0; }
         else if (state(f, L1) == 2) { used(f, CHANGE); choose(D2_NATIVE_TAB, 0, -1); }
         else if (state(f, R1) == 2) { used(f, CHANGE); choose(D2_NATIVE_TAB, 0, 1); }
@@ -399,7 +407,7 @@ void run_page(ppu_context* ctx, Frame& f)
         f.rect(l, BOX_X + BOX_W - 8, 0x66 + at, 0x12, 4, size, 255, 214, 110, 128);
     }
     if (count)
-        f.call(func_0019BF58, {(int64_t)l, 0x64, line_y(cursor - top), 0xA, (int64_t)toc(-0x7A1C) + 4, 1, 7});
+        f.call(func_0019BF58, {(int64_t)l, 0x64, line_y(cursor - top), 0xA, TINT + 4, 1, 7});
     const char* keys[4];
     unsigned buttons[4];
     char extra[64];
@@ -454,6 +462,14 @@ void func_0018FCF0(ppu_context* ctx)
     d2_original_0018FCF0(ctx);
 }
 
+/* The lists that light their own line and put the hand on it. */
+void func_0019C044(ppu_context* ctx)
+{
+    in_list = true;
+    run(d2_original_0019C044, ctx);
+    in_list = false;
+}
+
 void func_0019BF58(ppu_context* ctx)
 {
     const int x = (int32_t)ctx->gpr[4], y = (int32_t)ctx->gpr[5], z = (int32_t)ctx->gpr[6];
@@ -461,8 +477,7 @@ void func_0019BF58(ppu_context* ctx)
     int px, py;
     if (active) point_hand(x, y, box_around(x + 14, y + 14));
     if (!pointing(&px, &py)) { d2_original_0019BF58(ctx); return; }
-    const uint32_t from = (uint32_t)ctx->lr;
-    if (from == 0x19C118 || from == 0x19C13C) return;   // lists that already light their line
+    if (in_list) return;   // the list has lit this line already
     const uint32_t l = (uint32_t)ctx->gpr[3];
     const Box* b = box_around(x + 14, y + 14);
     const int left = b ? b->x + 5 : x - 4, right = b ? b->x + b->w - 5 : x + 280;
@@ -490,8 +505,8 @@ float guest_float(uint32_t at)
 /* Called by the cursor's per-frame update, which keeps the limits of the map in these registers. */
 void func_0005E798(ppu_context* ctx)
 {
-    const bool map = (uint32_t)ctx->gpr[3] == CAMERA && (uint32_t)ctx->gpr[31] == MAP_CURSOR && (uint32_t)ctx->lr == 0x603E8;
-    const d2tile::Bounds bounds = {(int32_t)ctx->gpr[21], (int32_t)ctx->gpr[22], (int32_t)ctx->gpr[20], (int32_t)ctx->gpr[29]};
+    const bool map = (uint32_t)ctx->gpr[3] == CAMERA && (uint32_t)ctx->gpr[31] == MAP_CURSOR && (uint32_t)ctx->lr == MAP_RETURN;
+    const d2tile::Bounds bounds = {(int32_t)ctx->gpr[LIMIT_X0], (int32_t)ctx->gpr[LIMIT_Z0], (int32_t)ctx->gpr[LIMIT_X1], (int32_t)ctx->gpr[LIMIT_Z1]};
     run(d2_original_0005E798, ctx);
     if (!map) return;
     map_seen.store(now_ms(), std::memory_order_relaxed);
@@ -532,6 +547,48 @@ void func_0005E798(ppu_context* ctx)
         return;
     }
     ctx->gpr[3] = (uint64_t)answer;
+}
+
+/* The lists of targets beside the map: attacks (six names) and what reaches further (eight). A click on someone who is
+ * in the list, on the map, chooses that line; the press that confirms it comes next. */
+void choose_target(uint32_t ids, uint32_t count_at, uint32_t row_at, int lines)
+{
+    targets_seen.store(now_ms(), std::memory_order_relaxed);
+    const float looks_at[4] = {guest_float(CAMERA + 0xD0), guest_float(CAMERA + 0xD4), guest_float(CAMERA + 0xD8), guest_float(CAMERA + 0x17C)};
+    int px, py;
+    if (pointing(&px, &py)) d2_camera_ask(looks_at);
+    const uint32_t click = map_click.exchange(0, std::memory_order_acq_rel);
+    const int count = (int16_t)vm_read16(count_at);
+    float m[16];
+    if (!click || now_ms() - map_clicked.load() > 1500 || count < 1 || count > 162 || !d2_camera_get(m)) return;
+    d2tile::Nearest nearest((float)(click >> 12 & 0xFFF), (float)(click & 0xFFF));
+    for (int i = 0; i < count; i++) {
+        const uint32_t unit = UNITS + (uint32_t)(int16_t)vm_read16(ids + 2 * i) * 0xAD0;
+        nearest.see(m, i, guest_float(unit + 4), guest_float(unit + 8), guest_float(unit + 0xC));
+    }
+    std::fprintf(stderr, "[D2MOUSE] target click %u,%u -> %d of %d\n", click >> 12 & 0xFFF, click & 0xFFF, nearest.found, count);
+    if (nearest.found < 0) return;
+    const int most = count > lines ? count - lines : 0, now_top = (int32_t)vm_read32(row_at + 4);
+    int first = now_top < 0 ? 0 : now_top > most ? most : now_top;
+    if (nearest.found < first) first = nearest.found;
+    if (nearest.found >= first + lines) first = nearest.found - lines + 1;
+    vm_write32(row_at, (uint32_t)(nearest.found - first));
+    vm_write32(row_at + 4, (uint32_t)first);
+    map_answer = 1;
+}
+
+void func_0023F1C8(ppu_context* ctx)
+{
+    if (!vm_read32(BUSY)) choose_target(FAR_IDS, FAR_COUNT, BATTLE + 8, 6);
+    d2_original_0023F1C8(ctx);
+}
+
+void func_0024CFDC(ppu_context* ctx)
+{
+    // someone who carries another aims with the map's cursor instead
+    const bool list = (int16_t)vm_read16(UNITS + vm_read32(ACTING) * 0xAD0 + 0x264) < 0;
+    if (list && !vm_read32(BUSY)) choose_target(NEAR_IDS, NEAR_COUNT, BATTLE + 0x58, 8);
+    d2_original_0024CFDC(ctx);
 }
 
 void func_000F1B34(ppu_context* ctx)
@@ -620,6 +677,9 @@ extern "C" int d2_native_map(void)
     return age < 100 || (age < 1200 && vm_read16(MAP_CURSOR + 0x6E));
 }
 extern "C" void d2_native_map_click(int x, int y) { map_clicked.store(now_ms()); map_click.store(1u << 31 | (uint32_t)(x & 0xFFF) << 12 | (uint32_t)(y & 0xFFF), std::memory_order_release); }
+extern "C" int d2_native_targets(void) { const uint64_t v = targets_seen.load(std::memory_order_relaxed); return v && now_ms() - v < 100; }
+/* Japan confirms with circle and cancels with cross: the game's own choice. */
+extern "C" int d2_native_swapped(void) { return swapped.load(std::memory_order_relaxed); }
 extern "C" int d2_native_map_answer(void) { return map_answer.exchange(0); }
 
 extern "C" unsigned d2_native_button_at(int x, int y)
