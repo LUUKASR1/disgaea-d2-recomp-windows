@@ -20,12 +20,13 @@ conectado nessa porta e a janela do jogo tem foco.
 | 1 / 2 | L2 / R2 |
 | Enter / Tab | START / SELECT |
 
-### Mouse e opções dentro do jogo (versão americana 1.40)
+### Mouse e opções dentro do jogo
 
 As opções ficam no próprio jogo: menu → **Settings** → **□ Tela e Controles**, com as páginas Tela, Imagem,
 Controles, Sistema, Trapaças, Personagem e Troféus (L1/R1 troca de página). As teclas são escolhidas em
-**Controles**: confirme na ação e aperte a nova tecla; Esc cancela. Nas versões europeia e japonesa as opções
-continuam no painel **F1**.
+**Controles**: confirme na ação e aperte a nova tecla; Esc cancela. Vale para as versões americana e europeia. Na
+japonesa, o launcher procura esses menus no seu executável ao compilar; se não achar todos, as opções ficam no
+painel **F1**, que continua funcionando em todas.
 
 | Mouse | O que faz |
 | --- | --- |
@@ -37,7 +38,7 @@ continuam no painel **F1**.
 | Botão do meio | Triângulo (menu) |
 | Botões laterais | L1 / R1 |
 
-Ao escolher o alvo de um ataque, clique no nome dele na lista à direita (clicar no inimigo no mapa ainda não o escolhe).
+Ao escolher o alvo de um ataque, clique nele no mapa ou no nome dele na lista à direita.
 
 Usar o teclado ou o controle traz o dedo de volta e esconde a seta. Em **Ícones dos Botões**, "Auto" mostra os
 botões do aparelho em uso (as teclas mostradas são as que você escolheu).
@@ -61,14 +62,15 @@ port and the game window has focus.
 | 1 / 2 | L2 / R2 |
 | Enter / Tab | START / SELECT |
 
-### Mouse and in-game options (US version 1.40)
+### Mouse and in-game options
 
 Options live in the game: menu → **Settings** → **□ Display and Controls**, with the pages Display, Image, Controls,
-System, Cheats, Character and Trophies (L1/R1 turns the page). Keys are chosen in **Controls**. The European and
-Japanese versions keep the **F1** panel.
+System, Cheats, Character and Trophies (L1/R1 turns the page). Keys are chosen in **Controls**. This is for the US and
+European versions. For the Japanese one the launcher looks for these menus in your executable while it compiles; if it
+does not find them all, the options stay in the **F1** panel, which still works on every version.
 
 Point at a line to light it, left click confirms, right click goes back, the wheel moves up and down, the middle
 button is Triangle and the side buttons are L1/R1. On the battle map a click takes the cursor to that square and a
 click on the cursor's own square confirms. Dragging with the left button is the stick; with the right one, sideways, it turns the camera; on the map the wheel is the zoom.
-To choose the target of an attack, click its name in the list on the right (clicking the enemy on the map does not choose it yet).
+To choose the target of an attack, click it on the map or click its name in the list on the right.
 Using the keyboard or a controller brings the game's hand back.

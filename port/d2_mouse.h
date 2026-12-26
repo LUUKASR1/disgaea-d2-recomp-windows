@@ -21,6 +21,7 @@ struct Hand {
     int x, y;
     int left = 0, top = 0, right = 0, bottom = 0;   // the window it is in; right 0 = not known
     void within(int bx, int by, int w, int h) { left = bx; top = by; right = bx + w; bottom = by + h; }
+    bool outside(int px, int py) const { return right && (px < left || px > right || py < top || py > bottom); }
 };
 struct Output { uint32_t buttons, sticks; };
 
@@ -89,13 +90,14 @@ public:
 
 private:
     enum Phase { IDLE, HOLD, GAP };
-    static constexpr int kNudge = 6, kDrag = 14, kReach = 90, kTurn = 60, kTurnAgain = 220, kRowMiddle = 14, kLeftOfHand = 70, kRightOfHand = 640, kQueue = 6, kBeside = 40, kOver = 6, kLines = 60;
+    static constexpr int kNudge = 6, kDrag = 14, kReach = 90, kTurn = 60, kTurnAgain = 220, kRowMiddle = 14, kLeftOfHand = 70, kRightOfHand = 640, kQueue = 6, kBeside = 40, kOver = 6, kLines = 70, kPicture = 120;
     static constexpr uint64_t kHold = 50, kGap = 30, kForget = 2500;
 
-    /* The pointer is not on the menu the hand is in. */
+    /* The pointer is not on the menu the hand is in. In the list of characters the hand is on a portrait with a frame
+     * of its own (84 x 84) in a line with another (396 x 62): neither is the menu. */
     bool away(const Hand& h) const
     {
-        if (!h.right) return mx < h.x - kLeftOfHand || mx > h.x + kRightOfHand;
+        if (!h.right || h.right - h.left < kPicture) return mx < h.x - kLeftOfHand || mx > h.x + kRightOfHand;
         if (mx < h.left - kBeside || mx > h.right + kBeside) return true;
         return h.bottom - h.top >= kLines && (my < h.top - kOver || my > h.bottom + kOver);   // lower than two lines: a frame of one line, say nothing
     }

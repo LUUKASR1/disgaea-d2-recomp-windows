@@ -141,7 +141,7 @@ def main():
         run('cmake', '-S', root / 'port', '-B', build, '-G', 'Ninja',
             '-DCMAKE_BUILD_TYPE=Release', *compiler_options,
             '-DCMAKE_SUPPRESS_REGENERATION=ON', '-DD2_ENABLE_ISO_VFS=' + ('ON' if args.iso_vfs else 'OFF'),
-            '-DD2_GAME_VERSION=' + profile['game'],
+            '-DD2_GAME_VERSION=' + profile['game'], '-DD2_ELF=' + local_elf.as_posix(),
             '-DPS3RECOMP_DIR=' + sdk.as_posix(), '-DPython3_EXECUTABLE=' + Path(sys.executable).as_posix(),
             '-DD2_JSON_INCLUDE_DIR=' + include.as_posix(), '-DRECOMP_DIR=' + (generated / profile['recomp']).as_posix(),
             '-DD2_OUT_DIR=' + (generated / profile['out']).as_posix(), '-DSPU_DIR=' + (generated / profile['spu']).as_posix(),

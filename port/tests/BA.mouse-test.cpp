@@ -74,6 +74,17 @@ int main()
         run(100); c.move(633, 306, now); run(1500); CHECK(ask.row == 0 && ask.confirms == 0);
         c.left(true, 633, 306, true, now); c.left(false, 633, 306, true, now); run(500); CHECK(ask.confirms == 1 && ask.confirmed_row == 0);
     }
+    for (int narrow = 0; narrow < 2; narrow++) {   // the list of characters: the only window known is the portrait's, or the line's
+        Menu m{5, 0, 72, 68, 60}; Control c; uint64_t now = 1000;
+        auto hand = [&] { Hand h = m.hand(); if (narrow) h.within(80, h.y - 25, 84, 84); else h.within(90, h.y - 21, 396, 62); return h; };
+        auto run = [&](int time) { for (int t = 0; t < time; t += 16) { now += 16; m.frame(c.tick(now, hand()).buttons); } };
+        run(100);
+        for (int to : {1, 4, 2, 0}) {
+            const int y = 72 + to * 68 + 14, n = m.confirms;
+            c.move(300, y, now); run(2400); CHECK(m.row == to && m.confirms == n);
+            c.left(true, 300, y, true, now); c.left(false, 300, y, true, now); run(500); CHECK(m.confirms == n + 1 && m.confirmed_row == to);
+        }
+    }
     {   // no menu: click confirms, drag is the stick and not a click
         Menu m{1, 0, 0, 1, 0}; m.open = false; Control c; uint64_t now = 1000; Output o{};
         auto run = [&](int time) { for (int t = 0; t < time; t += 16) { now += 16; o = c.tick(now, m.hand()); m.frame(o.buttons); } };
@@ -89,6 +100,20 @@ int main()
         c.right(true, 640, 360);
         for (int x = 640; x >= 300; x -= 10) { c.move(x, 360, now); run(16); }
         c.right(false, 300, 360); run(300); CHECK(m.turns == 1);          // two the other way
+    }
+    {   // a list of targets beside the map: a click on the map is handed over, one on the list confirms its line
+        Menu m{6, 0, 103, 34, 754}; Control c; uint64_t now = 1000;
+        auto hand = [&] { Hand h = m.hand(); h.within(744, 100, 446, 218); return h; };
+        auto run = [&](int time) { for (int t = 0; t < time; t += 16) { now += 16; m.frame(c.tick(now, hand()).buttons); } };
+        auto click = [&](int x, int y) {
+            c.move(x, y, now); c.left(true, x, y, hand().seen, now);
+            const bool target = hand().outside(x, y), map = c.left(false, x, y, hand().seen && !target, now, target);
+            run(2400); return map;
+        };
+        run(100);
+        CHECK(click(400, 300)); CHECK(m.moves == 0 && m.confirms == 0);
+        CHECK(!click(900, 103 + 3 * 34 + 14)); CHECK(m.confirms == 1 && m.confirmed_row == 3);
+        CHECK(!m.hand().outside(400, 300));   // no window known: never the map
     }
     std::printf(failed ? "%d failures\n" : "mouse ok\n", failed);
     return failed != 0;
