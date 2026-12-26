@@ -68,10 +68,10 @@
 </td><td width="50%" valign="top">
 
 **📱 Android**
-1. No launcher do Windows: **Arquivos e suporte → Preparar núcleo Android** (gera o `libd2core.so` do **seu** jogo).
+1. No launcher do Windows: **Arquivos e suporte → Preparar núcleo Android** (gera um `.zip` a partir do **seu** jogo).
 2. Instale o APK de [Releases](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest).
 3. Copie para **Download** no aparelho o `.zip` gerado pelo launcher (núcleo, `EBOOT.elf` e atualização) e a sua ISO descriptografada ou a pasta do jogo. No app, use **Escolher núcleo** com o `.zip` e **Escolher jogo** com a ISO ou a pasta. O `.zip` é feito da sua cópia: não compartilhe.
-4. No app: **Escolher núcleo** → `libd2core.so` → **JOGAR**.
+4. Quando aparecer **Jogo: pronto**, toque em **JOGAR**.
 
 </td></tr>
 </table>
@@ -150,7 +150,7 @@ Nasceu da paixão por Disgaea, em especial **Disgaea D2**, e é uma aventura de 
 
 **Quick start — Windows.** Download the installer or portable ZIP from [Releases](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest), open the launcher, pick **your** ISO or game folder (US also needs the 1.40 update PKG), let the first preparation build the game on your PC, then press **PLAY**.
 
-**Quick start — Android.** Build `libd2core.so` from your own game with the Windows launcher (**Files and support → Prepare Android core**), install the APK from [Releases](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest), copy your game folder (with `PS3_GAME`) to `Android/data/org.disgaead2.port/files/game`, pick the core in the app and press **PLAY**.
+**Quick start — Android.** Build the core `.zip` from your own game with the Windows launcher (**Files and support → Prepare Android core**), install the APK from [Releases](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest), copy that `.zip` and your decrypted ISO or game folder to **Download** on the device, then in the app use **Choose core** (the `.zip`), **Choose game** (the ISO or the folder) and press **PLAY**. The `.zip` is made from your copy of the game: do not share it.
 
 **Help.** Open an [issue](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/issues) with your log and a screenshot if possible. Pull requests are welcome.
 
