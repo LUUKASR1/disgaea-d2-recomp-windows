@@ -79,6 +79,10 @@ class StaticInitializers(unittest.TestCase):
                 + function('00010100', first) + function('00010200', second, limit, first)
                 + function('00010300', first, limit, second, size=100), encoding='utf-8')
             self.assertEqual(core.static_initializers(folder), ['0009F8A8'])
+            # as the lifter writes it on Windows: an em dash in a comment is one byte there
+            lifted = next(Path(folder).glob('*.cpp'))
+            lifted.write_bytes(b'/* lifted \x97 do not edit */\r\n' + lifted.read_bytes())
+            self.assertEqual(core.static_initializers(folder), ['0009F8A8'])
 
 
 if __name__ == '__main__':
