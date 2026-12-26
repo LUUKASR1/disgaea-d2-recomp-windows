@@ -2,6 +2,7 @@
 TROPHY.TRP (nothing is shipped), and holds the texts of the cheats window and trophy pop-up. No GUI code here (see
 companion_gui.py), so everything in this file can be tested without a display."""
 import base64
+import html
 import os
 import re
 import struct
@@ -208,7 +209,7 @@ def _int(value):
 class TrophyEntry:
     def __init__(self, name='', grade='', icon=None):
         self.name, self.grade, self.icon = name, grade, icon   # icon: PNG bytes or None
-        self.detail, self.hidden = '', False
+        self.detail, self.hidden, self.group, self.platinum = '', False, 0, -1   # group 0: the game itself, 1...: add-ons
 
 
 def builtin_entry(trophy_id):
@@ -233,12 +234,16 @@ class TrophyInfo:
         self.path = None
         self.files = {}
         self.entries = {}
+        self.groups = {}
+        self.title = ''
         self.loaded = False
 
     def load(self, game_root=None, extra=None):
         self.loaded = True
         self.files.clear()
         self.entries.clear()
+        self.groups.clear()
+        self.title = ''
         self.path = find_trp(game_root) if game_root else None
         if self.path is None and extra and os.path.isfile(extra):
             self.path = extra
@@ -247,13 +252,19 @@ class TrophyInfo:
         try:
             with open(self.path, 'rb') as f:
                 head = f.read(0x60)
-                if len(head) < 0x60 or struct.unpack('>I', head[:4])[0] != 0x00DCA24D:
+                if len(head) < 0x60 or struct.unpack('>I', head[:4])[0] != 0xDCA24D00:
                     self.path = None
                     return False
                 count, size = struct.unpack('>II', head[0x10:0x18])
                 if not 0 < count <= 2000 or size < 0x40:
                     self.path = None
                     return False
+                # The list starts right after the header, whose size changed between versions of the format (D2 has the short one).
+                for start in (0x40, 0x60):
+                    f.seek(start)
+                    if re.match(rb'[\w.]+\.(SFM|PNG)\0', f.read(32), re.IGNORECASE):
+                        break
+                f.seek(start)
                 table = f.read(count * size)
                 for i in range(count):
                     row = table[i * size:(i + 1) * size]
@@ -279,7 +290,14 @@ class TrophyInfo:
         return f.read(at[1])
 
     def _parse(self, xml):
-        for match in re.finditer(r'<trophy\s+([^>/]*(?:"[^"]*"[^>/]*)*)>(.*?)</trophy>', xml, re.DOTALL):
+        title = re.search(r'<title-name[^>]*>(.*?)</title-name>', xml, re.DOTALL)
+        if title and not self.title:
+            self.title = ' '.join(clean_xml(title.group(1)).split())
+        for ident, body in re.findall(r'<group\s+id="(\d+)"[^>]*>(.*?)</group>', xml, re.DOTALL):
+            name = re.search(r'<name[^>]*>(.*?)</name>', body, re.DOTALL)
+            if name:
+                self.groups.setdefault(int(ident), ' '.join(clean_xml(name.group(1)).split()))
+        for match in re.finditer(r'<trophy\s+([^>]*)>(.*?)</trophy>', xml, re.DOTALL):
             attrs, body = match.group(1), match.group(2)
             ident = re.search(r'\bid="(\d+)"', attrs)
             if not ident:
@@ -293,9 +311,24 @@ class TrophyInfo:
                 entry.name = clean_xml(name.group(1))
             detail = re.search(r'<detail[^>]*>(.*?)</detail>', body, re.DOTALL)
             if detail and not entry.detail:
-                entry.detail = ' '.join(clean_xml(detail.group(1)).split())
+                entry.detail = '\n'.join(line.strip() for line in clean_xml(detail.group(1)).splitlines() if line.strip())
+            group, platinum = re.search(r'\bgid="(\d+)"', attrs), re.search(r'\bpid="(-?\d+)"', attrs)
+            if group:
+                entry.group = int(group.group(1))
+            if platinum:
+                entry.platinum = int(platinum.group(1))
             if re.search(r'\bhidden="yes"', attrs):
                 entry.hidden = True
+
+    def member(self, name):
+        """Bytes of a file of the TROPHY.TRP, or None."""
+        if not self.path:
+            return None
+        try:
+            with open(self.path, 'rb') as f:
+                return self._read(f, name)
+        except OSError:
+            return None
 
     def get(self, trophy_id):
         entry = self.entries.get(trophy_id)
@@ -323,8 +356,7 @@ class TrophyInfo:
 
 
 def clean_xml(raw):
-    return (raw.replace('<![CDATA[', '').replace(']]>', '').replace('&amp;', '&').replace('&lt;', '<')
-            .replace('&gt;', '>').replace('&quot;', '"').replace('&apos;', "'").strip())
+    return html.unescape(raw.replace('<![CDATA[', '').replace(']]>', '')).strip()
 
 
 def find_trp(root, max_depth=6):

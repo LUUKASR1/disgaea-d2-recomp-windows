@@ -40,6 +40,8 @@ static int d2_native_page_open_none() { return 0; }
 #define d2_native_take_action(out) 0
 #define d2_native_pointer(on, x, y) ((void)0)
 #define d2_native_map() 0
+#define d2_native_camera() 0
+#define d2_native_zoom(steps) ((void)(steps))
 #define d2_native_map_click(x, y) ((void)0)
 #define d2_native_map_answer() 0
 #define d2_native_hand(x, y) ((void)(x), (void)(y), 0)
@@ -1813,8 +1815,6 @@ static void trophies_refresh()
     const char* trp = getenv("D2_TROPHY_TRP");
     const char* data = getenv("PS3_GAMEDATA_ROOT");
     trophies = d2_trophy_list_read(trp ? trp : "", (data && *data ? std::string(data) : std::string("gamedata")) + "/trophies");
-    // what is still missing comes first, each group in the game's order
-    std::stable_sort(trophies.begin(), trophies.end(), [](const D2TrophyEntry& a, const D2TrophyEntry& b) { return a.earned < b.earned; });
 }
 
 /* The game draws a string byte by byte: ASCII punctuation that its texts never use goes in as full width. */
@@ -1952,10 +1952,10 @@ static void native_fill(D2NativePage& p)
         snprintf(p.title, sizeof p.title, "%s  %ld／%zu  %d％", N("Troféus", "Trophies"), earned, trophies.size(), d2_trophy_percent(trophies));
         for (const D2TrophyEntry& e : trophies) {
             const char* grade = e.grade == 'P' ? N("Platina", "Platinum") : e.grade == 'G' ? N("Ouro", "Gold") : e.grade == 'S' ? N("Prata", "Silver") : N("Bronze", "Bronze");
-            const bool secret = e.hidden && !e.earned;
-            const std::string name = secret ? std::string(N("Troféu Oculto", "Hidden Trophy")) : e.name.empty() ? std::string(N("Troféu ", "Trophy ")) + std::to_string(e.id) : game_text(e.name, 90);
+            // nearly every trophy of the game is marked as hidden: a list that hides them would say nothing
+            const std::string name = e.name.empty() ? std::string(N("Troféu ", "Trophy ")) + std::to_string(e.id) : game_text(e.name, 90);
             add(A_NONE, (e.earned ? "★ " : "☆ ") + name, grade,
-                secret ? N("Continue jogando para descobrir．", "Keep playing to find out．") : game_text(e.detail, 190), false, false);
+                game_text(e.detail.substr(0, e.detail.find('\n')), 190), false, false);
         }
         break;
     }
@@ -2129,14 +2129,17 @@ static bool mouse_message(UINT m, WPARAM w, LPARAM l)
         ReleaseCapture();
         if (mouse.left(false, x, y, mouse_hand().seen, now, d2_native_map() != 0)) d2_native_map_click(x, y);
         return true;
-    case WM_RBUTTONDOWN: case WM_RBUTTONDBLCLK: SetCapture(game); mouse.right(true, x, y); return true;
+    case WM_RBUTTONDOWN: case WM_RBUTTONDBLCLK: SetCapture(game); mouse.right(true, x, y, mouse_hand().seen); return true;
     case WM_RBUTTONUP: ReleaseCapture(); mouse.right(false, x, y); return true;
     case WM_MBUTTONDOWN: mouse.press(d2mouse::TRIANGLE); return true;
     case WM_XBUTTONDOWN: mouse.press(HIWORD(w) == XBUTTON1 ? d2mouse::L1 : d2mouse::R1); return true;
     case WM_MOUSEWHEEL: {
         static int rest = 0;
         rest += (short)HIWORD(w);
-        mouse.wheel(rest / WHEEL_DELTA);
+        if (const int steps = rest / WHEEL_DELTA) {
+            if (d2_native_camera() && !mouse_hand().seen) d2_native_zoom(steps);   // on the map: distance of the camera
+            else mouse.wheel(steps);
+        }
         rest %= WHEEL_DELTA;
         return true;
     }

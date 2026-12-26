@@ -32,8 +32,8 @@ continuam no painel **F1**.
 | Mover | A linha apontada fica destacada (a seta substitui o dedo do jogo) |
 | Botão esquerdo | Confirma; no mapa, leva o cursor ao quadrado; no quadrado do cursor, confirma |
 | Arrastar com o esquerdo | Direcional: anda e move o cursor |
-| Botão direito | Volta; arrastando, gira a câmera |
-| Roda | Sobe e desce |
+| Botão direito | Volta; arrastando de lado, gira a câmera um quarto de volta |
+| Roda | Sobe e desce; no mapa, aproxima e afasta a câmera |
 | Botão do meio | Triângulo (menu) |
 | Botões laterais | L1 / R1 |
 
@@ -67,5 +67,5 @@ Japanese versions keep the **F1** panel.
 
 Point at a line to light it, left click confirms, right click goes back, the wheel moves up and down, the middle
 button is Triangle and the side buttons are L1/R1. On the battle map a click takes the cursor to that square and a
-click on the cursor's own square confirms. Dragging with the left button is the stick; with the right one, the camera.
+click on the cursor's own square confirms. Dragging with the left button is the stick; with the right one, sideways, it turns the camera; on the map the wheel is the zoom.
 Using the keyboard or a controller brings the game's hand back.

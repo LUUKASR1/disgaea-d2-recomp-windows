@@ -831,7 +831,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     page = bodies['Troféus']
     heading(page, 'RUMO À PLATINA', 'Troféus', 'O que você já conquistou e o que falta. A lista acompanha o jogo enquanto você joga.')
     from trophy_page import TrophyPage
-    trophy_page = TrophyPage(ui, app, page, translate, home, lambda: config, card, label, choice, switch, lambda: active_page[0] == 'Troféus')
+    trophy_page = TrophyPage(ui, app, page, translate, home, lambda: config, card, label, choice, lambda: active_page[0] == 'Troféus')
     page_hooks.append(trophy_page.opened)
     trophies = card(page)
     label(trophies, 'Recomeçar', 13, GOLD, True)

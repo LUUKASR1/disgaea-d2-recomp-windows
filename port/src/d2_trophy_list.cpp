@@ -8,7 +8,7 @@
 #include <map>
 
 namespace {
-constexpr int KNOWN = 74;   // trophies in Disgaea D2, for a list without its TROPHY.TRP
+constexpr int KNOWN = 74, BASE = 56;   // trophies in Disgaea D2 and those before the add-ons, for a list without its TROPHY.TRP
 
 uint64_t big(const uint8_t* p, int n) { uint64_t v = 0; for (int i = 0; i < n; i++) v = v << 8 | p[i]; return v; }
 
@@ -21,12 +21,13 @@ std::string read_all(const std::filesystem::path& path)
 /* One text file out of the archive. */
 std::string member(const std::string& trp, const char* wanted)
 {
-    if (trp.size() < 0x60) return {};
+    if (trp.size() < 0x80) return {};
     const uint8_t* d = (const uint8_t*)trp.data();
     const uint64_t count = big(d + 0x10, 4), row = big(d + 0x14, 4);
-    if (big(d, 4) != 0x00DCA24D || count > 2000 || row < 0x40 || 0x60 + count * row > trp.size()) return {};
+    const uint64_t start = d[0x40] ? 0x40 : 0x60;   // the header grew in later versions of the format; D2 has the short one
+    if (big(d, 4) != 0xDCA24D00 || count > 2000 || row < 0x40 || start + count * row > trp.size()) return {};
     for (uint64_t i = 0; i < count; i++) {
-        const uint8_t* e = d + 0x60 + i * row;
+        const uint8_t* e = d + start + i * row;
         char name[33] = {};
         std::memcpy(name, e, 32);
         const uint64_t at = big(e + 0x20, 8), size = big(e + 0x28, 8);
@@ -44,10 +45,11 @@ std::string between(const std::string& s, const char* open, const char* close)
     const size_t b = s.find(close, a);
     if (b == std::string::npos) return {};
     std::string t = s.substr(a + 1, b - a - 1);
-    static const char* const swap[][2] = {{"<![CDATA[", ""}, {"]]>", ""}, {"&lt;", "<"}, {"&gt;", ">"}, {"&quot;", "\""}, {"&apos;", "'"}, {"&amp;", "&"}};
+    static const char* const swap[][2] = {{"<![CDATA[", ""}, {"]]>", ""}, {"&lt;", "<"}, {"&gt;", ">"}, {"&quot;", "\""}, {"&apos;", "'"}, {"&#x0a;", "\n"}, {"&#x0A;", "\n"}, {"&#10;", "\n"}, {"&amp;", "&"}};
     for (auto& w : swap)
         for (size_t at = 0; (at = t.find(w[0], at)) != std::string::npos; at += std::strlen(w[1])) t.replace(at, std::strlen(w[0]), w[1]);
-    for (char& c : t) if (c == '\n' || c == '\r' || c == '\t') c = ' ';
+    for (char& c : t) if (c == '\r' || c == '\t') c = ' ';
+    while (!t.empty() && (t.back() == '\n' || t.back() == ' ')) t.pop_back();
     return t;
 }
 
@@ -76,11 +78,17 @@ std::vector<D2TrophyEntry> d2_trophy_list_read(const std::string& path, const st
             D2TrophyEntry& e = found[std::atoi(id.c_str())];
             if (!grade.empty()) e.grade = grade[0];
             if (attribute(tag, "hidden") == "yes") e.hidden = true;
+            if (const std::string gid = attribute(tag, "gid"); !gid.empty()) e.group = std::atoi(gid.c_str());
+            if (const std::string pid = attribute(tag, "pid"); !pid.empty()) e.platinum = std::atoi(pid.c_str());
             if (e.name.empty()) e.name = between(body, "<name", "</name>");
             if (e.detail.empty()) e.detail = between(body, "<detail", "</detail>");
         }
     }
-    if (found.empty()) for (int i = 0; i < KNOWN; i++) found[i];
+    if (found.empty())
+        for (int i = 0; i < KNOWN; i++) {
+            found[i].grade = i ? 'B' : 'P';
+            if (i > 0 && i < BASE) found[i].platinum = 0;
+        }
     std::error_code error;
     for (std::filesystem::directory_iterator it(std::filesystem::path(progress_dir), error), last; !error && it != last; it.increment(error)) {
         if (it->path().extension() != ".json") continue;
@@ -96,6 +104,19 @@ std::vector<D2TrophyEntry> d2_trophy_list_read(const std::string& path, const st
     std::vector<D2TrophyEntry> list;
     for (auto& e : found) { e.second.id = e.first; list.push_back(e.second); }
     return list;
+}
+
+int d2_trophy_platinum_due(const std::vector<D2TrophyEntry>& list, int now)
+{
+    for (const D2TrophyEntry& p : list) {
+        if (p.grade != 'P' || p.earned) continue;
+        int needed = 0;
+        bool all = true;
+        for (const D2TrophyEntry& e : list)
+            if (e.platinum == p.id) { needed++; all = all && (e.earned || e.id == now); }
+        if (needed && all) return p.id;
+    }
+    return -1;
 }
 
 int d2_trophy_percent(const std::vector<D2TrophyEntry>& list)

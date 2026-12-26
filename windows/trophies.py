@@ -50,9 +50,9 @@ def load_info(home, config, language):
     return info
 
 
-def percent(info, earned):
-    """0..100 towards the platinum, each trophy weighted by its grade."""
-    points = {ident: POINTS.get(info.get(ident).grade, POINTS['B']) for ident in range(info.count())}
+def percent(info, earned, among=None):
+    """0..100 of the trophies in `among` (all of them by default), each weighted by its grade."""
+    points = {ident: POINTS.get(info.get(ident).grade, POINTS['B']) for ident in (range(info.count()) if among is None else among)}
     total = sum(points.values())
     return sum(points.get(ident, 0) for ident in earned) * 100 // total if total else 0
 

@@ -7,7 +7,7 @@ using namespace d2mouse;
 
 struct Menu {
     int rows, row, top, step, x; bool open = true;
-    uint32_t last = 0; int confirms = 0, cancels = 0, moves = 0, confirmed_row = -1;
+    int turns = 0; uint32_t last = 0; int confirms = 0, cancels = 0, moves = 0, confirmed_row = -1;
     std::vector<int> shown;   // what was drawn in the last frames
     void frame(uint32_t buttons)
     {
@@ -16,6 +16,8 @@ struct Menu {
         if (down & DOWN) { row = (row + 1) % rows; moves++; }
         if (down & CROSS) { confirms++; confirmed_row = row; }
         if (down & CIRCLE) cancels++;
+        if (down & L1) turns--;
+        if (down & R1) turns++;
         shown.push_back(top + row * step);
         if (shown.size() > 3) shown.erase(shown.begin());
     }
@@ -57,8 +59,14 @@ int main()
         c.left(true, 640, 360, false, now); c.move(740, 360, now); run(50);
         CHECK((o.sticks & 0xFF) == 255 && ((o.sticks >> 8) & 0xFF) == 128 && (o.sticks >> 16) == 0x8080);
         c.left(false, 740, 360, false, now); run(300); CHECK(o.sticks == kCentred && m.confirms == 1);
-        c.right(true, 640, 360); c.move(640, 300, now); run(50); CHECK((o.sticks >> 24) < 60 && (o.sticks & 0xFFFF) == 0x8080);
-        c.right(false, 640, 300); run(200); CHECK(m.cancels == 0 && o.sticks == kCentred);
+        m.turns = 0;
+        c.right(true, 640, 360);
+        for (int x = 640; x <= 760; x += 10) { c.move(x, 360, now); run(16); }
+        c.right(false, 760, 360); run(300);
+        CHECK(m.turns == -1 && m.cancels == 0 && o.sticks == kCentred);   // one quarter turn, and no "back"
+        c.right(true, 640, 360);
+        for (int x = 640; x >= 300; x -= 10) { c.move(x, 360, now); run(16); }
+        c.right(false, 300, 360); run(300); CHECK(m.turns == 1);          // two the other way
     }
     std::printf(failed ? "%d failures\n" : "mouse ok\n", failed);
     return failed != 0;

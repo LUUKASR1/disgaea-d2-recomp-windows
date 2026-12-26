@@ -4,7 +4,7 @@
  * screen (src/d2_native_options.cpp). With the mouse over another line of that menu, this presses up or down until
  * the hand is there; a click then confirms. Without a hand on screen the left button confirms (talking, examining)
  * or, held and dragged, is the left stick: it walks and moves the map cursor. Right button: cancel, or the camera
- * when dragged. Wheel: up/down. Middle: triangle (menu). Side buttons: L1/R1.
+ * when dragged: a quarter turn (L1/R1) every now and then, as the game turns it. Wheel: up/down. Middle: triangle (menu). Side buttons: L1/R1.
  *
  * Coordinates are the game's own 1280x720. No Windows here: tests/BA.mouse-test.cpp runs it against a menu. */
 #pragma once
@@ -29,7 +29,11 @@ public:
         mx = x; my = y; moved = now;
         if (std::abs(x - at_x) + std::abs(y - at_y) >= kNudge) { at_x = x; at_y = y; }
         if (left_down && !left_drag && beyond(left_x, left_y) && !hand_at_press) left_drag = true;
-        if (right_down && !right_drag && beyond(right_x, right_y)) right_drag = true;
+        if (right_down && !right_drag && beyond(right_x, right_y)) { right_drag = true; turn_x = right_x; turned = false; }
+        if (right_drag && !hand_at_right && std::abs(x - turn_x) >= (turned ? kTurnAgain : kTurn)) {
+            push(x > turn_x ? L1 : R1);   // what is near follows the pointer
+            turn_x = x; turned = true;
+        }
     }
 
     /* True when the click was for the battle map: the caller asks the game which square it is. */
@@ -46,9 +50,9 @@ public:
         return false;
     }
 
-    void right(bool down, int x, int y)
+    void right(bool down, int x, int y, bool hand = false)
     {
-        if (down) { right_down = true; right_drag = false; right_x = x; right_y = y; mx = x; my = y; return; }
+        if (down) { right_down = true; hand_at_right = hand; right_drag = false; right_x = x; right_y = y; mx = x; my = y; return; }
         if (right_down && !right_drag) { clicked = false; push(CIRCLE); }
         right_down = right_drag = false;
     }
@@ -65,7 +69,6 @@ public:
     {
         Output out = {0, kCentred};
         if (left_drag) out.sticks = (out.sticks & 0xFFFF0000u) | stick(left_x, left_y);
-        if (right_drag) out.sticks = (out.sticks & 0x0000FFFFu) | stick(right_x, right_y) << 16;
         const bool moved_on = phase == HOLD && last_dir && hand.seen && hand.y != before;   // the menu already took the press
         if (phase == HOLD && (now >= until || moved_on)) { phase = GAP; until = now + kGap; }
         if (phase == GAP && now >= until) phase = IDLE;
@@ -81,7 +84,7 @@ public:
 
 private:
     enum Phase { IDLE, HOLD, GAP };
-    static constexpr int kNudge = 6, kDrag = 14, kReach = 90, kRowMiddle = 14, kLeftOfHand = 70, kRightOfHand = 640, kQueue = 6;
+    static constexpr int kNudge = 6, kDrag = 14, kReach = 90, kTurn = 60, kTurnAgain = 220, kRowMiddle = 14, kLeftOfHand = 70, kRightOfHand = 640, kQueue = 6;
     static constexpr uint64_t kHold = 50, kGap = 30, kForget = 2500;
 
     bool beyond(int x, int y) const { return std::abs(mx - x) + std::abs(my - y) >= kDrag; }
@@ -122,8 +125,8 @@ private:
     int mx = 0, my = 0, at_x = -9999, at_y = -9999;
     uint64_t moved = 0, until = 0;
     bool follow = false, clicked = false;
-    bool left_down = false, left_drag = false, right_down = false, right_drag = false, hand_at_press = false;
-    int left_x = 0, left_y = 0, right_x = 0, right_y = 0;
+    bool left_down = false, left_drag = false, right_down = false, right_drag = false, hand_at_press = false, hand_at_right = false, turned = false;
+    int left_x = 0, left_y = 0, right_x = 0, right_y = 0, turn_x = 0;
     int last_dir = 0, before = 0, tries = 0, row = 0;
     uint32_t queue[kQueue] = {}, button = 0;
     int queued = 0;

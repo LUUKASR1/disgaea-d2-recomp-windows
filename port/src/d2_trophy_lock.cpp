@@ -7,6 +7,7 @@
  * from a "trophylock=1" line in d2_android.cfg in the working directory (Android app), re-read every couple of seconds. */
 #include "ppu_recomp.h"
 #include "ps3emu/nid.h"
+#include "d2_trophy_list.h"
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -79,7 +80,18 @@ void unlock_trophy(ppu_context* ctx)
     }
     const int32_t result = sceNpTrophyUnlockTrophy(context, handle, trophy,
                                                    reinterpret_cast<int32_t*>(uintptr_t(platinum)));
-    if (result == 0) push_event(0, trophy);   // newly recorded (already-unlocked and error results show nothing)
+    if (result == 0) {   // newly recorded (already-unlocked and error results show nothing)
+        push_event(0, trophy);
+        const char* trp = std::getenv("D2_TROPHY_TRP");
+        const char* data = std::getenv("PS3_GAMEDATA_ROOT");
+        const int due = d2_trophy_platinum_due(d2_trophy_list_read(trp ? trp : "", (data && *data ? std::string(data) : std::string("gamedata")) + "/trophies"), trophy);
+        if (due >= 0 && sceNpTrophyUnlockTrophy(context, handle, due, nullptr) == 0) {
+            std::printf("[d2] platinum trophy #%d earned\n", due);
+            std::fflush(stdout);
+            push_event(0, due);
+            if (platinum) vm_write32(platinum, uint32_t(due));
+        }
+    }
     ctx->gpr[3] = uint32_t(result);
 }
 } // namespace

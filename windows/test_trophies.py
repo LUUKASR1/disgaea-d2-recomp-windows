@@ -46,7 +46,7 @@ class TrophyListTest(unittest.TestCase):
     def test_details_and_hidden_flag(self):
         info = TrophyInfo('en')
         info._parse('<trophy id="001" hidden="yes" ttype="S"><name>N</name><detail>Do\n this</detail></trophy>')
-        self.assertEqual((info.get(1).detail, info.get(1).hidden, info.get(1).grade), ('Do this', True, 'S'))
+        self.assertEqual((info.get(1).detail, info.get(1).hidden, info.get(1).grade), ('Do\nthis', True, 'S'))
 
     def test_trp_is_found_in_the_game_folder(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -7,6 +7,7 @@ SWITCH = (44, 24)
 RADIO = (24, 24)
 NAV = (188, 38)
 ICON = 22
+CUP = 30             # trophy cups of the trophy page
 SEGMENT = (92, 30)
 BAR_HEIGHT = 46
 NAV_ICONS = ('home', 'news', 'video', 'pad', 'tools', 'folder', 'cup', 'sun', 'moon')
@@ -42,6 +43,8 @@ def _layout():
         put('icon-' + name, ICON, ICON)
     for name in NAV_ICONS:
         put('icon-%s-on' % name, ICON, ICON)
+    for grade in 'PGSB':
+        put('cup-' + grade, CUP, CUP)
     return boxes, (width, y + row)
 
 

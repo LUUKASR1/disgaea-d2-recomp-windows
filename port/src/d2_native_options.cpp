@@ -10,6 +10,9 @@
  * func_0005E798 tells the battle map's cursor which way to go, once per frame while it stands still; a click on a
  * square slides it there the way the game does (func_0001666C), and a click on its own square confirms.
  *
+ * func_000F1B34 is the camera's control (L1/R1 turn it a quarter, square with them changes its distance): the wheel
+ * changes the distance through the same function the game uses.
+ *
  * Addresses come from the 1.40 executable; other versions build without this file. */
 #include "ppu_recomp.h"
 #include "d2_native_options.h"
@@ -27,13 +30,20 @@
 void d2_original_0004ABC8(ppu_context*);
 void d2_original_0019BF58(ppu_context*);
 void d2_original_00049A70(ppu_context*);
+void d2_original_000F1B34(ppu_context*);
 void d2_original_0019AE90(ppu_context*);
+void d2_original_0019CBC4(ppu_context*);
+void d2_original_0019CF7C(ppu_context*);
 void d2_original_0019D904(ppu_context*);
 void d2_original_0019DC84(ppu_context*);
 void d2_original_0019DF10(ppu_context*);
 void d2_original_0005E798(ppu_context*);
 void func_0005A39C(ppu_context*);   // ground height at f1 = x, f2 = z; 0 where there is none
 void func_0001666C(ppu_context*);   // slide object r3 to f1, f2, f3 in f4 frames
+void func_000F0DCC(ppu_context*);   // the camera is turning
+void func_000F0DEC(ppu_context*);   // the camera is changing its distance
+void func_000F0E1C(ppu_context*);   // distance chosen
+void func_000F1240(ppu_context*);   // go to distance r3 in r4 frames
 extern "C" void d2_camera_ask(const float target[4]);
 extern "C" int d2_camera_get(float world_to_clip[16]);
 void func_0019BF58(ppu_context*);
@@ -92,6 +102,11 @@ std::atomic<uint64_t> map_seen{0}, map_clicked{0};
 std::atomic<uint32_t> map_click{0};            // 1 << 31 | x << 12 | y
 std::atomic<int> map_answer{0};
 struct Box { uint64_t seen; int x, y, w, h; };
+struct Text { uint64_t seen; int x, y; };
+Text texts[96];                                // where text was drawn lately, same thread
+unsigned text_next = 0;
+std::atomic<uint64_t> camera_seen{0};
+std::atomic<int> camera_zoom{0};
 Box boxes[48];                                 // windows drawn lately; only the thread that draws uses them
 unsigned box_next = 0;
 
@@ -155,6 +170,20 @@ void point_hand(int x, int y)
 void saw_box(int64_t x, int64_t y, int64_t w, int64_t h)
 {
     boxes[box_next++ % 48] = Box{now_ms(), (int)(int32_t)x, (int)(int32_t)y, (int)(int32_t)w, (int)(int32_t)h};
+}
+
+void saw_text(ppu_context* ctx)
+{
+    const uint32_t s = (uint32_t)ctx->gpr[8];
+    if (s && vm_read8(s) && !(vm_read8(s) == ' ' && !vm_read8(s + 1))) texts[text_next++ % 96] = Text{now_ms(), (int)(int32_t)ctx->gpr[4], (int)(int32_t)ctx->gpr[5]};
+}
+
+bool text_beside(int left, int right, int y)
+{
+    const uint64_t now = now_ms();
+    for (const Text& t : texts)
+        if (t.seen && now - t.seen <= 100 && t.x >= left && t.x < right && std::abs(t.y - y) <= 14) return true;
+    return false;
 }
 
 /* The smallest window drawn lately around that point. */
@@ -331,6 +360,8 @@ void run_page(ppu_context* ctx, Frame& f)
 }
 }
 
+void func_0019CBC4(ppu_context* ctx) { saw_text(ctx); d2_original_0019CBC4(ctx); }
+void func_0019CF7C(ppu_context* ctx) { saw_text(ctx); d2_original_0019CF7C(ctx); }
 void func_0019DF10(ppu_context* ctx) { saw_box(ctx->gpr[4], ctx->gpr[5], ctx->gpr[7], ctx->gpr[8]); d2_original_0019DF10(ctx); }
 void func_0019DC84(ppu_context* ctx) { saw_box(ctx->gpr[4], ctx->gpr[5], ctx->gpr[7], ctx->gpr[8]); d2_original_0019DC84(ctx); }
 void func_0019D904(ppu_context* ctx) { saw_box(ctx->gpr[4], ctx->gpr[5], ctx->gpr[7], ctx->gpr[8]); d2_original_0019D904(ctx); }
@@ -346,6 +377,10 @@ void func_0019BF58(ppu_context* ctx)
     const uint32_t l = (uint32_t)ctx->gpr[3];
     const Box* b = box_around(x + 14, y + 14);
     const int left = b ? b->x + 5 : x - 4, right = b ? b->x + b->w - 5 : x + 280;
+    if (!text_beside(left, right, y)) {   // an empty line, or a picture: nothing to light
+        if (active) d2_original_0019BF58(ctx);
+        return;
+    }
     Frame f(ctx);
     f.rect(l, left, y - 1, z + 1, right - left, 31, 255, 206, 96, active ? 56 : 26);
     if (active) f.rect(l, left, y - 1, z, 4, 31, 255, 206, 96, 128);
@@ -406,6 +441,26 @@ void func_0005E798(ppu_context* ctx)
     ctx->gpr[3] = (uint64_t)answer;
 }
 
+void func_000F1B34(ppu_context* ctx)
+{
+    camera_seen.store(now_ms(), std::memory_order_relaxed);
+    const int zoom = camera_zoom.exchange(0);
+    if (zoom) {
+        static const int first[5] = {0, 3, 7, 10, 13};   // groups of three distances, near to far
+        const int level = (int)vm_read32(CAMERA + 0x154);
+        Frame f(ctx);
+        const bool busy = (f.call(func_000F0DCC, {}) & 0xFF) || (f.call(func_000F0DEC, {}) & 0xFF);
+        for (int from : first) {
+            if (busy || level < from || level > from + 2) continue;
+            const int next = level - (zoom > 0 ? 1 : -1);
+            if (next < from || next > from + 2) break;
+            f.call(func_000F0E1C, {next});
+            f.call(func_000F1240, {next, 10});
+        }
+    }
+    d2_original_000F1B34(ctx);
+}
+
 /* Main menu: five icons in a zigzag at the right, chosen with up and down. */
 void func_00049A70(ppu_context* ctx)
 {
@@ -461,6 +516,9 @@ extern "C" void d2_native_pointer(int on, int x, int y)
     auto fit = [](int v, int most) { return (uint32_t)(v < 0 ? 0 : v > most ? most : v); };
     pointer.store(on ? 1u << 31 | fit(x, 1279) << 12 | fit(y, 719) : 0u, std::memory_order_relaxed);
 }
+
+extern "C" int d2_native_camera(void) { const uint64_t v = camera_seen.load(std::memory_order_relaxed); return v && now_ms() - v < 100; }
+extern "C" void d2_native_zoom(int steps) { camera_zoom.store(steps); }
 
 /* The cursor is not asked where to go while it slides: a click then waits for it. */
 extern "C" int d2_native_map(void)
