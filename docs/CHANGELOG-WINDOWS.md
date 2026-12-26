@@ -1,3 +1,7 @@
+# 1.0.62 — Núcleo Android volta a ser gerado no Windows
+
+- build_android_core.py: static_initializers() (1.0.61) lia o código gerado como UTF-8, mas no Windows o lifter grava na codificação do sistema: `UnicodeDecodeError: 'utf-8' codec can't decode byte 0x97`. Agora lê byte a byte (latin-1); o que importa ali é ASCII. O teste cobre o arquivo como o Windows o grava.
+
 # 1.0.61 — Opções e mouse dentro do jogo, aba Troféus
 
 - EUA 1.40: port/src/d2_native_options.cpp desenha sete páginas de opções no menu Settings com as funções do próprio jogo e trata o mouse (menus, mapa, zoom e giro da câmera). O painel F1 continua nas versões 100 e 130.
