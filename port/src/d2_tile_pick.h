@@ -63,12 +63,15 @@ public:
         along = along < 0 ? 0 : along > 1 ? 1 : along;
         const float ox = px - (fx + dx * along), oy = py - (fy + dy * along), reach = std::sqrt(length) * 0.6f + 12;
         const float off = std::sqrt(ox * ox + oy * oy) / reach;
-        if (off > 1 || (found >= 0 && off >= least)) return;
+        if (off > 1) return;
+        // One behind another: the head of the one in front would reach over the body of the other, so the nearer middle wins.
+        const float mx = px - (fx + dx * MIDDLE), my = py - (fy + dy * MIDDLE), far_off = mx * mx + my * my;
+        if (found >= 0 && far_off >= least) return;
         found = who;
-        least = off;
+        least = far_off;
     }
 private:
-    static constexpr float TALL = 22;
+    static constexpr float TALL = 22, MIDDLE = 0.55f;
     float px, py, least = 0;
 };
 

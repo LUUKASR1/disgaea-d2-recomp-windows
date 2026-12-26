@@ -4,10 +4,10 @@
 #include <initializer_list>
 using namespace d2tile;
 
-/* Camera above and behind `t`, turned by `yaw`, 45 degrees down. */
-static void camera(const float t[3], float yaw, float distance, float m[16])
+/* Camera above and behind `t`, turned by `yaw`, 45 degrees down (the battle's is 30, near 150 away). */
+static void camera(const float t[3], float yaw, float distance, float m[16], float down = 0.785398f)
 {
-    const float p = 0.785398f, f[3] = {std::sin(yaw) * std::cos(p), -std::sin(p), std::cos(yaw) * std::cos(p)};
+    const float p = down, f[3] = {std::sin(yaw) * std::cos(p), -std::sin(p), std::cos(yaw) * std::cos(p)};
     const float r[3] = {std::cos(yaw), 0, -std::sin(yaw)};
     const float u[3] = {f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]};
     float e[3];
@@ -64,6 +64,32 @@ int main()
         }
         project(m, 30, 0, 114, &sx, &sy, &w);
         if (at(sx, sy) != -1) { std::printf("yaw %.2f empty ground -> %d\n", yaw, at(sx, sy)); failed++; }
+    }
+    // two targets one behind the other, a square apart in the picture's vertical: the body that shows is the one meant, in either order of the list
+    for (float yaw : {0.785f, 2.356f, 3.927f, 5.498f}) for (int order = 0; order < 2; order++) {
+        const float t[3] = {84, 0, 84}, a[2][2] = {{78, 78}, {90, 78}}, b[2][2] = {{90, 90}, {78, 90}};
+        float m[16], ax, ay, bx, by, w;
+        camera(t, yaw, 150, m, 0.5236f);
+        int same = 0;
+        for (int k = 0; k < 2; k++) {
+            project(m, a[k][0], 0, a[k][1], &ax, &ay, &w);
+            project(m, b[k][0], 0, b[k][1], &bx, &by, &w);
+            if (std::fabs(ax - bx) > 8) continue;
+            same++;
+            const float* front = ay > by ? a[k] : b[k], *rear = ay > by ? b[k] : a[k];
+            auto at = [&](const float* who, float part, float side) {
+                float sx, sy;
+                project(m, who[0], 22 * part, who[1], &sx, &sy, &w);
+                Nearest n(sx + side, sy);
+                for (int i = 0; i < 2; i++) { const float* one = i == order ? front : rear; n.see(m, i, one[0], 0, one[1]); }
+                return n.found == order ? 'f' : n.found < 0 ? '-' : 'r';
+            };
+            for (float side : {-14.f, 0.f, 14.f}) {
+                for (float part : {0.5f, 0.6f, 0.8f}) if (at(rear, part, side) != 'r') { std::printf("yaw %.2f behind at %.1f -> %c\n", yaw, part, at(rear, part, side)); failed++; }
+                for (float part : {0.f, 0.3f, 0.6f}) if (at(front, part, side) != 'f') { std::printf("yaw %.2f in front at %.1f -> %c\n", yaw, part, at(front, part, side)); failed++; }
+            }
+        }
+        if (!same) failed++;
     }
     std::printf(failed ? "%d failures\n" : "tiles ok\n", failed);
     return failed != 0;
