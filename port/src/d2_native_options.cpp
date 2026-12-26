@@ -1,9 +1,12 @@
-/* "Display and controls" inside the game's own options screen (BLUS31313 1.40), and where the menus' hand is.
+/* The port's own option pages inside the game's options screen (BLUS31313 1.40), where the menus' hand is, and the
+ * mouse pointer taking its place.
  *
  * func_0004ABC8 is the whole options screen: it reads the pad, changes the settings and draws, once per frame, and
- * returns 1 to leave. func_0019BF58 draws the pointing hand of nearly every menu (r4 x, r5 y, r8 1 = the active one).
- * The page below replaces the first one while open and draws with the same functions, in the game's font. What the
- * rows are and do is up to d2_d3d12_options.inc.
+ * returns 1 to leave. The pages below replace it while open and draw with the same functions, in the game's font. What
+ * the rows are and do is up to d2_d3d12_options.inc.
+ * func_0019BF58 draws the pointing hand of nearly every menu (r4 x, r5 y, r8 1 = the active one). While the mouse is in
+ * use the hand is not drawn: the line it points at is lit instead, as wide as the window it is in, which is why the
+ * window functions are watched too. func_00049A70 is the main menu, whose icons have no hand.
  *
  * Addresses come from the 1.40 executable; other versions build without this file. */
 #include "ppu_recomp.h"
@@ -18,13 +21,18 @@
 
 void d2_original_0004ABC8(ppu_context*);
 void d2_original_0019BF58(ppu_context*);
+void d2_original_00049A70(ppu_context*);
+void d2_original_0019AE90(ppu_context*);
+void d2_original_0019D904(ppu_context*);
+void d2_original_0019DC84(ppu_context*);
+void d2_original_0019DF10(ppu_context*);
 void func_0019BF58(ppu_context*);
+void func_0019BB3C(ppu_context*);   // filled rectangle: layer, x, y, z, w, h, &rgba, blend
 void func_0019E474(ppu_context*);   // layer(root, order, 0x7f)
 void func_00194148(ppu_context*);   // blend state (three calls every screen makes)
 void func_00194390(ppu_context*);
 void func_00193C78(ppu_context*);
 void func_0019DF10(ppu_context*);   // window
-void func_0019DBA8(ppu_context*);   // divider line
 void func_0019971C(ppu_context*);   // title plate
 void func_0019CF7C(ppu_context*);   // text, unscaled
 void func_0019CBC4(ppu_context*);   // text, scaled
@@ -49,22 +57,29 @@ void run(void (*f)(ppu_context*), ppu_context* ctx)
 }
 
 enum : uint32_t { TOC = 0x47DF98, SCREEN = 0x9CD7D0, BUSY = 0x101AFB0, WHITE = 0x1554678 };
-enum Button { LEFT = 0, BELOW = 1, RIGHT = 2, ABOVE = 3, SQUARE = 6 };
+enum Button { LEFT = 0, BELOW = 1, RIGHT = 2, ABOVE = 3, SQUARE = 6, L1 = 10, R1 = 13 };
 enum Sound { MOVE = 3, CHANGE = 1, BACK = 7 };
 constexpr float SCALE = 0.95f;                 // the options screen's own text size and line height
 constexpr int LINE_TOP = 103, LINE_100 = 3230; // y = 103 + 32.3 * row
+constexpr int VIEW = 15;                       // lines that fit above the help bar
+constexpr int BOX_X = 0x5A, BOX_W = 0x2D0;
 
-std::mutex rows_lock;
-D2NativeRow rows[D2_NATIVE_ROWS];
-int row_count = 0;
-std::atomic<int> page{0};
-int cursor = 0;
-std::atomic<uint32_t> actions[8];              // 1 + row * 2 + (dir > 0), 0 = free
+std::mutex page_lock;
+D2NativePage page_now;
+std::atomic<int> open_page{0};
+int cursor = 0, top = 0, shown_id = -1;
+uint64_t quiet_until = 0;                      // after a key was chosen, its own press must not act on the page
+std::atomic<uint32_t> actions[8];              // 1 << 31 | page << 16 | kind << 12 | row << 1 | (dir > 0), 0 = free
 std::atomic<unsigned> put{0}, take{0};
 struct Hint { uint64_t seen; int x, y, w, h; unsigned button; };
+enum { HINT_BOX = 0, HINT_TITLE = 4, HINTS = 6 };
 std::mutex hints_lock;
-Hint hints[2];                                 // lines of the button boxes that a click presses
+Hint hints[HINTS];                             // places where a click presses a button
 std::atomic<uint64_t> hand{0};                 // milliseconds << 24 | x << 12 | y
+std::atomic<uint32_t> pointer{0};              // 1 << 31 | x << 12 | y while the mouse is in use
+struct Box { uint64_t seen; int x, y, w, h; };
+Box boxes[48];                                 // windows drawn lately; only the thread that draws uses them
+unsigned box_next = 0;
 
 uint64_t now_ms()
 {
@@ -97,10 +112,47 @@ public:
         run(f, ctx);
         return (int32_t)ctx->gpr[3];
     }
+    void rect(uint32_t layer, int x, int y, int z, int w, int h, int red, int green, int blue, int alpha)
+    {
+        const uint32_t at = (uint32_t)ctx->gpr[1] + 0x290;
+        const int rgba[4] = {red, green, blue, alpha};
+        for (int i = 0; i < 4; i++) vm_write32(at + 4 * i, (uint32_t)rgba[i]);
+        if (w > 0 && h > 0) call(func_0019BB3C, {(int64_t)layer, x, y, z, w, h, (int64_t)at, 7});
+    }
 private:
     ppu_context* ctx;
     uint64_t old;
 };
+
+bool pointing(int* x, int* y)
+{
+    const uint32_t v = pointer.load(std::memory_order_relaxed);
+    *x = (int)(v >> 12 & 0xFFF);
+    *y = (int)(v & 0xFFF);
+    return v >> 31 != 0;
+}
+
+void point_hand(int x, int y)
+{
+    if (x >= 0 && x < 1280 && y >= 0 && y < 720)
+        hand.store(now_ms() << 24 | (uint64_t)x << 12 | (uint64_t)y, std::memory_order_relaxed);
+}
+
+void saw_box(int64_t x, int64_t y, int64_t w, int64_t h)
+{
+    boxes[box_next++ % 48] = Box{now_ms(), (int)(int32_t)x, (int)(int32_t)y, (int)(int32_t)w, (int)(int32_t)h};
+}
+
+/* The smallest window drawn lately around that point. */
+const Box* box_around(int x, int y)
+{
+    const Box* best = nullptr;
+    const uint64_t now = now_ms();
+    for (const Box& b : boxes)
+        if (b.seen && now - b.seen <= 100 && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h &&
+            (!best || (int64_t)b.w * b.h < (int64_t)best->w * best->h)) best = &b;
+    return best;
+}
 
 uint32_t toc(int32_t offset) { return vm_read32(TOC + (uint32_t)offset); }
 int state(Frame& f, int button) { return (int)f.call(func_0006AF8C, {button, 0}); }
@@ -128,93 +180,183 @@ int width(Frame& f, const char* s) { return (int)f.call(func_0017CBF4, {(int64_t
 
 const char* local(const char* pt, const char* en) { return d2_menu_text_active() ? pt : en; }
 
-void choose(int row, int dir)
+void choose(int kind, int row, int dir)
 {
     const unsigned at = put.load(std::memory_order_relaxed);
     std::atomic<uint32_t>& slot = actions[at % 8];
     if (slot.load(std::memory_order_acquire)) return;   // the window is behind: drop the press
-    slot.store(1u + (uint32_t)row * 2u + (dir > 0 ? 1u : 0u), std::memory_order_release);
+    slot.store(1u << 31 | (uint32_t)(shown_id & 0xFF) << 16 | (uint32_t)kind << 12 | (uint32_t)row << 1 | (dir > 0 ? 1u : 0u), std::memory_order_release);
     put.store(at + 1, std::memory_order_relaxed);
 }
 
-void title(Frame& f, const char* s)
+void set_hint(int at, int x, int y, int w, int h, unsigned button)
 {
-    const uint32_t l = layer(f, 0xA5, 1);
-    const int w = width(f, s) + 20, x = (1280 - w) / 2;
-    f.call(func_0019971C, {(int64_t)l + 0x87C, 0, x, 0x30, 0x23, w, 0x30});
-    f.call(func_0019CF7C, {(int64_t)l, x + 10, 0x37, 0x14, (int64_t)SCREEN + 0x68, (int64_t)f.text(s), 7, 0});
+    std::lock_guard<std::mutex> hold(hints_lock);
+    hints[at] = Hint{button ? now_ms() : 0, x, y, w, h, button};
 }
 
-/* The small box with the buttons, in the corner the screen already uses for them. */
-void guide(Frame& f, int y, const char* const* texts, const unsigned* buttons, int count)
+/* The plate at the top; with the arrows, a click on either side turns the page. */
+void title(Frame& f, const char* s)
+{
+    char line[80];
+    std::snprintf(line, sizeof line, "＜　%s　＞", s);
+    const uint32_t l = layer(f, 0xA5, 1);
+    const int w = width(f, line) + 20, x = (1280 - w) / 2;
+    f.call(func_0019971C, {(int64_t)l + 0x87C, 0, x, 0x30, 0x23, w, 0x30});
+    f.call(func_0019CF7C, {(int64_t)l, x + 10, 0x37, 0x14, (int64_t)SCREEN + 0x68, (int64_t)f.text(line), 7, 0});
+    set_hint(HINT_TITLE, x - 20, 0x28, w / 2 + 20, 0x3C, 1u << 10);
+    set_hint(HINT_TITLE + 1, x + w / 2, 0x28, w / 2 + 20, 0x3C, 1u << 11);
+}
+
+/* The small box with the buttons, in the corner the screen already uses for them; `bottom` is where it ends. */
+void guide(Frame& f, int bottom, const char* const* texts, const unsigned* buttons, int count)
 {
     int w = 0;
     for (int i = 0; i < count; i++) { const int n = width(f, texts[i]); if (n > w) w = n; }
     const uint32_t l = layer(f, 0x50, 1);
-    const int x = 0x4A6 - (w + 20);
+    const int x = 0x4A6 - (w + 20), y = bottom - (count * 0x22 + 8);
     f.call(func_0019DF10, {(int64_t)l, x, y, 0x23, w + 20, count * 0x22 + 8, 0x80, 7});
-    for (int i = 0; i < count; i++) {
-        f.call(func_0019CF7C, {(int64_t)l, x + 10, y + 7 + i * 0x22, 0x14, (int64_t)WHITE, (int64_t)f.text(texts[i]), 7, 0});
-        std::lock_guard<std::mutex> hold(hints_lock);
-        hints[i] = Hint{buttons[i] ? now_ms() : 0, x, y + 4 + i * 0x22, w + 20, 0x22, buttons[i]};
+    for (int i = 0; i < HINT_TITLE; i++) {
+        if (i < count) f.call(func_0019CF7C, {(int64_t)l, x + 10, y + 7 + i * 0x22, 0x14, (int64_t)WHITE, (int64_t)f.text(texts[i]), 7, 0});
+        set_hint(HINT_BOX + i, x, y + 4 + i * 0x22, w + 20, 0x22, i < count ? buttons[i] : 0);
     }
 }
+
+void shown_value(char* out, size_t size, const D2NativeRow& row)
+{
+    std::snprintf(out, size, row.adjust && row.enabled && row.value[0] ? "＜　%s　＞" : "%s", row.value);
+}
+
+int line_y(int line) { return LINE_TOP + line * LINE_100 / 100; }
 
 void run_page(ppu_context* ctx, Frame& f)
 {
-    static D2NativeRow shown[D2_NATIVE_ROWS];
-    int count;
+    static D2NativePage p;
     {
-        std::lock_guard<std::mutex> hold(rows_lock);
-        count = row_count;
-        std::memcpy(shown, rows, sizeof shown);
+        std::lock_guard<std::mutex> hold(page_lock);
+        p = page_now;
     }
-    if (count > 0 && !vm_read32(BUSY)) {
-        if (cursor >= count) cursor = count - 1;
+    if (p.id != shown_id) { shown_id = p.id; cursor = top = 0; }
+    const int count = p.count, lines = count < VIEW ? count : VIEW;
+    if (cursor >= count) cursor = count ? count - 1 : 0;
+
+    int px = 0, py = 0;
+    static uint32_t last_pointer = 0;
+    const bool mouse = pointing(&px, &py);
+    const uint32_t pointer_now = pointer.load(std::memory_order_relaxed);
+    int under = -1;   // the row under the pointer
+    if (mouse && px >= BOX_X && px < BOX_X + BOX_W)
+        for (int i = 0; i < lines; i++) if (py >= line_y(i) - 2 && py < line_y(i + 1) - 2) under = top + i;
+    if (p.modal) quiet_until = now_ms() + 350;
+    const bool listens = !p.modal && now_ms() >= quiet_until && !vm_read32(BUSY);
+    if (listens && under >= 0 && under < count && pointer_now != last_pointer) cursor = under;
+    last_pointer = pointer_now;
+
+    int value_x[VIEW] = {};
+    char value[VIEW][96];
+    for (int i = 0; i < lines; i++) {
+        const D2NativeRow& row = p.rows[top + i < count ? top + i : count - 1];
+        shown_value(value[i], sizeof value[i], row);
+        value_x[i] = BOX_X + BOX_W - 14 - (int)((float)width(f, value[i]) * SCALE);
+    }
+
+    if (listens) {
         const int confirm = (int32_t)vm_read32(toc(-0x79EC)), cancel = (int32_t)vm_read32(toc(-0x79F8));
-        if (state(f, cancel) == 2) { used(f, BACK); page = 0; }
-        else if (state(f, ABOVE) > 0) { used(f, MOVE); cursor = (cursor + count - 1) % count; }
-        else if (state(f, BELOW) > 0) { used(f, MOVE); cursor = (cursor + 1) % count; }
-        else if (shown[cursor].enabled) {
-            const int dir = state(f, LEFT) == 2 ? -1 : state(f, RIGHT) == 2 || state(f, confirm) == 2 ? 1 : 0;
-            if (dir) { used(f, CHANGE); choose(cursor, dir); }
+        if (state(f, cancel) == 2) { used(f, BACK); open_page = 0; }
+        else if (state(f, L1) == 2) { used(f, CHANGE); choose(D2_NATIVE_TAB, 0, -1); }
+        else if (state(f, R1) == 2) { used(f, CHANGE); choose(D2_NATIVE_TAB, 0, 1); }
+        else if (p.extra[0] && state(f, SQUARE) == 2) { used(f, CHANGE); choose(D2_NATIVE_EXTRA, 0, 1); }
+        else if (count && state(f, ABOVE) > 0) { used(f, MOVE); cursor = (cursor + count - 1) % count; }
+        else if (count && state(f, BELOW) > 0) { used(f, MOVE); cursor = (cursor + 1) % count; }
+        else if (count && p.rows[cursor].enabled) {
+            const D2NativeRow& row = p.rows[cursor];
+            const int least = row.repeat ? 1 : 2;
+            int dir = 0;
+            if (row.adjust && state(f, LEFT) >= least) dir = -1;
+            else if (row.adjust && state(f, RIGHT) >= least) dir = 1;
+            else if (state(f, confirm) == 2) {
+                const int line = cursor - top;
+                const bool back = row.adjust && mouse && under == cursor && line >= 0 && line < lines && px >= value_x[line] - 12 &&
+                                  px < (value_x[line] + BOX_X + BOX_W - 14) / 2;
+                dir = back ? -1 : 1;   // a click on the left half of a value goes back
+            }
+            if (dir) { used(f, CHANGE); choose(D2_NATIVE_ROW, cursor, dir); }
         }
     }
-    title(f, local("Tela e Controles", "Display and Controls"));
+    if (cursor < top) top = cursor;
+    if (cursor >= top + VIEW) top = cursor - VIEW + 1;
+    if (top > count - lines) top = count - lines;
+
+    title(f, p.title);
     const uint32_t l = layer(f, 0x4D, 4);
-    f.call(func_0019DF10, {(int64_t)l, 0x5A, 0x60, 0x23, 0x2D0, (count > 0 ? count : 1) * LINE_100 / 100 + 14, 0x80, 7});
-    for (int i = 0; i < count; i++) {
-        const int y = LINE_TOP + i * LINE_100 / 100;
-        put_text(f, ctx, l, 0x64, y, shown[i].label);
-        if (shown[i].value[0]) put_text(f, ctx, l, 0x5A + 0x2D0 - 14 - (int)((float)width(f, shown[i].value) * SCALE), y, shown[i].value);
+    const int box_h = (lines ? lines : 1) * LINE_100 / 100 + 14;
+    f.call(func_0019DF10, {(int64_t)l, BOX_X, 0x60, 0x23, BOX_W, box_h, 0x80, 7});
+    for (int i = 0; i < lines; i++) {
+        const D2NativeRow& row = p.rows[top + i];
+        shown_value(value[i], sizeof value[i], row);   // again: the list may have scrolled
+        put_text(f, ctx, l, 0x64, line_y(i), row.label);
+        if (value[i][0]) put_text(f, ctx, l, BOX_X + BOX_W - 14 - (int)((float)width(f, value[i]) * SCALE), line_y(i), value[i]);
     }
-    if (count > 0)
-        f.call(func_0019BF58, {(int64_t)l, 0x64, LINE_TOP + cursor * LINE_100 / 100, 0xA, (int64_t)toc(-0x7A1C) + 4, 1, 7});
-    const char* keys[] = {local("φ Ajustar", "φ Adjust"), local("× Voltar", "× Back")   /* the game shows its confirm button for ○ and its cancel button for × */};
-    const unsigned buttons[] = {0, 1u << 13};
-    guide(f, 0x220, keys, buttons, 2);
-    f.call(func_00077F68, {(int64_t)f.text(count > 0 ? shown[cursor].help : ""), (int64_t)WHITE, 0});
+    if (count > lines) {   // scroll bar
+        const int bar = box_h - 12, size = bar * lines / count, at = bar * top / count;
+        f.rect(l, BOX_X + BOX_W - 8, 0x66, 0x13, 4, bar, 20, 20, 24, 120);
+        f.rect(l, BOX_X + BOX_W - 8, 0x66 + at, 0x12, 4, size, 255, 214, 110, 128);
+    }
+    if (count)
+        f.call(func_0019BF58, {(int64_t)l, 0x64, line_y(cursor - top), 0xA, (int64_t)toc(-0x7A1C) + 4, 1, 7});
+    const char* keys[4];
+    unsigned buttons[4];
+    char extra[64];
+    int n = 0;
+    if (p.extra[0]) { std::snprintf(extra, sizeof extra, "□ %s", p.extra); keys[n] = extra; buttons[n++] = 1u << 15; }
+    keys[n] = local("ыю Página", "ыю Page"); buttons[n++] = 1u << 11;
+    keys[n] = local("φ Ajustar", "φ Adjust"); buttons[n++] = 0;
+    keys[n] = local("× Voltar", "× Back"); buttons[n++] = 1u << 13;   // the game shows its cancel button for ×
+    guide(f, 0x26C, keys, buttons, n);
+    f.call(func_00077F68, {(int64_t)f.text(count ? p.rows[cursor].help : ""), (int64_t)WHITE, 0});
 }
 }
 
+void func_0019DF10(ppu_context* ctx) { saw_box(ctx->gpr[4], ctx->gpr[5], ctx->gpr[7], ctx->gpr[8]); d2_original_0019DF10(ctx); }
+void func_0019DC84(ppu_context* ctx) { saw_box(ctx->gpr[4], ctx->gpr[5], ctx->gpr[7], ctx->gpr[8]); d2_original_0019DC84(ctx); }
+void func_0019D904(ppu_context* ctx) { saw_box(ctx->gpr[4], ctx->gpr[5], ctx->gpr[7], ctx->gpr[8]); d2_original_0019D904(ctx); }
+void func_0019AE90(ppu_context* ctx) { saw_box(ctx->gpr[4], ctx->gpr[5], ctx->gpr[6], ctx->gpr[7]); d2_original_0019AE90(ctx); }
+
 void func_0019BF58(ppu_context* ctx)
 {
-    const int x = (int32_t)ctx->gpr[4], y = (int32_t)ctx->gpr[5];
-    if ((uint32_t)ctx->gpr[8] && x >= 0 && x < 1280 && y >= 0 && y < 720)
-        hand.store(now_ms() << 24 | (uint64_t)x << 12 | (uint64_t)y, std::memory_order_relaxed);
-    d2_original_0019BF58(ctx);
+    const int x = (int32_t)ctx->gpr[4], y = (int32_t)ctx->gpr[5], z = (int32_t)ctx->gpr[6];
+    const bool active = (uint32_t)ctx->gpr[8] != 0;
+    int px, py;
+    if (active) point_hand(x, y);
+    if (!pointing(&px, &py)) { d2_original_0019BF58(ctx); return; }
+    const uint32_t l = (uint32_t)ctx->gpr[3];
+    const Box* b = box_around(x + 14, y + 14);
+    const int left = b ? b->x + 5 : x - 4, right = b ? b->x + b->w - 5 : x + 280;
+    Frame f(ctx);
+    f.rect(l, left, y - 1, z + 1, right - left, 31, 255, 206, 96, active ? 56 : 26);
+    if (active) f.rect(l, left, y - 1, z, 4, 31, 255, 206, 96, 128);
+}
+
+/* Main menu: five icons in a zigzag at the right, chosen with up and down. */
+void func_00049A70(ppu_context* ctx)
+{
+    static const int middle[5] = {112, 170, 230, 295, 345};
+    run(d2_original_00049A70, ctx);
+    const uint32_t at = vm_read32(SCREEN + 0x452C);
+    if (!vm_read32(BUSY) && !vm_read32(SCREEN + 0x4538) && !vm_read8(SCREEN + 0x354A) && !vm_read32(SCREEN + 0x4714) && at < 5)
+        point_hand(1040, middle[at] - 14);
 }
 
 void func_0004ABC8(ppu_context* ctx)
 {
-    if (!page) {
+    if (!open_page) {
         run(d2_original_0004ABC8, ctx);
         if (!(uint32_t)ctx->gpr[3] && !vm_read32(BUSY) && !vm_read32(SCREEN + 0x4724) && !vm_read8(SCREEN + 0x4728)) {
             Frame f(ctx);
-            if (state(f, SQUARE) == 2) { used(f, CHANGE); cursor = 0; page = 1; }
+            if (state(f, SQUARE) == 2) { used(f, CHANGE); shown_id = -1; open_page = 1; }
             const char* key[] = {local("□ Tela e Controles", "□ Display and Controls")};
             const unsigned button[] = {1u << 15};
-            guide(f, 0x1EC, key, button, 1);
+            guide(f, 0x216, key, button, 1);
             ctx->gpr[3] = 0;
         }
         return;
@@ -225,24 +367,30 @@ void func_0004ABC8(ppu_context* ctx)
 }
 
 extern "C" int d2_native_options_available(void) { return 1; }
-extern "C" int d2_native_page_open(void) { return page; }
+extern "C" int d2_native_page_open(void) { return open_page; }
 
-extern "C" void d2_native_publish(const D2NativeRow* from, int count)
+extern "C" void d2_native_publish(const D2NativePage* from)
 {
-    std::lock_guard<std::mutex> hold(rows_lock);
-    row_count = count < 0 ? 0 : count > D2_NATIVE_ROWS ? D2_NATIVE_ROWS : count;
-    std::memcpy(rows, from, sizeof(D2NativeRow) * (size_t)row_count);
+    std::lock_guard<std::mutex> hold(page_lock);
+    page_now = *from;
+    if (page_now.count < 0) page_now.count = 0;
+    if (page_now.count > D2_NATIVE_ROWS) page_now.count = D2_NATIVE_ROWS;
 }
 
-extern "C" int d2_native_take_action(int* row, int* dir)
+extern "C" int d2_native_take_action(D2NativeAction* out)
 {
     const unsigned at = take.load(std::memory_order_relaxed);
     const uint32_t v = actions[at % 8].exchange(0, std::memory_order_acq_rel);
     if (!v) return 0;
     take.store(at + 1, std::memory_order_relaxed);
-    *row = (int)((v - 1) / 2);
-    *dir = (v - 1) & 1 ? 1 : -1;
+    *out = D2NativeAction{(int)(v >> 12 & 0xF), (int)(v >> 16 & 0xFF), (int)(v >> 1 & 0x7FF), v & 1 ? 1 : -1};
     return 1;
+}
+
+extern "C" void d2_native_pointer(int on, int x, int y)
+{
+    auto fit = [](int v, int most) { return (uint32_t)(v < 0 ? 0 : v > most ? most : v); };
+    pointer.store(on ? 1u << 31 | fit(x, 1279) << 12 | fit(y, 719) : 0u, std::memory_order_relaxed);
 }
 
 extern "C" unsigned d2_native_button_at(int x, int y)

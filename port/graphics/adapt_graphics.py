@@ -137,7 +137,7 @@ def generate(source, output):
     text = replace(text, '    int used;           /* referenced this frame */\n} VPTexSlot;',
         '    int used;           /* referenced this frame */\n'
         '    ID3D12Resource *d2_rep, *d2_rep_up, *d2_orig; /* texture pack replacement (see texture_replace_adapter.inc) */\n'
-        '    u32 d2_key, d2_w, d2_h, d2_fmt, d2_csum; int d2_valid, d2_swapped, d2_rgba;\n'
+        '    u32 d2_key, d2_w, d2_h, d2_fmt, d2_csum, d2_buttons; int d2_valid, d2_swapped, d2_rgba;\n'
         '} VPTexSlot;')
     text = replace(text, '/* ---------------------------------------------------------------------------\n * Render-to-texture: offscreen RT pool.',
         '#include "texture_replace_adapter.inc"\n/* ---------------------------------------------------------------------------\n * Render-to-texture: offscreen RT pool.')

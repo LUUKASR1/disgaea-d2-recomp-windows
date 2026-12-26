@@ -50,7 +50,7 @@ if(D2_GAME_VERSION STREQUAL "140")
     set(D2_NATIVE_OVERRIDES 002FE4AC 0033D91C)   # VP upload -> d2_shader.cpp, memset -> d2_fill.cpp (lift file order)
     set(D2_TEXT_OVERRIDES 00098B20)   # glyph advance -> d2_text.cpp
     if(WIN32)
-        set(D2_UI_OVERRIDES 0004ABC8 0019BF58)   # options screen, menu hand -> d2_native_options.cpp
+        set(D2_UI_OVERRIDES 00049A70 0004ABC8 0019AE90 0019BF58 0019D904 0019DC84 0019DF10)   # main menu, options screen, menu hand, windows -> d2_native_options.cpp
     endif()
 elseif(D2_GAME_VERSION STREQUAL "130")
     # Japanese BLJS10206 1.30. Addresses mapped from 1.40 by masked-signature
@@ -299,6 +299,7 @@ set(D2_GAME_SOURCES
     stubs.cpp
     src/d2_psn.cpp
     src/d2_trophy_lock.cpp
+    src/d2_trophy_list.cpp
     src/d2_movie.cpp
     src/d2_shader_trace.cpp
     src/d2_draw_trace.cpp

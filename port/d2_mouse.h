@@ -63,7 +63,8 @@ public:
         Output out = {0, kCentred};
         if (left_drag) out.sticks = (out.sticks & 0xFFFF0000u) | stick(left_x, left_y);
         if (right_drag) out.sticks = (out.sticks & 0x0000FFFFu) | stick(right_x, right_y) << 16;
-        if (phase == HOLD && now >= until) { phase = GAP; until = now + kGap; }
+        const bool moved_on = phase == HOLD && last_dir && hand.seen && hand.y != before;   // the menu already took the press
+        if (phase == HOLD && (now >= until || moved_on)) { phase = GAP; until = now + kGap; }
         if (phase == GAP && now >= until) phase = IDLE;
         if (phase == IDLE) {
             uint32_t next = 0;
@@ -78,7 +79,7 @@ public:
 private:
     enum Phase { IDLE, HOLD, GAP };
     static constexpr int kNudge = 6, kDrag = 14, kReach = 90, kRowMiddle = 14, kLeftOfHand = 70, kRightOfHand = 640, kQueue = 6;
-    static constexpr uint64_t kHold = 50, kGap = 45, kForget = 2500;
+    static constexpr uint64_t kHold = 50, kGap = 30, kForget = 2500;
 
     bool beyond(int x, int y) const { return std::abs(mx - x) + std::abs(my - y) >= kDrag; }
     void push(uint32_t b) { if (queued < kQueue) queue[queued++] = b; }

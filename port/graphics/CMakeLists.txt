@@ -20,7 +20,7 @@ if(DEFINED PS3RECOMP_DIR)
 elseif(DEFINED D2_GRAPHICS_SDK_DIR)
     target_include_directories(d2_graphics PRIVATE "${D2_GRAPHICS_SDK_DIR}/libs/codec") # standalone graphics checks
 endif()
-target_link_libraries(d2_graphics PUBLIC d3d12 dxgi d3dcompiler dxguid uuid bcrypt)
+target_link_libraries(d2_graphics PUBLIC d3d12 dxgi d3dcompiler dxguid uuid bcrypt gdi32 user32)
 if(BUILD_TESTING)
     add_executable(d2_sprite_correspondence_tests tests/sprite_correspondence_tests.cpp)
     target_include_directories(d2_sprite_correspondence_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")

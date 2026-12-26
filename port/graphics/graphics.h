@@ -36,6 +36,8 @@ void d2_screenshot_save(const void* pixels,uint32_t w,uint32_t h,int bgra); /* t
 unsigned d2_screenshot_last(char* path,unsigned size); /* returns a counter that grows with every saved shot */
 int d2_texture_pack_enabled(void);
 /* RGBA8 replacement for the texture (malloc'd, free with d2_texture_free) or NULL. */
+unsigned d2_buttons_revision(void); /* changes when the button icons do */
+int d2_buttons_sheet(const uint8_t* source,uint32_t source_bytes,uint32_t w,uint32_t h,uint32_t format);
 uint8_t* d2_texture_replacement(const uint8_t* source,uint32_t source_bytes,uint32_t w,uint32_t h,uint32_t format,uint32_t* out_w,uint32_t* out_h);
 void d2_texture_free(void* p);
 /* On-disk cache for the shaders and pipelines the game builds on the fly (D2_SHADER_CACHE_DIR; without it these just forward).
