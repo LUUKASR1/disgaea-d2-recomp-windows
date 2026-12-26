@@ -313,7 +313,7 @@ Run `DisgaeaD2Launcher-Setup-Windows-x64.exe` (or use the portable ZIP / single 
 
 ## Android
 
-ARM64 + Vulkan, tested on the AYN Odin 2 Portal. App languages: **English (default), Português, 日本語, Español**, chosen on the home screen. Steps: build the core `.zip` from your own game with the Windows launcher (**Files and support → Prepare Android core**), install `Disgaea D2-Android-0.10.3.apk`, copy that `.zip` and your decrypted ISO or game folder to **Download** on the device, then in the app use **Choose core** (the `.zip`), **Choose game** (the ISO or the folder) and press **PLAY**.
+ARM64 + Vulkan, tested on the AYN Odin 2 Portal. App languages: **English (default), Português, 日本語, Español**, chosen on the home screen. Steps: build the core `.zip` from your own game with the Windows launcher (**Files and support → Prepare Android core**), install `Disgaea D2-Android-0.10.3.apk`, copy that `.zip` and your decrypted ISO or game folder to **Download** on the device, then in the app use **Choose core** (the `.zip`), **Choose game** (the ISO or the folder) and press **PLAY**. Includes an in-game menu (L3 + R3), on-screen controls, save slots, cheats, and PlayStation-style trophy banners.
 
 ## Known limitations
 
