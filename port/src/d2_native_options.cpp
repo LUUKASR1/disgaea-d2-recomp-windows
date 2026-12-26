@@ -5,8 +5,8 @@
  * returns 1 to leave. The pages below replace it while open and draw with the same functions, in the game's font. What
  * the rows are and do is up to d2_d3d12_options.inc.
  * func_0019BF58 draws the pointing hand of nearly every menu (r4 x, r5 y, r8 1 = the active one). While the mouse is in
- * use the hand is not drawn: the line it points at is lit instead, as wide as the window it is in, which is why the
- * window functions are watched too. func_00049A70 is the main menu, whose icons have no hand.
+ * use the hand is not drawn: the line it points at gets the bar the game has for some of its lists, as wide as the
+ * window it is in, which is why the window and text functions are watched too. func_00049A70 is the main menu, whose icons have no hand.
  * func_0005E798 tells the battle map's cursor which way to go, once per frame while it stands still; a click on a
  * square slides it there the way the game does (func_0001666C), and a click on its own square confirms.
  *
@@ -47,6 +47,7 @@ void func_000F1240(ppu_context*);   // go to distance r3 in r4 frames
 extern "C" void d2_camera_ask(const float target[4]);
 extern "C" int d2_camera_get(float world_to_clip[16]);
 void func_0019BF58(ppu_context*);
+void func_00198A78(ppu_context*);   // the game's own bar for the chosen line of a list: layer, x, y, z, w, h, &rgba, &rgba
 void func_0019BB3C(ppu_context*);   // filled rectangle: layer, x, y, z, w, h, &rgba, blend
 void func_0019E474(ppu_context*);   // layer(root, order, 0x7f)
 void func_00194148(ppu_context*);   // blend state (three calls every screen makes)
@@ -101,14 +102,15 @@ std::atomic<uint32_t> pointer{0};              // 1 << 31 | x << 12 | y while th
 std::atomic<uint64_t> map_seen{0}, map_clicked{0};
 std::atomic<uint32_t> map_click{0};            // 1 << 31 | x << 12 | y
 std::atomic<int> map_answer{0};
-struct Box { uint64_t seen; int x, y, w, h; };
-struct Text { uint64_t seen; int x, y; };
+struct Box { uint64_t seen; int x, y, w, h, z; uint64_t order; };   // z: 0 when it is not a window but the frame of a list
+struct Text { uint64_t seen; int x, y; uint64_t order; };
 Text texts[96];                                // where text was drawn lately, same thread
 unsigned text_next = 0;
 std::atomic<uint64_t> camera_seen{0};
 std::atomic<int> camera_zoom{0};
 Box boxes[48];                                 // windows drawn lately; only the thread that draws uses them
 unsigned box_next = 0;
+uint64_t drawn = 0;                            // counts what is drawn, to tell what came first
 
 uint64_t now_ms()
 {
@@ -148,6 +150,13 @@ public:
         for (int i = 0; i < 4; i++) vm_write32(at + 4 * i, (uint32_t)rgba[i]);
         if (w > 0 && h > 0) call(func_0019BB3C, {(int64_t)layer, x, y, z, w, h, (int64_t)at, 7});
     }
+    /* The colours are the game's (0x4044F8): the ones its lists give this same bar. */
+    void bar(uint32_t layer, int x, int y, int z, int w, int h)
+    {
+        vm_write64(ctx->gpr[1] + 0x70, 0x80);
+        vm_write64(ctx->gpr[1] + 0x78, 7);
+        if (w > 0 && h > 0) call(func_00198A78, {(int64_t)layer, x, y, z, w, h, 0x4044F8 + 0x340, 0x4044F8 + 0x350});
+    }
 private:
     ppu_context* ctx;
     uint64_t old;
@@ -167,33 +176,35 @@ void point_hand(int x, int y)
         hand.store(now_ms() << 24 | (uint64_t)x << 12 | (uint64_t)y, std::memory_order_relaxed);
 }
 
-void saw_box(int64_t x, int64_t y, int64_t w, int64_t h)
+void saw_box(int64_t x, int64_t y, int64_t w, int64_t h, int64_t z = 0)
 {
-    boxes[box_next++ % 48] = Box{now_ms(), (int)(int32_t)x, (int)(int32_t)y, (int)(int32_t)w, (int)(int32_t)h};
+    boxes[box_next++ % 48] = Box{now_ms(), (int)(int32_t)x, (int)(int32_t)y, (int)(int32_t)w, (int)(int32_t)h, (int)(int32_t)z, ++drawn};
 }
 
 void saw_text(ppu_context* ctx)
 {
     const uint32_t s = (uint32_t)ctx->gpr[8];
-    if (s && vm_read8(s) && !(vm_read8(s) == ' ' && !vm_read8(s + 1))) texts[text_next++ % 96] = Text{now_ms(), (int)(int32_t)ctx->gpr[4], (int)(int32_t)ctx->gpr[5]};
+    if (s && vm_read8(s) && !(vm_read8(s) == ' ' && !vm_read8(s + 1))) texts[text_next++ % 96] = Text{now_ms(), (int)(int32_t)ctx->gpr[4], (int)(int32_t)ctx->gpr[5], ++drawn};
 }
 
-bool text_beside(int left, int right, int y)
+/* When the newest text on that line was drawn (see `drawn`), or 0. */
+uint64_t text_beside(int left, int right, int y)
 {
     const uint64_t now = now_ms();
+    uint64_t newest = 0;
     for (const Text& t : texts)
-        if (t.seen && now - t.seen <= 100 && t.x >= left && t.x < right && std::abs(t.y - y) <= 14) return true;
-    return false;
+        if (t.seen && now - t.seen <= 100 && t.x >= left && t.x < right && std::abs(t.y - y) <= 14 && t.order > newest) newest = t.order;
+    return newest;
 }
 
-/* The smallest window drawn lately around that point. */
-const Box* box_around(int x, int y)
+/* The smallest window drawn lately around that point, or the last one drawn there. */
+const Box* box_around(int x, int y, bool last = false)
 {
     const Box* best = nullptr;
     const uint64_t now = now_ms();
     for (const Box& b : boxes)
         if (b.seen && now - b.seen <= 100 && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h &&
-            (!best || (int64_t)b.w * b.h < (int64_t)best->w * best->h)) best = &b;
+            (!last || b.z) && (!best || (last ? b.order > best->order : (int64_t)b.w * b.h < (int64_t)best->w * best->h))) best = &b;
     return best;
 }
 
@@ -362,9 +373,9 @@ void run_page(ppu_context* ctx, Frame& f)
 
 void func_0019CBC4(ppu_context* ctx) { saw_text(ctx); d2_original_0019CBC4(ctx); }
 void func_0019CF7C(ppu_context* ctx) { saw_text(ctx); d2_original_0019CF7C(ctx); }
-void func_0019DF10(ppu_context* ctx) { saw_box(ctx->gpr[4], ctx->gpr[5], ctx->gpr[7], ctx->gpr[8]); d2_original_0019DF10(ctx); }
-void func_0019DC84(ppu_context* ctx) { saw_box(ctx->gpr[4], ctx->gpr[5], ctx->gpr[7], ctx->gpr[8]); d2_original_0019DC84(ctx); }
-void func_0019D904(ppu_context* ctx) { saw_box(ctx->gpr[4], ctx->gpr[5], ctx->gpr[7], ctx->gpr[8]); d2_original_0019D904(ctx); }
+void func_0019DF10(ppu_context* ctx) { saw_box(ctx->gpr[4], ctx->gpr[5], ctx->gpr[7], ctx->gpr[8], ctx->gpr[6]); d2_original_0019DF10(ctx); }
+void func_0019DC84(ppu_context* ctx) { saw_box(ctx->gpr[4], ctx->gpr[5], ctx->gpr[7], ctx->gpr[8], ctx->gpr[6]); d2_original_0019DC84(ctx); }
+void func_0019D904(ppu_context* ctx) { saw_box(ctx->gpr[4], ctx->gpr[5], ctx->gpr[7], ctx->gpr[8], ctx->gpr[6]); d2_original_0019D904(ctx); }
 void func_0019AE90(ppu_context* ctx) { saw_box(ctx->gpr[4], ctx->gpr[5], ctx->gpr[6], ctx->gpr[7]); d2_original_0019AE90(ctx); }
 
 void func_0019BF58(ppu_context* ctx)
@@ -374,16 +385,23 @@ void func_0019BF58(ppu_context* ctx)
     int px, py;
     if (active) point_hand(x, y);
     if (!pointing(&px, &py)) { d2_original_0019BF58(ctx); return; }
+    const uint32_t from = (uint32_t)ctx->lr;
+    if (from == 0x19C118 || from == 0x19C13C) return;   // lists that already light their line
     const uint32_t l = (uint32_t)ctx->gpr[3];
     const Box* b = box_around(x + 14, y + 14);
     const int left = b ? b->x + 5 : x - 4, right = b ? b->x + b->w - 5 : x + 280;
-    if (!text_beside(left, right, y)) {   // an empty line, or a picture: nothing to light
+    const uint64_t text = text_beside(left, right, y);
+    if (!text) {   // an empty line, or a picture: nothing to light
         if (active) d2_original_0019BF58(ctx);
         return;
     }
+    /* Nearer things hide what is drawn later behind them. A menu that writes the line after the hand gets the bar at
+     * the depth of its window, as the game does, behind the text to come; otherwise the bar goes over what is already there. */
+    const Box* window = box_around(x + 14, y + 14, true);
+    const int depth = window && text < window->order ? window->z : z + 1;
     Frame f(ctx);
-    f.rect(l, left, y - 1, z + 1, right - left, 31, 255, 206, 96, active ? 56 : 26);
-    if (active) f.rect(l, left, y - 1, z, 4, 31, 255, 206, 96, 128);
+    if (active) f.bar(l, left, y - 1, depth, right - left, 32);
+    else f.rect(l, left, y - 1, depth, right - left, 31, 255, 206, 96, 26);
 }
 
 float guest_float(uint32_t at)
