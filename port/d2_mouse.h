@@ -1,6 +1,6 @@
 /* Mouse control for a game that only knows a pad.
  *
- * The game draws the pointing hand of every menu through one function, so the port knows where the hand is on
+ * The game draws the pointing hand of every menu through few functions, so the port knows where the hand is on
  * screen (src/d2_native_options.cpp). With the mouse over another line of that menu, this presses up or down until
  * the hand is there; a click then confirms. Without a hand on screen the left button confirms (talking, examining)
  * or, held and dragged, is the left stick: it walks and moves the map cursor. Right button: cancel, or the camera
@@ -16,7 +16,12 @@ namespace d2mouse {
 enum : uint32_t { UP = 1u << 4, DOWN = 1u << 6, L1 = 1u << 10, R1 = 1u << 11, TRIANGLE = 1u << 12, CIRCLE = 1u << 13, CROSS = 1u << 14 };
 constexpr uint32_t kCentred = 0x80808080u;
 
-struct Hand { bool seen; int x, y; };
+struct Hand {
+    bool seen;
+    int x, y;
+    int left = 0, top = 0, right = 0, bottom = 0;   // the window it is in; right 0 = not known
+    void within(int bx, int by, int w, int h) { left = bx; top = by; right = bx + w; bottom = by + h; }
+};
 struct Output { uint32_t buttons, sticks; };
 
 class Control {
@@ -84,9 +89,16 @@ public:
 
 private:
     enum Phase { IDLE, HOLD, GAP };
-    static constexpr int kNudge = 6, kDrag = 14, kReach = 90, kTurn = 60, kTurnAgain = 220, kRowMiddle = 14, kLeftOfHand = 70, kRightOfHand = 640, kQueue = 6;
+    static constexpr int kNudge = 6, kDrag = 14, kReach = 90, kTurn = 60, kTurnAgain = 220, kRowMiddle = 14, kLeftOfHand = 70, kRightOfHand = 640, kQueue = 6, kBeside = 40, kOver = 6, kLines = 60;
     static constexpr uint64_t kHold = 50, kGap = 30, kForget = 2500;
 
+    /* The pointer is not on the menu the hand is in. */
+    bool away(const Hand& h) const
+    {
+        if (!h.right) return mx < h.x - kLeftOfHand || mx > h.x + kRightOfHand;
+        if (mx < h.left - kBeside || mx > h.right + kBeside) return true;
+        return h.bottom - h.top >= kLines && (my < h.top - kOver || my > h.bottom + kOver);   // lower than two lines: a frame of one line, say nothing
+    }
     bool beyond(int x, int y) const { return std::abs(mx - x) + std::abs(my - y) >= kDrag; }
     void push(uint32_t b) { if (queued < kQueue) queue[queued++] = b; }
 
@@ -102,7 +114,7 @@ private:
         if (!hand.seen) { if (clicked) { clicked = false; return CROSS; } last_dir = 0; return 0; }
         if (!follow && !clicked) return 0;
         if (now - moved > kForget) { follow = clicked = false; return 0; }
-        if (mx < hand.x - kLeftOfHand || mx > hand.x + kRightOfHand) { clicked = false; return 0; }
+        if (away(hand)) { clicked = false; last_dir = 0; return 0; }
         const int off = my - (hand.y + kRowMiddle);
         const int dir = off < 0 ? -1 : 1;
         if (last_dir) {

@@ -52,6 +52,17 @@ int main()
         c.right(true, 300, 600); c.right(false, 300, 600); run(300); CHECK(m.cancels == 1);
         c.wheel(2); run(500); CHECK(m.row == 1);
     }
+    {   // the window is known: its whole width counts, however far from the hand, and nothing outside it does
+        Menu m{7, 0, 103, 32, 100}; Control c; uint64_t now = 1000;
+        auto hand = [&] { Hand h = m.hand(); h.within(90, 96, 720, 240); return h; };
+        auto run = [&](int time) { for (int t = 0; t < time; t += 16) { now += 16; m.frame(c.tick(now, hand()).buttons); } };
+        auto click = [&](int x, int y) { c.move(x, y, now); c.left(true, x, y, true, now); c.left(false, x, y, true, now); run(2400); };
+        run(100);
+        click(782, 103 + 3 * 32 + 14); CHECK(m.confirms == 1 && m.confirmed_row == 3);   // the arrow at the right end of a value
+        const int moves = m.moves;
+        click(400, 40); click(400, 500); click(900, 210); CHECK(m.confirms == 1 && m.moves == moves);
+        c.move(400, 103 + 14, now); run(2400); CHECK(m.row == 0 && m.confirms == 1);
+    }
     {   // no menu: click confirms, drag is the stick and not a click
         Menu m{1, 0, 0, 1, 0}; m.open = false; Control c; uint64_t now = 1000; Output o{};
         auto run = [&](int time) { for (int t = 0; t < time; t += 16) { now += 16; o = c.tick(now, m.hand()); m.frame(o.buttons); } };

@@ -44,7 +44,7 @@ static int d2_native_page_open_none() { return 0; }
 #define d2_native_zoom(steps) ((void)(steps))
 #define d2_native_map_click(x, y) ((void)0)
 #define d2_native_map_answer() 0
-#define d2_native_hand(x, y) ((void)(x), (void)(y), 0)
+#define d2_native_hand(x, y, box) ((void)(x), (void)(y), (void)(box), 0)
 #define d2_native_button_at(x, y) ((void)(x), (void)(y), 0u)
 #endif
 #include "src/d2_trophy_list.h"
@@ -2097,7 +2097,9 @@ static void mouse_point(LPARAM l, int& x, int& y)
 static d2mouse::Hand mouse_hand()
 {
     d2mouse::Hand h = {false, 0, 0};
-    h.seen = d2_native_hand(&h.x, &h.y) != 0;
+    int box[4] = {};
+    h.seen = d2_native_hand(&h.x, &h.y, box) != 0;
+    if (h.seen && box[2]) h.within(box[0], box[1], box[2], box[3]);
     return h;
 }
 

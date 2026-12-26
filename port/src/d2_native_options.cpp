@@ -6,7 +6,9 @@
  * the rows are and do is up to d2_d3d12_options.inc.
  * func_0019BF58 draws the pointing hand of nearly every menu (r4 x, r5 y, r8 1 = the active one). While the mouse is in
  * use the hand is not drawn: the line it points at gets the bar the game has for some of its lists, as wide as the
- * window it is in, which is why the window and text functions are watched too. func_00049A70 is the main menu, whose icons have no hand.
+ * window it is in, which is why the window and text functions are watched too. That one goes through the layers most
+ * menus use; the battle's menus (commands, who to send, skills...) and some others draw at once instead, with their own
+ * hands (func_0018FD64, func_0018FCF0), windows and text. func_00049A70 is the main menu, whose icons have no hand.
  * func_0005E798 tells the battle map's cursor which way to go, once per frame while it stands still; a click on a
  * square slides it there the way the game does (func_0001666C), and a click on its own square confirms.
  *
@@ -38,6 +40,12 @@ void d2_original_0019D904(ppu_context*);
 void d2_original_0019DC84(ppu_context*);
 void d2_original_0019DF10(ppu_context*);
 void d2_original_0005E798(ppu_context*);
+void d2_original_00081E2C(ppu_context*);
+void d2_original_0017D84C(ppu_context*);
+void d2_original_0018FCF0(ppu_context*);
+void d2_original_0018FD64(ppu_context*);
+void d2_original_00192C60(ppu_context*);
+void d2_original_00192D54(ppu_context*);
 void func_0005A39C(ppu_context*);   // ground height at f1 = x, f2 = z; 0 where there is none
 void func_0001666C(ppu_context*);   // slide object r3 to f1, f2, f3 in f4 frames
 void func_000F0DCC(ppu_context*);   // the camera is turning
@@ -48,6 +56,7 @@ extern "C" void d2_camera_ask(const float target[4]);
 extern "C" int d2_camera_get(float world_to_clip[16]);
 void func_0019BF58(ppu_context*);
 void func_00198A78(ppu_context*);   // the game's own bar for the chosen line of a list: layer, x, y, z, w, h, &rgba, &rgba
+void func_0018EEDC(ppu_context*);   // the same bar, drawn at once: no layer
 void func_0019BB3C(ppu_context*);   // filled rectangle: layer, x, y, z, w, h, &rgba, blend
 void func_0019E474(ppu_context*);   // layer(root, order, 0x7f)
 void func_00194148(ppu_context*);   // blend state (three calls every screen makes)
@@ -98,17 +107,18 @@ enum { HINT_BOX = 0, HINT_TITLE = 4, HINTS = 6 };
 std::mutex hints_lock;
 Hint hints[HINTS];                             // places where a click presses a button
 std::atomic<uint64_t> hand{0};                 // milliseconds << 24 | x << 12 | y
+std::atomic<uint64_t> hand_box{0};             // the window it is in: x << 36 | y << 24 | w << 12 | h, 0 = none known
 std::atomic<uint32_t> pointer{0};              // 1 << 31 | x << 12 | y while the mouse is in use
 std::atomic<uint64_t> map_seen{0}, map_clicked{0};
 std::atomic<uint32_t> map_click{0};            // 1 << 31 | x << 12 | y
 std::atomic<int> map_answer{0};
 struct Box { uint64_t seen; int x, y, w, h, z; uint64_t order; };   // z: 0 when it is not a window but the frame of a list
 struct Text { uint64_t seen; int x, y; uint64_t order; };
-Text texts[96];                                // where text was drawn lately, same thread
+Text texts[192];                                // where text was drawn lately, same thread
 unsigned text_next = 0;
 std::atomic<uint64_t> camera_seen{0};
 std::atomic<int> camera_zoom{0};
-Box boxes[48];                                 // windows drawn lately; only the thread that draws uses them
+Box boxes[96];                                 // windows drawn lately; only the thread that draws uses them
 unsigned box_next = 0;
 uint64_t drawn = 0;                            // counts what is drawn, to tell what came first
 
@@ -157,6 +167,11 @@ public:
         vm_write64(ctx->gpr[1] + 0x78, 7);
         if (w > 0 && h > 0) call(func_00198A78, {(int64_t)layer, x, y, z, w, h, 0x4044F8 + 0x340, 0x4044F8 + 0x350});
     }
+    void bar_now(int x, int y, int z, int w, int h)
+    {
+        vm_write64(ctx->gpr[1] + 0x70, 7);
+        if (w > 0 && h > 0) call(func_0018EEDC, {x, y, z, w, h, 0x4044F8 + 0x340, 0x4044F8 + 0x350, 0x80});
+    }
 private:
     ppu_context* ctx;
     uint64_t old;
@@ -170,21 +185,14 @@ bool pointing(int* x, int* y)
     return v >> 31 != 0;
 }
 
-void point_hand(int x, int y)
-{
-    if (x >= 0 && x < 1280 && y >= 0 && y < 720)
-        hand.store(now_ms() << 24 | (uint64_t)x << 12 | (uint64_t)y, std::memory_order_relaxed);
-}
-
 void saw_box(int64_t x, int64_t y, int64_t w, int64_t h, int64_t z = 0)
 {
-    boxes[box_next++ % 48] = Box{now_ms(), (int)(int32_t)x, (int)(int32_t)y, (int)(int32_t)w, (int)(int32_t)h, (int)(int32_t)z, ++drawn};
+    boxes[box_next++ % 96] = Box{now_ms(), (int)(int32_t)x, (int)(int32_t)y, (int)(int32_t)w, (int)(int32_t)h, (int)(int32_t)z, ++drawn};
 }
 
-void saw_text(ppu_context* ctx)
+void saw_text(int x, int y, uint32_t s)
 {
-    const uint32_t s = (uint32_t)ctx->gpr[8];
-    if (s && vm_read8(s) && !(vm_read8(s) == ' ' && !vm_read8(s + 1))) texts[text_next++ % 96] = Text{now_ms(), (int)(int32_t)ctx->gpr[4], (int)(int32_t)ctx->gpr[5], ++drawn};
+    if (s && vm_read8(s) && !(vm_read8(s) == ' ' && !vm_read8(s + 1))) texts[text_next++ % 192] = Text{now_ms(), x, y, ++drawn};
 }
 
 /* When the newest text on that line was drawn (see `drawn`), or 0. */
@@ -206,6 +214,40 @@ const Box* box_around(int x, int y, bool last = false)
         if (b.seen && now - b.seen <= 100 && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h &&
             (!last || b.z) && (!best || (last ? b.order > best->order : (int64_t)b.w * b.h < (int64_t)best->w * best->h))) best = &b;
     return best;
+}
+
+void point_hand(int x, int y, const Box* in)
+{
+    if (x < 0 || x >= 1280 || y < 0 || y >= 720) return;
+    auto fit = [](int v) { return (uint64_t)(v < 0 ? 0 : v > 4095 ? 4095 : v); };
+    hand_box.store(in ? fit(in->x) << 36 | fit(in->y) << 24 | fit(in->w) << 12 | fit(in->h) : 0, std::memory_order_relaxed);
+    hand.store(now_ms() << 24 | (uint64_t)x << 12 | (uint64_t)y, std::memory_order_release);
+}
+
+/* Layers are drawn at the end through the same functions the menus without layers call: those calls were seen already. */
+bool from_layer(const ppu_context* ctx) { return (uint32_t)ctx->lr >= 0x1947C0 && (uint32_t)ctx->lr < 0x199000; }
+
+/* How far back the bar of a line goes: behind the hand's place, but never behind the window. */
+int bar_depth(int x, int y, int z, uint64_t text)
+{
+    const Box* window = box_around(x + 14, y + 14, true);
+    return !window ? z + 1 : text < window->order || window->z < z + 1 ? window->z : z + 1;
+}
+
+/* The hand of the menus without layers: the same line lit in its place. False when the hand has to be drawn. */
+bool light_now(ppu_context* ctx, int x, int y, int z)
+{
+    const Box* b = box_around(x + 14, y + 14);
+    point_hand(x, y, b);
+    int px, py;
+    if (!pointing(&px, &py)) return false;
+    const int left = b ? b->x + 5 : x - 4, right = b ? b->x + b->w - 5 : x + 280;
+    const uint64_t text = text_beside(left, right, y);
+    if (!text) return false;
+    const int depth = bar_depth(x, y, z, text);
+    Frame f(ctx);
+    f.bar_now(left, y - 1, depth, right - left, 32);
+    return true;
 }
 
 uint32_t toc(int32_t offset) { return vm_read32(TOC + (uint32_t)offset); }
@@ -371,19 +413,53 @@ void run_page(ppu_context* ctx, Frame& f)
 }
 }
 
-void func_0019CBC4(ppu_context* ctx) { saw_text(ctx); d2_original_0019CBC4(ctx); }
-void func_0019CF7C(ppu_context* ctx) { saw_text(ctx); d2_original_0019CF7C(ctx); }
+void func_0019CBC4(ppu_context* ctx) { saw_text((int)(int32_t)ctx->gpr[4], (int)(int32_t)ctx->gpr[5], (uint32_t)ctx->gpr[8]); d2_original_0019CBC4(ctx); }
+void func_0019CF7C(ppu_context* ctx) { saw_text((int)(int32_t)ctx->gpr[4], (int)(int32_t)ctx->gpr[5], (uint32_t)ctx->gpr[8]); d2_original_0019CF7C(ctx); }
 void func_0019DF10(ppu_context* ctx) { saw_box(ctx->gpr[4], ctx->gpr[5], ctx->gpr[7], ctx->gpr[8], ctx->gpr[6]); d2_original_0019DF10(ctx); }
 void func_0019DC84(ppu_context* ctx) { saw_box(ctx->gpr[4], ctx->gpr[5], ctx->gpr[7], ctx->gpr[8], ctx->gpr[6]); d2_original_0019DC84(ctx); }
 void func_0019D904(ppu_context* ctx) { saw_box(ctx->gpr[4], ctx->gpr[5], ctx->gpr[7], ctx->gpr[8], ctx->gpr[6]); d2_original_0019D904(ctx); }
 void func_0019AE90(ppu_context* ctx) { saw_box(ctx->gpr[4], ctx->gpr[5], ctx->gpr[6], ctx->gpr[7]); d2_original_0019AE90(ctx); }
+void func_0017D84C(ppu_context* ctx)
+{
+    if (!from_layer(ctx)) saw_text((int)(int32_t)ctx->gpr[3], (int)(int32_t)ctx->gpr[4], (uint32_t)ctx->gpr[7]);
+    d2_original_0017D84C(ctx);
+}
+void func_00192D54(ppu_context* ctx)
+{
+    if (!from_layer(ctx)) saw_box(ctx->gpr[3], ctx->gpr[4], ctx->gpr[6], ctx->gpr[7], ctx->gpr[5]);
+    d2_original_00192D54(ctx);
+}
+void func_00192C60(ppu_context* ctx)
+{
+    if (!from_layer(ctx)) saw_box(ctx->gpr[3], ctx->gpr[4], ctx->gpr[6], ctx->gpr[7], ctx->gpr[5]);
+    d2_original_00192C60(ctx);
+}
+void func_00081E2C(ppu_context* ctx)
+{
+    if (!from_layer(ctx)) saw_box(ctx->gpr[3], ctx->gpr[4], ctx->gpr[5], ctx->gpr[6]);
+    d2_original_00081E2C(ctx);
+}
+
+void func_0018FD64(ppu_context* ctx)
+{
+    const bool active = (uint32_t)ctx->gpr[6] != 0;
+    if (active && light_now(ctx, (int32_t)ctx->gpr[3], (int32_t)ctx->gpr[4], (int32_t)ctx->gpr[5])) return;
+    d2_original_0018FD64(ctx);
+}
+
+void func_0018FCF0(ppu_context* ctx)
+{
+    const bool active = (uint32_t)ctx->gpr[7] != 0;
+    if (active && !from_layer(ctx) && light_now(ctx, (int32_t)ctx->gpr[3], (int32_t)ctx->gpr[4], (int32_t)ctx->gpr[5])) return;
+    d2_original_0018FCF0(ctx);
+}
 
 void func_0019BF58(ppu_context* ctx)
 {
     const int x = (int32_t)ctx->gpr[4], y = (int32_t)ctx->gpr[5], z = (int32_t)ctx->gpr[6];
     const bool active = (uint32_t)ctx->gpr[8] != 0;
     int px, py;
-    if (active) point_hand(x, y);
+    if (active) point_hand(x, y, box_around(x + 14, y + 14));
     if (!pointing(&px, &py)) { d2_original_0019BF58(ctx); return; }
     const uint32_t from = (uint32_t)ctx->lr;
     if (from == 0x19C118 || from == 0x19C13C) return;   // lists that already light their line
@@ -397,8 +473,7 @@ void func_0019BF58(ppu_context* ctx)
     }
     /* Nearer things hide what is drawn later behind them. A menu that writes the line after the hand gets the bar at
      * the depth of its window, as the game does, behind the text to come; otherwise the bar goes over what is already there. */
-    const Box* window = box_around(x + 14, y + 14, true);
-    const int depth = window && text < window->order ? window->z : z + 1;
+    const int depth = bar_depth(x, y, z, text);
     Frame f(ctx);
     if (active) f.bar(l, left, y - 1, depth, right - left, 32);
     else f.rect(l, left, y - 1, depth, right - left, 31, 255, 206, 96, 26);
@@ -486,7 +561,7 @@ void func_00049A70(ppu_context* ctx)
     run(d2_original_00049A70, ctx);
     const uint32_t at = vm_read32(SCREEN + 0x452C);
     if (!vm_read32(BUSY) && !vm_read32(SCREEN + 0x4538) && !vm_read8(SCREEN + 0x354A) && !vm_read32(SCREEN + 0x4714) && at < 5)
-        point_hand(1040, middle[at] - 14);
+        point_hand(1040, middle[at] - 14, nullptr);
 }
 
 void func_0004ABC8(ppu_context* ctx)
@@ -555,11 +630,12 @@ extern "C" unsigned d2_native_button_at(int x, int y)
     return 0;
 }
 
-extern "C" int d2_native_hand(int* x, int* y)
+extern "C" int d2_native_hand(int* x, int* y, int box[4])
 {
-    const uint64_t v = hand.load(std::memory_order_relaxed);
+    const uint64_t v = hand.load(std::memory_order_acquire), b = hand_box.load(std::memory_order_relaxed);
     if (!v || now_ms() - (v >> 24) > 100) return 0;
     *x = (int)(v >> 12 & 0xFFF);
     *y = (int)(v & 0xFFF);
+    for (int i = 0; i < 4; i++) box[i] = (int)(b >> (36 - 12 * i) & 0xFFF);
     return 1;
 }

@@ -24,7 +24,7 @@ int d2_native_options_available(void);                          // 1 when this b
 int d2_native_page_open(void);
 void d2_native_publish(const D2NativePage* page);
 int d2_native_take_action(D2NativeAction* out);                 // 1 and the oldest choice, or 0
-int d2_native_hand(int* x, int* y);                             // the menus' pointing hand, if on screen now (1280x720)
+int d2_native_hand(int* x, int* y, int box[4]);                 // the menus' pointing hand, if on screen now (1280x720), and its window: x, y, w, h (w 0 = not known)
 unsigned d2_native_button_at(int x, int y);                     // CELL_PAD_CTRL_* of the button hint drawn there, or 0
 void d2_native_pointer(int on, int x, int y);                   // on: the mouse is in use, the pointer replaces the hand
 int d2_native_camera(void);                                     // the player may turn and zoom the camera now
