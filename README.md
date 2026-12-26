@@ -80,6 +80,14 @@ Saves e configurações do Windows ficam em `%LOCALAPPDATA%\DisgaeaD2Recomp-Grap
 
 ### 🖼️ Galeria / Gallery
 
+**🖥️ Windows · novidades da 1.0.61 / new in 1.0.61**
+
+<table>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/ac7c58845bf15ee89bc6dcb933a6a6ffc6039630/docs/images/1.0.61/opcoes-tela.jpg" width="380"><br><sub>Opções dentro do jogo: Tela / In-game options</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/ac7c58845bf15ee89bc6dcb933a6a6ffc6039630/docs/images/1.0.61/opcoes-controles.jpg" width="380"><br><sub>Controles: teclas, mouse e ícones / Controls</sub></td></tr>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/ac7c58845bf15ee89bc6dcb933a6a6ffc6039630/docs/images/1.0.61/batalha-comandos.jpg" width="380"><br><sub>Comandos da batalha com o mouse / Battle with the mouse</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/ac7c58845bf15ee89bc6dcb933a6a6ffc6039630/docs/images/1.0.61/batalha-personagens.jpg" width="380"><br><sub>Escolha de personagens com o mouse / Choosing characters</sub></td></tr>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/ac7c58845bf15ee89bc6dcb933a6a6ffc6039630/docs/images/1.0.61/opcoes-trofeus.jpg" width="380"><br><sub>Troféus dentro do jogo / Trophies in game</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/ac7c58845bf15ee89bc6dcb933a6a6ffc6039630/docs/images/1.0.61/launcher-trofeus.png" width="380"><br><sub>Aba Troféus do launcher / Trophies tab</sub></td></tr>
+</table>
+
 **🖥️ Windows**
 
 <table>
@@ -111,8 +119,10 @@ Saves e configurações do Windows ficam em `%LOCALAPPDATA%\DisgaeaD2Recomp-Grap
 | Gráficos | DirectX 12, FSR 1, resolução interna/saída | Vulkan, resolução interna, filtros (CRT, FXAA…) |
 | Controles | Teclado, controle, guia de comandos | Controles na tela + controle físico |
 | Saves | Slots, backup automático | Slots, importar saves do PC, backup automático |
-| Cheats | Menu **F1** do jogo: abas Cheats e Personagens (1.0.53) | Menu **L3 + R3**, editor de personagens |
-| Troféus | Aviso PlayStation e trava opcional (1.0.53) | Aviso PlayStation, resetar e trava |
+| Opções no jogo | EUA: menu Settings → □; Europa e Japão: **F1** | Menu **L3 + R3** |
+| Mouse | Menus e mapa de batalha (EUA) | — |
+| Cheats | EUA: páginas Trapaças e Personagem no menu do jogo; Europa e Japão: **F1** | Menu **L3 + R3**, editor de personagens |
+| Troféus | Aba com ícones e progresso até a platina, aviso PlayStation e trava opcional | Aviso PlayStation, resetar e trava |
 | Idiomas | Português · English · Español | English · Português · 日本語 · Español |
 
 ### 🤝 Como ajudar

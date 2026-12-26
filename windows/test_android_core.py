@@ -65,5 +65,21 @@ class Ndk(unittest.TestCase):
             self.ensure()
 
 
+class StaticInitializers(unittest.TestCase):
+    COMPARE = '{ int64_t a = (int32_t)ctx->gpr[%d]; int64_t b = %s; }\n'
+
+    def test_found_by_shape_and_size(self):
+        first, second = self.COMPARE % (3, '(int64_t)1'), self.COMPARE % (4, '(int32_t)ctx->gpr[0]')
+        limit = 'ctx->gpr[0] = ctx->gpr[0] | 0xFFFF;\n'
+        def function(address, *body, size=core.LARGE_FUNCTION):
+            return 'void func_%s(ppu_context* ctx) {\n%s%s\n}\n\n' % (address, ''.join(body), 'x' * size)
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / 'ppu_recomp_000.cpp').write_text(
+                function('0009F8A8', first, limit, second) + function('00010000', first, second)
+                + function('00010100', first) + function('00010200', second, limit, first)
+                + function('00010300', first, limit, second, size=100), encoding='utf-8')
+            self.assertEqual(core.static_initializers(folder), ['0009F8A8'])
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -24,6 +24,7 @@
 #include "vendor/fsr1/ffx_fsr1.h"
 #include "fsr_shaders.h"
 #include "texture_pack.h"
+#include "button_sheet.h"
 
 namespace {
 template<class T> struct Ref {
@@ -537,6 +538,15 @@ namespace tsamp{
     }
     void start(FILE* f,LARGE_INTEGER frequency,LARGE_INTEGER zero){out=f;freq=frequency;t0=zero;HANDLE t=CreateThread(nullptr,0,run,nullptr,0,nullptr);if(t)CloseHandle(t);HANDLE h=CreateThread(nullptr,0,hot,nullptr,0,nullptr);if(h)CloseHandle(h);}
 }
+namespace pace{   // time between presents, always kept
+    constexpr unsigned KEEP=256;std::atomic<float> ms[KEEP];std::atomic<unsigned> next{0};LARGE_INTEGER last{};
+    void frame(){
+        static LARGE_INTEGER freq{};if(!freq.QuadPart)QueryPerformanceFrequency(&freq);
+        LARGE_INTEGER now;QueryPerformanceCounter(&now);
+        if(last.QuadPart){const unsigned at=next.load();ms[at%KEEP].store(static_cast<float>(static_cast<double>(now.QuadPart-last.QuadPart)*1000.0/static_cast<double>(freq.QuadPart)));next.store(at+1);}
+        last=now;
+    }
+}
 namespace flog{
     FILE* file=nullptr;bool ready=false;LARGE_INTEGER freq{},start{},last_exit{};bool have_last=false;
     ULONGLONG last_thread=0,last_proc=0;   // CPU time (100 ns units) at the previous present, to tell "computing" from "waiting"
@@ -596,6 +606,7 @@ namespace flog{
 extern "C" int d2_display_present(void* object,UINT interval){
     if(!object)return -1;auto* swap=static_cast<IDXGISwapChain3*>(object);
     if(!flog::ready)flog::open(interval);
+    pace::frame();
     LARGE_INTEGER t_enter{};double game_ms=0;
     if(flog::file){QueryPerformanceCounter(&t_enter);game_ms=flog::have_last?flog::ms(flog::last_exit,t_enter):0;}
     // F1 menu open: hold the frame so the game stands still behind the panel (messages keep being pumped for the panel and the pad).
@@ -860,10 +871,83 @@ extern "C" void d2_texture_dump(const uint8_t* source,uint32_t source_bytes,uint
 }
 extern "C" void d2_texture_set_dump(int on) { d2tex::set_dump(on!=0); }
 extern "C" int d2_texture_dump_enabled(void) { return d2tex::dump_enabled()?1:0; }
-extern "C" int d2_texture_pack_enabled(void) { return d2tex::pack_enabled()?1:0; }
+/* Button icons (button_sheet.h): the style and keys come from the options, the sheet from the game's own textures. */
+namespace buttons{
+    std::mutex lock;int style=0;std::wstring names[d2btn::KEYS];
+    std::atomic<unsigned> revision{1};std::atomic<bool> on{false};
+    std::wstring key_name(int vk){
+        switch(vk){
+        case VK_UP:return L"\x2191";case VK_DOWN:return L"\x2193";case VK_LEFT:return L"\x2190";case VK_RIGHT:return L"\x2192";
+        case VK_RETURN:return L"Enter";case VK_TAB:return L"Tab";case VK_SPACE:return L"Space";case VK_BACK:return L"Back";case VK_CAPITAL:return L"Caps";
+        case VK_SHIFT:case VK_LSHIFT:case VK_RSHIFT:return L"Shift";case VK_CONTROL:case VK_LCONTROL:case VK_RCONTROL:return L"Ctrl";case VK_MENU:case VK_LMENU:case VK_RMENU:return L"Alt";
+        case VK_DELETE:return L"Del";case VK_INSERT:return L"Ins";case VK_HOME:return L"Home";case VK_END:return L"End";case VK_PRIOR:return L"PgUp";case VK_NEXT:return L"PgDn";
+        }
+        if(vk>=VK_NUMPAD0&&vk<=VK_NUMPAD9)return L"N"+std::to_wstring(vk-VK_NUMPAD0);
+        if(vk>=VK_F1&&vk<=VK_F12)return L"F"+std::to_wstring(vk-VK_F1+1);
+        const UINT c=MapVirtualKeyW(static_cast<UINT>(vk),MAPVK_VK_TO_CHAR)&0x7FFF;
+        return c>32?std::wstring(1,static_cast<wchar_t>(c)):std::wstring(L"?");
+    }
+    void mask(const std::wstring& text,int px,int w,int h,uint8_t* out){
+        std::memset(out,0,static_cast<size_t>(w)*h);
+        BITMAPINFO bi={};bi.bmiHeader.biSize=sizeof bi.bmiHeader;bi.bmiHeader.biWidth=w;bi.bmiHeader.biHeight=-h;bi.bmiHeader.biPlanes=1;bi.bmiHeader.biBitCount=32;
+        void* bits=nullptr;HDC dc=CreateCompatibleDC(nullptr);HBITMAP bmp=CreateDIBSection(dc,&bi,DIB_RGB_COLORS,&bits,nullptr,0);
+        if(bmp&&bits){
+            HGDIOBJ old=SelectObject(dc,bmp);SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(255,255,255));
+            HFONT font=nullptr;HGDIOBJ first=GetCurrentObject(dc,OBJ_FONT);SIZE z={0,0};
+            for(int size=px,width=0;;){   // same height with narrower letters, then smaller
+                font=CreateFontW(-size,width,0,0,FW_BOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,ANTIALIASED_QUALITY,DEFAULT_PITCH|FF_DONTCARE,L"Segoe UI");
+                SelectObject(dc,font);GetTextExtentPoint32W(dc,text.c_str(),static_cast<int>(text.size()),&z);
+                if(z.cx<=w||size<=10)break;
+                SelectObject(dc,first);DeleteObject(font);size=size*w/std::max<int>(z.cx,1)<size?std::max(10,size*w/static_cast<int>(z.cx)):size-1;
+            }
+            TextOutW(dc,(w-z.cx)/2,(h-z.cy)/2,text.c_str(),static_cast<int>(text.size()));GdiFlush();
+            for(int i=0;i<w*h;++i)out[i]=static_cast<uint8_t*>(bits)[static_cast<size_t>(i)*4+1];
+            SelectObject(dc,first);DeleteObject(font);SelectObject(dc,old);
+        }
+        if(bmp)DeleteObject(bmp);DeleteDC(dc);
+    }
+}
+extern "C" void d2_buttons_set(int style,const int* keys,int count){
+    std::lock_guard<std::mutex> hold(buttons::lock);
+    std::wstring names[d2btn::KEYS];
+    for(int i=0;i<count&&i<d2btn::KEYS;++i)names[i]=buttons::key_name(keys[i]);
+    bool same=style==buttons::style;
+    for(int i=0;i<d2btn::KEYS;++i)same=same&&(style!=d2btn::KEYBOARD||names[i]==buttons::names[i]);
+    if(same)return;
+    buttons::style=style;for(int i=0;i<d2btn::KEYS;++i)buttons::names[i]=names[i];
+    buttons::on=style!=0;++buttons::revision;
+}
+namespace camera{std::mutex lock;float target[4],matrix[16];std::atomic<ULONGLONG> asked{0},given{0};}
+extern "C" void d2_camera_ask(const float target[4]){std::lock_guard<std::mutex> hold(camera::lock);std::memcpy(camera::target,target,sizeof camera::target);camera::asked=GetTickCount64();}
+extern "C" int d2_camera_wanted(void){const ULONGLONG at=camera::asked.load();return at&&GetTickCount64()-at<1000?1:0;}
+extern "C" int d2_camera_asked(float target[4]){if(!d2_camera_wanted())return 0;std::lock_guard<std::mutex> hold(camera::lock);std::memcpy(target,camera::target,sizeof camera::target);return 1;}
+extern "C" void d2_camera_give(const float m[16],float error){
+    static ULONGLONG said=0;const ULONGLONG now=GetTickCount64();
+    if(!said||now-said>60000){said=now;std::fprintf(stderr,"[D2MOUSE] map camera found (error %.4f)\n",error);}
+    std::lock_guard<std::mutex> hold(camera::lock);std::memcpy(camera::matrix,m,sizeof camera::matrix);camera::given=now;
+}
+extern "C" int d2_camera_get(float m[16]){const ULONGLONG at=camera::given.load();if(!at||GetTickCount64()-at>300)return 0;std::lock_guard<std::mutex> hold(camera::lock);std::memcpy(m,camera::matrix,sizeof camera::matrix);return 1;}
+extern "C" unsigned d2_buttons_revision(void){return buttons::revision.load();}
+/* Is this texture the sheet of button icons? */
+extern "C" int d2_buttons_sheet(const uint8_t* source,uint32_t source_bytes,uint32_t w,uint32_t h,uint32_t format){
+    return w==d2btn::SIDE&&h==d2btn::SIDE&&(format&0x9F)==0x85&&source_bytes==d2btn::SIDE*d2btn::SIDE*4&&d2tex::hash_bytes(source,source_bytes,w,h,0x85)==d2btn::SHEET;
+}
+extern "C" int d2_texture_pack_enabled(void) { return d2tex::pack_enabled()||buttons::on.load()||buttons::revision.load()>1?1:0; }
 extern "C" uint8_t* d2_texture_replacement(const uint8_t* source,uint32_t source_bytes,uint32_t w,uint32_t h,uint32_t format,uint32_t* out_w,uint32_t* out_h)
 {
-    return d2tex::replacement(source,source_bytes,w,h,format,out_w,out_h);
+    if(buttons::on.load()&&d2_buttons_sheet(source,source_bytes,w,h,format)){
+        std::lock_guard<std::mutex> hold(buttons::lock);
+        if(uint8_t* sheet=d2btn::draw(source,buttons::style,buttons::names,buttons::mask)){*out_w=*out_h=d2btn::BIG;return sheet;}
+    }
+    return d2tex::pack_enabled()?d2tex::replacement(source,source_bytes,w,h,format,out_w,out_h):nullptr;
+}
+/* Frame times of about the last second, for the detailed FPS counter. */
+extern "C" void d2_graphics_frame_times(float* average_ms,float* slowest_ms){
+    float v[pace::KEEP];int n=0;float sum=0;
+    for(unsigned at=pace::next.load(),i=1;i<=pace::KEEP;++i){const float t=pace::ms[(at-i)%pace::KEEP].load();if(t<=0||sum>1000)break;v[n++]=t;sum+=t;}
+    if(average_ms)*average_ms=n?sum/n:0;
+    if(n)std::sort(v,v+n);
+    if(slowest_ms)*slowest_ms=n?v[n-1-n/100]:0;
 }
 extern "C" void d2_texture_free(void* p) { std::free(p); }
 extern "C" void d2_screenshot_request(void){shot_request.store(1);}

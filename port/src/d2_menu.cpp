@@ -32,6 +32,9 @@ uint32_t fnv(const uint8_t* p, uint32_t n)
 }
 }
 
+static int active = 0;
+extern "C" int d2_menu_text_active(void) { return active; }
+
 /* Returns the number of writes, or -1 when nothing was applied. */
 extern "C" int d2_menu_text_apply(const uint8_t* data, size_t size)
 {
@@ -72,5 +75,5 @@ extern "C" void d2_menu_text_load(void)
     }
     const int n = d2_menu_text_apply(data.data(), data.size());
     if (n < 0) std::fprintf(stderr, "[d2] menu texts not applied; they stay in the original language\n");
-    else std::fprintf(stderr, "[d2] menu texts applied (%d writes)\n", n);
+    else active = 1, std::fprintf(stderr, "[d2] menu texts applied (%d writes)\n", n);
 }

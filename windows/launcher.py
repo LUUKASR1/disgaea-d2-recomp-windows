@@ -1064,6 +1064,14 @@ class Backend:
             # Its own disc cache: the one of the original text would hide the translated files.
             env['PS3_HDD1_ROOT'] = str(translated / 'cache')
             (translated / 'cache').mkdir(parents=True, exist_ok=True)
+        from trophies import locate_trp
+        try:
+            trp = locate_trp(self.home, dict(config, iso_path=str(iso_path)) if iso_path else config)
+        except OSError:
+            trp = None
+        env.pop('D2_TROPHY_TRP', None)
+        if trp:   # names of the trophy page inside the game
+            env['D2_TROPHY_TRP'] = str(trp)
         env.pop('D2_MENU_TEXT', None)
         menus = translated and self.translated_menus(config, settings['game_language'], repo, translated)
         if menus:

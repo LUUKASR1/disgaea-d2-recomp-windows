@@ -26,9 +26,9 @@ class FakeHandle:
         self.closed = True
 
 
-def make_trp(path, files):
+def make_trp(path, files, header=0x60):
     names = list(files)
-    size, header = 0x40, 0x60
+    size = 0x40
     offset = header + size * len(names)
     table, blobs = b'', b''
     for name in names:
@@ -36,7 +36,7 @@ def make_trp(path, files):
         row = name.encode().ljust(0x20, b'\0') + struct.pack('>QQ', offset + len(blobs), len(data)) + b'\0' * 0x10
         table += row
         blobs += data
-    head = struct.pack('>I', 0x00DCA24D) + b'\0' * 12 + struct.pack('>II', len(names), size) + b'\0' * (header - 0x18)
+    head = struct.pack('>I', 0xDCA24D00) + b'\0' * 12 + struct.pack('>II', len(names), size) + b'\0' * (header - 0x18)
     Path(path).write_bytes(head + table + blobs)
 
 
@@ -47,6 +47,20 @@ class CompanionTests(unittest.TestCase):
         self.assertEqual(TROPHY_COUNT, 74)
         self.assertEqual(companion.builtin_entry(1).name, '')
         self.assertEqual(companion.TrophyInfo().count(), 74)
+
+    def test_trophies_of_both_header_versions(self):
+        xml = ('<trophyconf><title-name>Game</title-name><group id="001"><name>Extra 1&#x0a;</name></group>'
+               '<trophy id="000" hidden="no" ttype="P" pid="-1"><name>All</name><detail>One.&#x0a;Two.</detail></trophy>'
+               '<trophy id="001" hidden="yes" ttype="S" pid="000" gid="001"><name>B</name></trophy></trophyconf>').encode()
+        for header in (0x40, 0x60):
+            with tempfile.TemporaryDirectory() as folder:
+                trp = os.path.join(folder, 'TROPHY.TRP')
+                make_trp(trp, {'TROPCONF.SFM': b'<trophyconf/>', 'TROP.SFM': xml, 'TROP001.PNG': b'png'}, header)
+                info = companion.TrophyInfo('en')
+                self.assertTrue(info.load(None, trp))
+                self.assertEqual((info.title, info.groups), ('Game', {1: 'Extra 1'}))
+                self.assertEqual((info.get(0).name, info.get(0).grade, info.get(0).detail, info.get(0).group), ('All', 'P', 'One.\nTwo.', 0))
+                self.assertEqual((info.get(1).group, info.get(1).platinum, info.get(1).icon), (1, 0, b'png'))
 
     def test_parse_state_and_fields(self):
         state = companion.parse_state('ok=1\nready=1\nstatus=Ready\nhp_lock=1\nexp=8\ngen=5\nunit=2\ng.hl=100\nc.level=30\np.0=Laharl|30|12\np.1=Etna|25|3\n')

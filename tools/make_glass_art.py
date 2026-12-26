@@ -14,7 +14,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'windows'))
-from glass_sprites import BAR_HEIGHT, BUTTON, CARD, ICON, MARGIN, NAV, NAV_ICONS, RADIO, SEGMENT, SHEET, SPRITES, SWITCH, WALL  # noqa: E402
+from glass_sprites import BAR_HEIGHT, BUTTON, CARD, CUP, ICON, MARGIN, NAV, NAV_ICONS, RADIO, SEGMENT, SHEET, SPRITES, SWITCH, WALL  # noqa: E402
 
 OUT = ROOT / 'windows/assets'
 S = 4  # supersampling
@@ -191,6 +191,13 @@ def icon(name, color):
             d.line(p(3.5, 13.5, 3.5, 18.5, 18.5, 18.5, 18.5, 13.5), fill=c, width=line, joint='curve')
         elif name == 'folder':
             d.line(p(2.8, 17.5, 2.8, 4.8, 8.6, 4.8, 10.8, 7.4, 19.2, 7.4, 19.2, 17.5, 2.8, 17.5, 2.8, 16), fill=c, width=line, joint='curve')
+        elif name == 'cup':
+            d.line(p(6.6, 3.4, 15.4, 3.4), fill=c, width=line)
+            d.line(p(6.8, 3.4, 6.8, 7.2, 8.0, 10.2, 11, 11.8, 14.0, 10.2, 15.2, 7.2, 15.2, 3.4), fill=c, width=line, joint='curve')
+            d.line(p(6.8, 5, 3.6, 5, 4.0, 7.6, 7.2, 9), fill=c, width=line, joint='curve')
+            d.line(p(15.2, 5, 18.4, 5, 18.0, 7.6, 14.8, 9), fill=c, width=line, joint='curve')
+            d.line(p(11, 11.8, 11, 16.6), fill=c, width=line)
+            d.line(p(7.2, 18.2, 14.8, 18.2), fill=c, width=line)
         elif name == 'sun':
             d.ellipse(p(7, 7, 15, 15), fill=c)
             for k in range(8):
@@ -200,6 +207,32 @@ def icon(name, color):
             d.ellipse(p(4, 3.5, 18, 17.5), fill=c)
             d.ellipse(p(8.5, 1, 21, 13.5), fill=(0, 0, 0, 0))
     return draw_big((ICON, ICON), paint)
+
+
+CUPS = {'P': ((214, 236, 255), (108, 158, 214)), 'G': ((255, 224, 120), (206, 142, 22)), 'S': ((238, 242, 247), (138, 150, 166)),
+        'B': ((236, 168, 112), (150, 86, 44))}
+
+
+def cup(grade):
+    """A trophy cup in the metal of its grade."""
+    light, dark = CUPS[grade]
+
+    def shape(d):
+        def p(*xy):
+            return [v * S for v in xy]
+        full = (255, 255, 255, 255)
+        d.polygon(p(8, 3, 22, 3, 21.6, 10, 19.4, 14.6, 16.4, 17.2, 13.6, 17.2, 10.6, 14.6, 8.4, 10), fill=full)
+        d.arc(p(3.2, 3.8, 11.6, 13.4), 80, 280, fill=full, width=int(2 * S))
+        d.arc(p(18.4, 3.8, 26.8, 13.4), 260, 100, fill=full, width=int(2 * S))
+        d.rectangle(p(13.9, 16.6, 16.1, 21.6), fill=full)
+        d.polygon(p(11.2, 21.4, 18.8, 21.4, 20.4, 24, 9.6, 24), fill=full)
+        d.rounded_rectangle(p(8, 24, 22, 27), 1.2 * S, fill=full)
+    alpha = draw_big((CUP, CUP), shape).getchannel('A')
+    column = np.linspace(0, 1, CUP)[None, :, None]
+    colors = np.repeat(np.array(light) + (np.array(dark) - np.array(light)) * column, CUP, 0)
+    img = Image.fromarray(colors.astype(np.uint8), 'RGB').convert('RGBA')
+    img.putalpha(alpha)
+    return img
 
 
 def pill(size, fill, radius, rim_alpha=0):
@@ -250,6 +283,8 @@ def sheet(theme):
     for name in NAV_ICONS:
         put('icon-' + name, icon(name, theme['icon']))
         put('icon-%s-on' % name, icon(name, (255, 255, 255)))
+    for grade in CUPS:
+        put('cup-' + grade, cup(grade))
     return img
 
 

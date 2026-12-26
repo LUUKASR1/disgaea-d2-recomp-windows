@@ -49,10 +49,24 @@ static int d2_rep_make(VPTexSlot* t, const uint8_t* px, u32 rw, u32 rh)
     return 1;
 }
 
+/* The GPU may still be drawing earlier frames with these: they are released a while later. */
+static void d2_rep_retire(ID3D12Resource* r)
+{
+    static struct { ID3D12Resource* r; ULONGLONG when; } waiting[64];
+    static int next = 0;
+    const ULONGLONG now = GetTickCount64();
+    for (int i = 0; i < 64; i++)
+        if (waiting[i].r && now - waiting[i].when > 2000) { waiting[i].r->lpVtbl->Release(waiting[i].r); waiting[i].r = NULL; }
+    if (!r) return;
+    if (waiting[next].r) waiting[next].r->lpVtbl->Release(waiting[next].r);
+    waiting[next].r = r; waiting[next].when = now;
+    next = (next + 1) % 64;
+}
+
 static void d2_rep_free(VPTexSlot* t)
 {
-    if (t->d2_rep) { t->d2_rep->lpVtbl->Release(t->d2_rep); t->d2_rep = NULL; }
-    if (t->d2_rep_up) { t->d2_rep_up->lpVtbl->Release(t->d2_rep_up); t->d2_rep_up = NULL; }
+    if (t->d2_rep) { d2_rep_retire(t->d2_rep); t->d2_rep = NULL; }
+    if (t->d2_rep_up) { d2_rep_retire(t->d2_rep_up); t->d2_rep_up = NULL; }
     t->d2_valid = 0;
 }
 
@@ -70,7 +84,7 @@ static int vp_upload_tex_slot(u32 off, u32 w, u32 h, u32 fmt, int cube, u32 mips
     VPTexSlot* t = &s_d3d.vp_tex[slot];
     if (!t->res) return slot;
     if (t->d2_valid && t->d2_key == t->key && t->d2_w == w && t->d2_h == h && t->d2_fmt == fmt &&
-        t->d2_csum == t->csum) {
+        t->d2_csum == t->csum && (!t->d2_buttons || t->d2_buttons == d2_buttons_revision())) {
         if (t->d2_rep) { t->d2_orig = t->res; t->res = t->d2_rep; t->d2_swapped = 1; }
         return slot;
     }
@@ -83,6 +97,8 @@ static int vp_upload_tex_slot(u32 off, u32 w, u32 h, u32 fmt, int cube, u32 mips
     int bc = tl.compressed;
     if (basef == 0x81 || basef == 0x8B || (!rgba && !bc)) return slot;   /* palette index / 2-channel: left alone */
     u32 rw = 0, rh = 0;
+    /* the sheet of button icons is made again when the player changes device or option */
+    t->d2_buttons = d2_buttons_sheet(vm_base + t->off, tl.face_bytes, w, h, fmt & 0xFFu) ? d2_buttons_revision() : 0;
     uint8_t* px = d2_texture_replacement(vm_base + t->off, tl.face_bytes, w, h, fmt & 0xFFu, &rw, &rh);
     if (!px) return slot;
     int ok = d2_rep_make(t, px, rw, rh);
