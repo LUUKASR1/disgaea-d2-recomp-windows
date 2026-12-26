@@ -11,5 +11,6 @@ int d2_native_page_open(void);
 void d2_native_publish(const D2NativeRow* rows, int count);
 int d2_native_take_action(int* row, int* dir);                  // 1 and the oldest choice, or 0
 int d2_native_hand(int* x, int* y);                             // the menus' pointing hand, if on screen now (1280x720)
+unsigned d2_native_button_at(int x, int y);                     // CELL_PAD_CTRL_* of the button hint drawn there, or 0
 int d2_menu_text_active(void);                                  // the translated font and menu texts are in use
 }

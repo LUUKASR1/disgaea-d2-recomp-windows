@@ -61,6 +61,9 @@ std::atomic<int> page{0};
 int cursor = 0;
 std::atomic<uint32_t> actions[8];              // 1 + row * 2 + (dir > 0), 0 = free
 std::atomic<unsigned> put{0}, take{0};
+struct Hint { uint64_t seen; int x, y, w, h; unsigned button; };
+std::mutex hints_lock;
+Hint hints[2];                                 // lines of the button boxes that a click presses
 std::atomic<uint64_t> hand{0};                 // milliseconds << 24 | x << 12 | y
 
 uint64_t now_ms()
@@ -143,15 +146,18 @@ void title(Frame& f, const char* s)
 }
 
 /* The small box with the buttons, in the corner the screen already uses for them. */
-void guide(Frame& f, int y, const char* const* texts, int count)
+void guide(Frame& f, int y, const char* const* texts, const unsigned* buttons, int count)
 {
     int w = 0;
     for (int i = 0; i < count; i++) { const int n = width(f, texts[i]); if (n > w) w = n; }
     const uint32_t l = layer(f, 0x50, 1);
     const int x = 0x4A6 - (w + 20);
     f.call(func_0019DF10, {(int64_t)l, x, y, 0x23, w + 20, count * 0x22 + 8, 0x80, 7});
-    for (int i = 0; i < count; i++)
+    for (int i = 0; i < count; i++) {
         f.call(func_0019CF7C, {(int64_t)l, x + 10, y + 7 + i * 0x22, 0x14, (int64_t)WHITE, (int64_t)f.text(texts[i]), 7, 0});
+        std::lock_guard<std::mutex> hold(hints_lock);
+        hints[i] = Hint{buttons[i] ? now_ms() : 0, x, y + 4 + i * 0x22, w + 20, 0x22, buttons[i]};
+    }
 }
 
 void run_page(ppu_context* ctx, Frame& f)
@@ -184,8 +190,9 @@ void run_page(ppu_context* ctx, Frame& f)
     }
     if (count > 0)
         f.call(func_0019BF58, {(int64_t)l, 0x64, LINE_TOP + cursor * LINE_100 / 100, 0xA, (int64_t)toc(-0x7A1C) + 4, 1, 7});
-    const char* keys[] = {local("φ Ajustar", "φ Adjust"), local("○ Voltar", "○ Back")};
-    guide(f, 0x220, keys, 2);
+    const char* keys[] = {local("φ Ajustar", "φ Adjust"), local("× Voltar", "× Back")   /* the game shows its confirm button for ○ and its cancel button for × */};
+    const unsigned buttons[] = {0, 1u << 13};
+    guide(f, 0x220, keys, buttons, 2);
     f.call(func_00077F68, {(int64_t)f.text(count > 0 ? shown[cursor].help : ""), (int64_t)WHITE, 0});
 }
 }
@@ -206,7 +213,8 @@ void func_0004ABC8(ppu_context* ctx)
             Frame f(ctx);
             if (state(f, SQUARE) == 2) { used(f, CHANGE); cursor = 0; page = 1; }
             const char* key[] = {local("□ Tela e Controles", "□ Display and Controls")};
-            guide(f, 0x1EC, key, 1);
+            const unsigned button[] = {1u << 15};
+            guide(f, 0x1EC, key, button, 1);
             ctx->gpr[3] = 0;
         }
         return;
@@ -235,6 +243,14 @@ extern "C" int d2_native_take_action(int* row, int* dir)
     *row = (int)((v - 1) / 2);
     *dir = (v - 1) & 1 ? 1 : -1;
     return 1;
+}
+
+extern "C" unsigned d2_native_button_at(int x, int y)
+{
+    std::lock_guard<std::mutex> hold(hints_lock);
+    for (const Hint& h : hints)
+        if (h.seen && now_ms() - h.seen <= 100 && x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h) return h.button;
+    return 0;
 }
 
 extern "C" int d2_native_hand(int* x, int* y)

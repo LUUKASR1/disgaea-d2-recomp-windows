@@ -37,6 +37,7 @@ static int d2_native_page_open_none() { return 0; }
 #define d2_native_publish(rows, count) ((void)0)
 #define d2_native_take_action(row, dir) 0
 #define d2_native_hand(x, y) ((void)(x), (void)(y), 0)
+#define d2_native_button_at(x, y) ((void)(x), (void)(y), 0u)
 #endif
 #include "src/d2_cheats.h" /* cheats tab: same queued, validated calls the other front ends use */
 #include <cstring>
@@ -1782,7 +1783,9 @@ static bool mouse_message(UINT m, WPARAM w, LPARAM l)
         mouse_seen = now;
         mouse.move(x, y, now);
         return true;
-    case WM_LBUTTONDOWN: case WM_LBUTTONDBLCLK: SetCapture(game); mouse.left(true, x, y, mouse_hand().seen, now); return true;
+    case WM_LBUTTONDOWN: case WM_LBUTTONDBLCLK:
+        if (const unsigned hint = d2_native_button_at(x, y)) { mouse.press(hint); return true; }
+        SetCapture(game); mouse.left(true, x, y, mouse_hand().seen, now); return true;
     case WM_LBUTTONUP: ReleaseCapture(); mouse.left(false, x, y, mouse_hand().seen, now); return true;
     case WM_RBUTTONDOWN: case WM_RBUTTONDBLCLK: SetCapture(game); mouse.right(true, x, y); return true;
     case WM_RBUTTONUP: ReleaseCapture(); mouse.right(false, x, y); return true;
