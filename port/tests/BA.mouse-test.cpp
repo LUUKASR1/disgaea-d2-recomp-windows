@@ -74,6 +74,17 @@ int main()
         run(100); c.move(633, 306, now); run(1500); CHECK(ask.row == 0 && ask.confirms == 0);
         c.left(true, 633, 306, true, now); c.left(false, 633, 306, true, now); run(500); CHECK(ask.confirms == 1 && ask.confirmed_row == 0);
     }
+    for (int narrow = 0; narrow < 2; narrow++) {   // the list of characters: the only window known is the portrait's, or the line's
+        Menu m{5, 0, 72, 68, 60}; Control c; uint64_t now = 1000;
+        auto hand = [&] { Hand h = m.hand(); if (narrow) h.within(80, h.y - 25, 84, 84); else h.within(90, h.y - 21, 396, 62); return h; };
+        auto run = [&](int time) { for (int t = 0; t < time; t += 16) { now += 16; m.frame(c.tick(now, hand()).buttons); } };
+        run(100);
+        for (int to : {1, 4, 2, 0}) {
+            const int y = 72 + to * 68 + 14, n = m.confirms;
+            c.move(300, y, now); run(2400); CHECK(m.row == to && m.confirms == n);
+            c.left(true, 300, y, true, now); c.left(false, 300, y, true, now); run(500); CHECK(m.confirms == n + 1 && m.confirmed_row == to);
+        }
+    }
     {   // no menu: click confirms, drag is the stick and not a click
         Menu m{1, 0, 0, 1, 0}; m.open = false; Control c; uint64_t now = 1000; Output o{};
         auto run = [&](int time) { for (int t = 0; t < time; t += 16) { now += 16; o = c.tick(now, m.hand()); m.frame(o.buttons); } };
