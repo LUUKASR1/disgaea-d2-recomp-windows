@@ -127,7 +127,6 @@ Box boxes[96];                                 // windows drawn lately; only the
 unsigned box_next = 0;
 bool in_list = false;                          // inside a list that lights its own line
 std::atomic<uint64_t> targets_seen{0};
-std::atomic<bool> swapped{false};              // circle confirms
 uint64_t drawn = 0;                            // counts what is drawn, to tell what came first
 
 uint64_t now_ms()
@@ -200,7 +199,6 @@ void saw_box(int64_t x, int64_t y, int64_t w, int64_t h, int64_t z = 0)
 
 void saw_text(int x, int y, uint32_t s)
 {
-    swapped.store(vm_read32(CONFIRM) == 7, std::memory_order_relaxed);
     if (s && vm_read8(s) && !(vm_read8(s) == ' ' && !vm_read8(s + 1))) texts[text_next++ % 192] = Text{now_ms(), x, y, ++drawn};
 }
 
@@ -678,8 +676,6 @@ extern "C" int d2_native_map(void)
 }
 extern "C" void d2_native_map_click(int x, int y) { map_clicked.store(now_ms()); map_click.store(1u << 31 | (uint32_t)(x & 0xFFF) << 12 | (uint32_t)(y & 0xFFF), std::memory_order_release); }
 extern "C" int d2_native_targets(void) { const uint64_t v = targets_seen.load(std::memory_order_relaxed); return v && now_ms() - v < 100; }
-/* Japan confirms with circle and cancels with cross: the game's own choice. */
-extern "C" int d2_native_swapped(void) { return swapped.load(std::memory_order_relaxed); }
 extern "C" int d2_native_map_answer(void) { return map_answer.exchange(0); }
 
 extern "C" unsigned d2_native_button_at(int x, int y)

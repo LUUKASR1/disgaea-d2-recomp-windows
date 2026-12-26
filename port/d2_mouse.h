@@ -24,8 +24,6 @@ struct Hand {
     bool outside(int px, int py) const { return right && (px < left || px > right || py < top || py > bottom); }
 };
 struct Output { uint32_t buttons, sticks; };
-/* For the games that confirm with circle. */
-inline uint32_t swapped(uint32_t b) { return (b & ~(CROSS | CIRCLE)) | (b & CROSS ? CIRCLE : 0) | (b & CIRCLE ? CROSS : 0); }
 
 class Control {
 public:

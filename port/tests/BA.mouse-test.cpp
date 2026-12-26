@@ -104,7 +104,6 @@ int main()
         CHECK(!click(900, 103 + 3 * 34 + 14)); CHECK(m.confirms == 1 && m.confirmed_row == 3);
         CHECK(!m.hand().outside(400, 300));   // no window known: never the map
     }
-    CHECK(swapped(CROSS) == CIRCLE && swapped(CIRCLE | UP) == (CROSS | UP) && swapped(L1) == L1);
     std::printf(failed ? "%d failures\n" : "mouse ok\n", failed);
     return failed != 0;
 }

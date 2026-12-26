@@ -45,7 +45,6 @@ static int d2_native_page_open_none() { return 0; }
 #define d2_native_map_click(x, y) ((void)0)
 #define d2_native_map_answer() 0
 #define d2_native_targets() 0
-#define d2_native_swapped() 0
 #define d2_native_hand(x, y, box) ((void)(x), (void)(y), (void)(box), 0)
 #define d2_native_button_at(x, y) ((void)(x), (void)(y), 0u)
 #endif
@@ -2167,7 +2166,7 @@ static void mouse_tick()
     playing = true;
     if (d2_native_map_answer()) mouse.press(d2mouse::CROSS);
     const d2mouse::Output out = mouse.tick(now, mouse_hand());
-    ps3_pad_set_aux(d2_native_swapped() ? d2mouse::swapped(out.buttons) : out.buttons, out.sticks);
+    ps3_pad_set_aux(out.buttons, out.sticks);   // cross confirms in every version: the SDK tells the game so
 }
 
 /* ---- game window hook -------------------------------------------------------------------------------------- */

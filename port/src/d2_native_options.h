@@ -33,6 +33,5 @@ int d2_native_map(void);                                        // the battle ma
 void d2_native_map_click(int x, int y);
 int d2_native_map_answer(void);                                 // 1 once when the click was on the cursor's own square, or on a target of the list
 int d2_native_targets(void);                                    // a list of targets is on screen: a click on the map may choose one
-int d2_native_swapped(void);                                    // this version confirms with circle
 int d2_menu_text_active(void);                                  // the translated font and menu texts are in use
 }
