@@ -153,4 +153,8 @@
     <string name="game_no_space">Not enough free space to copy the game.</string>
     <string name="game_copy_failed">The game could not be copied: %1$s</string>
     <string name="game_locked">Android does not let the app read a folder copied over USB to Android/data. Copy the game to Download and use Choose game.</string>
+    <string name="choose_game_iso">Disc image (ISO)</string>
+    <string name="choose_game_folder">Game folder</string>
+    <string name="game_needs_package">Game copied. Now use Choose core with the .zip made by the launcher</string>
+    <string name="game_unreadable">This game copy cannot be read. If it is an ISO, it may be encrypted: use a decrypted one or the game folder.</string>
 </resources>

@@ -24,8 +24,10 @@ Resumo para retomar o trabalho sem refazer nada. Atualize ao publicar uma versã
 - **EUA (BLUS31313 1.40):** na 1.0.62, a lista de personagens seguindo o mouse e o clique com um inimigo atrás do outro; golpes especiais com o mouse.
 - **Platina** para quem já tinha os 55 troféus: testada só com o módulo de troféus.
 - **Japão (BLJS10206 1.30):** menus novos. Depende de um jogador com essa versão.
-- **Núcleo Android:** a correção da 1.0.62 não foi confirmada no Windows, e o núcleo com o SDK v0.20 não foi testado num aparelho.
+- **Núcleo Android:** o da europeia foi gerado no Windows com a 1.0.62, mas o núcleo com o SDK v0.20 não foi testado num aparelho.
 - **PT-BR:** lojas, Assembleia, fim de batalha, ao salvar e na versão europeia.
+
+- **App Android 0.10.3 (branch `fix/android-pasta-do-jogo`):** escolher ISO ou pasta, e o `.zip` único gerado pelo launcher. Testado só no PC, com o código Java do app. Entra na próxima versão.
 
 ## Próximos passos
 
@@ -49,6 +51,7 @@ Pendente de avaliação: pull request #7 (Steam Deck/Proton, 16:10 e desempenho)
 | Janela, entrada e painel F1 | `port/d2_d3d12_options.inc` |
 | Troféus e platina | `port/src/d2_trophy_lock.cpp` |
 | Núcleo Android | `tools/build_android_core.py` |
+| Cópia do jogo no app Android | `android/app/src/main/java/org/disgaead2/port/GameImport.java` |
 | Tradução | `windows/translations/pt-BR/` |
 
 ## Testar

@@ -153,4 +153,8 @@
     <string name="game_no_space">No hay espacio libre para copiar el juego.</string>
     <string name="game_copy_failed">No se pudo copiar el juego: %1$s</string>
     <string name="game_locked">Android no permite que la app lea una carpeta copiada por USB a Android/data. Copia el juego a Download y usa Elegir juego.</string>
+    <string name="choose_game_iso">Imagen del disco (ISO)</string>
+    <string name="choose_game_folder">Carpeta del juego</string>
+    <string name="game_needs_package">Juego copiado. Ahora usa Elegir núcleo con el .zip creado por el launcher</string>
+    <string name="game_unreadable">No se puede leer esta copia del juego. Si es una ISO, puede estar cifrada: usa una descifrada o la carpeta del juego.</string>
 </resources>

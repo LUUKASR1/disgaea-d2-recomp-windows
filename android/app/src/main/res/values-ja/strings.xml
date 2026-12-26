@@ -153,4 +153,8 @@
     <string name="game_no_space">ゲームをコピーする空き容量がありません。</string>
     <string name="game_copy_failed">ゲームをコピーできませんでした: %1$s</string>
     <string name="game_locked">USB で Android/data にコピーしたフォルダは、Android の制限によりアプリから読めません。ゲームを Download にコピーして「ゲームフォルダを選択」を使ってください。</string>
+    <string name="choose_game_iso">ディスクイメージ (ISO)</string>
+    <string name="choose_game_folder">ゲームフォルダ</string>
+    <string name="game_needs_package">ゲームをコピーしました。次にランチャーが作成した .zip をコアとして選択してください</string>
+    <string name="game_unreadable">このゲームデータは読み込めません。ISO の場合は暗号化されている可能性があります。復号済みの ISO かゲームフォルダを使ってください。</string>
 </resources>

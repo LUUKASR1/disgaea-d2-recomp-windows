@@ -16,6 +16,7 @@ import sysconfig  # Required by CMake's interpreter probes inside the frozen wor
 import threading
 import urllib.request
 import uuid
+import zipfile
 
 ROOT = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parents[1]))
 OFFICIAL_RELEASE = (ROOT / 'vendor/official-release.json').is_file()
@@ -127,6 +128,31 @@ def completed_dlc_install(directory, package, previous_log_sha, returncode):
         if not output.resolve().is_relative_to(target) or not output.is_file() or output.stat().st_size == 0:
             return False
     return True
+
+
+ANDROID_REGIONS = {'us140': ('BLUS', 'NPUB'), 'eu100': ('BLES', 'NPEB'), 'jp130': ('BLJS', 'NPJB')}
+
+
+def android_package(output, elf, hdd0, profile):
+    """One file for the Android app: the core, the EBOOT.elf it was made from and the game's installed update.
+
+    Everything comes from the player's own copy and stays on this PC. Saves (dev_hdd0/home) are not included.
+    """
+    output, elf = Path(output), Path(elf)
+    package = output / f'DisgaeaD2-Android-{profile}.zip'
+    partial = package.with_suffix('.part')
+    games = Path(hdd0) / 'game' if hdd0 else None
+    with zipfile.ZipFile(partial, 'w', zipfile.ZIP_DEFLATED, compresslevel=1, strict_timestamps=False) as archive:
+        archive.write(elf, 'EBOOT.elf')
+        archive.write(output / 'libd2core.so', 'libd2core.so')
+        if games and games.is_dir():
+            for title in sorted(games.iterdir()):
+                if title.is_dir() and title.name.startswith(ANDROID_REGIONS[profile]):
+                    for file in sorted(title.rglob('*')):
+                        if file.is_file() and not file.is_symlink():
+                            archive.write(file, 'dev_hdd0/game/' + file.relative_to(games).as_posix(), compress_type=zipfile.ZIP_STORED)
+    partial.replace(package)
+    return package
 
 
 def digest(path):
@@ -775,8 +801,9 @@ class Backend:
                   '--out-dir', out, '--spu-dir', spu, '--game-version', game_version,
                   '--json-include', ROOT / 'vendor/include', '--output', output], env,
                  label='Compilar núcleo Android (ARM64)')
-        self.notify('Núcleo Android pronto: {path}'.format(path=output / 'libd2core.so'))
-        return output / 'libd2core.so'
+        package = android_package(output, repo / PROFILE_FILES[profile_name(config)][1], config.get('hdd0_root'), profile_name(config))
+        self.notify('Núcleo Android pronto: {path}'.format(path=package))
+        return package
 
     def prepare_and_play(self, folder, packages=(), firmware=None, on_prepared=None):
         self.prepare(folder, packages, firmware)
