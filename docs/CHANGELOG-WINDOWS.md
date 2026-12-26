@@ -1,3 +1,13 @@
+# 1.0.62 — Platina, alvo por clique e menus novos na Europa e no Japão
+
+- Platina: sceNpTrophyRegisterContext também passa pelo port; quem já tinha os 55 troféus do grupo base a recebe ao abrir o jogo.
+- Alvo por clique: as duas listas de alvos (func_0023F1C8 e func_0024CFDC) aceitam o clique no próprio personagem, no mapa; a linha dele é escolhida e confirmada.
+- Europa (D2_GAME_VERSION 100): opções dentro do jogo e mouse. port/src/d2_ui_map.h diz onde fica cada função; o executável foi gerado com outras opções de compilação e foi mapeado por ordem, conteúdo e chamadas.
+- Japão 1.30: port/src/d2_ui_find.py procura as mesmas funções no executável do jogador durante a configuração do CMake (d2_ui_140.json tem só tamanhos e hashes). Sem correspondência completa, o jogo é compilado como antes, com o painel F1. O log mostra "Menus inside the game".
+- Lista de personagens: o quadro do retrato era tomado como a janela do menu e a lista não seguia o mouse.
+- Núcleo Android: static_initializers() (1.0.61) lia o código gerado como UTF-8, mas no Windows o lifter grava na codificação do sistema (`UnicodeDecodeError: 'utf-8' codec can't decode byte 0x97`). Agora lê byte a byte (latin-1).
+- Testes nativos (mouse, mapa, platina) agora rodam no CI: windows/test_native_units.py.
+
 # 1.0.61 — Opções e mouse dentro do jogo, aba Troféus
 
 - EUA 1.40: port/src/d2_native_options.cpp desenha sete páginas de opções no menu Settings com as funções do próprio jogo e trata o mouse (menus, mapa, zoom e giro da câmera). O painel F1 continua nas versões 100 e 130.

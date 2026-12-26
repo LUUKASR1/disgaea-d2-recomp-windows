@@ -119,9 +119,9 @@ Saves e configurações do Windows ficam em `%LOCALAPPDATA%\DisgaeaD2Recomp-Grap
 | Gráficos | DirectX 12, FSR 1, resolução interna/saída | Vulkan, resolução interna, filtros (CRT, FXAA…) |
 | Controles | Teclado, controle, guia de comandos | Controles na tela + controle físico |
 | Saves | Slots, backup automático | Slots, importar saves do PC, backup automático |
-| Opções no jogo | EUA: menu Settings → □; Europa e Japão: **F1** | Menu **L3 + R3** |
-| Mouse | Menus e mapa de batalha (EUA) | — |
-| Cheats | EUA: páginas Trapaças e Personagem no menu do jogo; Europa e Japão: **F1** | Menu **L3 + R3**, editor de personagens |
+| Opções no jogo | Menu Settings → □ (EUA e Europa; Japão experimental) ou **F1** | Menu **L3 + R3** |
+| Mouse | Menus e mapa de batalha (EUA e Europa; Japão experimental) | — |
+| Cheats | Páginas Trapaças e Personagem no menu do jogo, ou **F1** | Menu **L3 + R3**, editor de personagens |
 | Troféus | Aba com ícones e progresso até a platina, aviso PlayStation e trava opcional | Aviso PlayStation, resetar e trava |
 | Idiomas | Português · English · Español | English · Português · 日本語 · Español |
 
