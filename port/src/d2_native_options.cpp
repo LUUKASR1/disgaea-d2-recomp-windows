@@ -363,7 +363,7 @@ void run_page(ppu_context* ctx, Frame& f)
     char extra[64];
     int n = 0;
     if (p.extra[0]) { std::snprintf(extra, sizeof extra, "□ %s", p.extra); keys[n] = extra; buttons[n++] = 1u << 15; }
-    keys[n] = local("ыю Página", "ыю Page"); buttons[n++] = 1u << 11;
+    keys[n] = local("ъэ Página", "ъэ Page"); buttons[n++] = 1u << 11;
     keys[n] = local("φ Ajustar", "φ Adjust"); buttons[n++] = 0;
     keys[n] = local("× Voltar", "× Back"); buttons[n++] = 1u << 13;   // the game shows its cancel button for ×
     guide(f, 0x26C, keys, buttons, n);
