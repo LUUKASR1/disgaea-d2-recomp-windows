@@ -1,0 +1,65 @@
+# Estado do projeto
+
+Resumo para retomar o trabalho sem refazer nada. Atualize ao publicar uma versão. Última atualização: 26/12/2026.
+
+**Versão oficial:** 1.0.62. **Desenvolvimento:** branch `eu-preview`. **Página inicial:** README da branch `main`.
+
+## Regras do dono do projeto
+
+- Responder em português, direto ao ponto, sem repetir.
+- Gastar pouco: testar só o que mudou, uma vez; juntar correções num único launcher de teste; juntar mudanças em menos versões. Erro que impede alguém de jogar sai logo.
+- Testes e prints em **inglês**, no jogo e no launcher. Português só quando a mudança for na tradução.
+- Toda versão publicada leva imagens nas notas.
+- Publicar só com um "sim" explícito.
+- Antes de colocar ou trocar um arquivo no PC dele, dizer nome, origem e tamanho e pedir o "sim". Não mexer nos saves nem nas pastas de outros projetos.
+- Nunca distribuir arquivos, textos, artes ou código compilado do jogo. Prints com o visual original.
+- Tradução PT-BR: traduzir falas, guias, descrições e menus. Manter no original itens, golpes, magias, classes, Evilities, bordões e o "dood".
+- As notas dizem o que foi testado e o que não foi.
+
+## O que ainda não foi testado
+
+- **Europa (BLES01939):** opções dentro do jogo e mouse. Compila e passa nos testes fora do jogo. **É o próximo teste.**
+- **EUA (BLUS31313 1.40):** na 1.0.62, a lista de personagens seguindo o mouse e o clique com um inimigo atrás do outro; golpes especiais com o mouse.
+- **Platina** para quem já tinha os 55 troféus: testada só com o módulo de troféus.
+- **Japão (BLJS10206 1.30):** menus novos. Depende de um jogador com essa versão.
+- **Núcleo Android:** a correção da 1.0.62 não foi confirmada no Windows, e o núcleo com o SDK v0.20 não foi testado num aparelho.
+- **PT-BR:** lojas, Assembleia, fim de batalha, ao salvar e na versão europeia.
+
+## Próximos passos
+
+1. Testar a europeia e corrigir o que aparecer.
+2. Golpes especiais com o mouse e menus em grade.
+3. Fonte em alta resolução.
+4. Integração com o RecompLauncher (por último neste jogo).
+5. Disgaea 3: Absence of Detention (PS Vita, PCSB00098).
+
+## Onde fica cada coisa
+
+| Assunto | Arquivo |
+|---|---|
+| Opções dentro do jogo e escolha de alvo | `port/src/d2_native_options.cpp` |
+| Endereços das funções por versão | `port/src/d2_ui_map.h` |
+| Busca das funções na versão japonesa | `port/src/d2_ui_find.py`, `port/src/d2_ui_140.json` |
+| Mouse nos menus | `port/d2_mouse.h` |
+| Mouse no mapa e alvo mais próximo | `port/src/d2_tile_pick.h` |
+| Janela, entrada e painel F1 | `port/d2_d3d12_options.inc` |
+| Troféus e platina | `port/src/d2_trophy_lock.cpp` |
+| Núcleo Android | `tools/build_android_core.py` |
+| Tradução | `windows/translations/pt-BR/` |
+
+## Testar
+
+- Testes do launcher e nativos: `python -m unittest discover -s windows -p "test_*.py"` (no Linux, com `xvfb-run -a`).
+- Launcher de teste: `gh workflow run sdk-windows.yml --ref <branch>` e baixar o artefato `DisgaeaD2Launcher-Teste-SDK`. O primeiro **Jogar** compila por uns 4 minutos.
+- Antes de testar, feche os jogos já abertos: um jogo antigo aberto por trás já causou um diagnóstico errado.
+- O jogo pausa quando a janela perde o foco. 0 FPS nesse caso não é travamento.
+- F12 captura a tela em `Imagens\Disgaea D2`.
+
+## Publicar
+
+1. Atualizar `VERSION`, `docs/CHANGELOG-WINDOWS.md` e `docs/RELEASE-X.Y.Z.md` (português e inglês). Imagens com link fixo num commit, numa seção própria antes de "Novidades".
+2. Pull request para `eu-preview`, esperar o CI, pedir o "sim" e juntar.
+3. `gh workflow run official-release-eu-preview.yml --ref eu-preview -f publish=true -f official=true`
+4. Baixar os arquivos pelo link público e conferir os hashes e as imagens.
+5. Levar o README para a `main` com um pull request pequeno, feito a partir da `main`.
+6. Atualizar este arquivo.
