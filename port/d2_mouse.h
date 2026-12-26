@@ -115,6 +115,8 @@ private:
         if (!follow && !clicked) return 0;
         if (now - moved > kForget) { follow = clicked = false; return 0; }
         if (away(hand)) { clicked = false; last_dir = 0; return 0; }
+        // another menu: how far apart its lines are is not known yet
+        if (hand.x != menu.x || hand.left != menu.left || hand.top != menu.top || hand.right != menu.right) { row = last_dir = 0; menu = hand; }
         const int off = my - (hand.y + kRowMiddle);
         const int dir = off < 0 ? -1 : 1;
         if (last_dir) {
@@ -140,6 +142,7 @@ private:
     bool left_down = false, left_drag = false, right_down = false, right_drag = false, hand_at_press = false, hand_at_right = false, turned = false;
     int left_x = 0, left_y = 0, right_x = 0, right_y = 0, turn_x = 0;
     int last_dir = 0, before = 0, tries = 0, row = 0;
+    Hand menu = {false, 0, 0};
     uint32_t queue[kQueue] = {}, button = 0;
     int queued = 0;
     Phase phase = IDLE;

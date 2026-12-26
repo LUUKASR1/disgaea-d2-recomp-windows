@@ -63,6 +63,17 @@ int main()
         click(400, 40); click(400, 500); click(900, 210); CHECK(m.confirms == 1 && m.moves == moves);
         c.move(400, 103 + 14, now); run(2400); CHECK(m.row == 0 && m.confirms == 1);
     }
+    {   // from a menu with tall lines to a question with short ones: "yes" is another line, not the one the hand is on
+        Menu tall{5, 0, 98, 60, 1040}; Control c; uint64_t now = 1000;
+        for (int t = 0; t < 100; t += 16) { now += 16; tall.frame(c.tick(now, tall.hand()).buttons); }
+        c.move(1080, 98 + 3 * 60 + 14, now);
+        for (int t = 0; t < 2400; t += 16) { now += 16; tall.frame(c.tick(now, tall.hand()).buttons); }
+        CHECK(tall.row == 3);
+        Menu ask{2, 1, 285, 34, 607};
+        auto run = [&](int time) { for (int t = 0; t < time; t += 16) { now += 16; Hand h = ask.hand(); h.within(538, 210, 204, 150); ask.frame(c.tick(now, h).buttons); } };
+        run(100); c.move(633, 306, now); run(1500); CHECK(ask.row == 0 && ask.confirms == 0);
+        c.left(true, 633, 306, true, now); c.left(false, 633, 306, true, now); run(500); CHECK(ask.confirms == 1 && ask.confirmed_row == 0);
+    }
     {   // no menu: click confirms, drag is the stick and not a click
         Menu m{1, 0, 0, 1, 0}; m.open = false; Control c; uint64_t now = 1000; Output o{};
         auto run = [&](int time) { for (int t = 0; t < time; t += 16) { now += 16; o = c.tick(now, m.hand()); m.frame(o.buttons); } };
