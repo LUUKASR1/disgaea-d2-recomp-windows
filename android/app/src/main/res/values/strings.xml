@@ -1,8 +1,5 @@
 <resources>
     <string name="app_name">Disgaea D2 (Android)</string>
-    <string name="choose_iso">Choose ISO</string>
-    <string name="no_iso">No ISO selected</string>
-    <string name="iso_selected">ISO: %1$s</string>
     <string name="second_title">Command map</string>
     <string name="second_commands">D-pad / left stick: move\nA (cross): confirm\nB (circle): back\nX (square) / Y (triangle)\nL1 / R1, L2 / R2\nStart / Select</string>
     <string name="status_input">Input: %1$s</string>
@@ -146,4 +143,14 @@
     <string name="gpu_driver_none_selected">No custom driver is selected.</string>
     <string name="perf_on">Maximum performance: on</string>
     <string name="perf_off">Maximum performance: off</string>
+    <string name="choose_game">Choose game</string>
+    <string name="no_game">Game: not copied yet</string>
+    <string name="game_ready">Game: ready</string>
+    <string name="game_copying">Copying the game: %1$d%% (%2$d of %3$d MB)</string>
+    <string name="game_copying_wait">Copying the game…</string>
+    <string name="game_copied">Game copied. You can delete the original folder from the device.</string>
+    <string name="game_not_there">PS3_GAME was not found in that folder. Choose the game folder (the one with PS3_GAME).</string>
+    <string name="game_no_space">Not enough free space to copy the game.</string>
+    <string name="game_copy_failed">The game could not be copied: %1$s</string>
+    <string name="game_locked">Android does not let the app read a folder copied over USB to Android/data. Copy the game to Download and use Choose game.</string>
 </resources>

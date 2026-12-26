@@ -70,7 +70,7 @@
 **📱 Android**
 1. No launcher do Windows: **Arquivos e suporte → Preparar núcleo Android** (gera o `libd2core.so` do **seu** jogo).
 2. Instale o APK de [Releases](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest).
-3. Copie a pasta do jogo (`PS3_GAME`) para `Android/data/org.disgaead2.port/files/game`.
+3. Copie a pasta do jogo (a que tem `PS3_GAME`, com o `EBOOT.elf`) para **Download** no aparelho e, no app, toque em **Escolher jogo**.
 4. No app: **Escolher núcleo** → `libd2core.so` → **JOGAR**.
 
 </td></tr>

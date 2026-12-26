@@ -1,8 +1,5 @@
 <resources>
     <string name="app_name">Disgaea D2 (Android)</string>
-    <string name="choose_iso">Escolher ISO</string>
-    <string name="no_iso">Nenhuma ISO selecionada</string>
-    <string name="iso_selected">ISO: %1$s</string>
     <string name="second_title">Mapa de comandos</string>
     <string name="second_commands">Direcional / analógico esquerdo: mover\nA (cruz): confirmar\nB (círculo): voltar\nX (quadrado) / Y (triângulo)\nL1 / R1, L2 / R2\nStart / Select</string>
     <string name="status_input">Entrada: %1$s</string>
@@ -146,4 +143,14 @@
     <string name="gpu_driver_none_selected">Nenhum driver personalizado está selecionado.</string>
     <string name="perf_on">Desempenho máximo: ligado</string>
     <string name="perf_off">Desempenho máximo: desligado</string>
+    <string name="choose_game">Escolher jogo</string>
+    <string name="no_game">Jogo: ainda não copiado</string>
+    <string name="game_ready">Jogo: pronto</string>
+    <string name="game_copying">Copiando o jogo: %1$d%% (%2$d de %3$d MB)</string>
+    <string name="game_copying_wait">Copiando o jogo…</string>
+    <string name="game_copied">Jogo copiado. Você já pode apagar a pasta original do aparelho.</string>
+    <string name="game_not_there">PS3_GAME não foi encontrada nessa pasta. Escolha a pasta do jogo (a que tem PS3_GAME).</string>
+    <string name="game_no_space">Não há espaço livre para copiar o jogo.</string>
+    <string name="game_copy_failed">Não foi possível copiar o jogo: %1$s</string>
+    <string name="game_locked">O Android não deixa o app ler uma pasta copiada pelo USB para Android/data. Copie o jogo para Download e use Escolher jogo.</string>
 </resources>
