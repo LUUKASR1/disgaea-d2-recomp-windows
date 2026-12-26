@@ -22,6 +22,8 @@ NDK_VERSION = '28.2.13676358'
 NDK_FOLDER = 'android-ndk-r28c'
 NDK_WINDOWS = ('https://dl.google.com/android/repository/android-ndk-r28c-windows.zip',
                '086bba43ff2f5eb0e387b15c8278bb4e0d89ba1d')
+NDK_REQUIRED = ('build/cmake/android.toolchain.cmake', 'toolchains/llvm/prebuilt/windows-x86_64/bin/clang.exe',
+                'toolchains/llvm/prebuilt/windows-x86_64/bin/clang++.exe')
 SDL_TAG = 'release-2.30.9'
 GLSLANG_COMMIT = 'a830a79179a724072e0c5a8c61758ed0b98ba6cc'   # HLSL front end replaces DXC on Android
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,6 +43,26 @@ def sha1_of(path):
     return digest.hexdigest()
 
 
+def long_path(path):
+    """Extended-length form on Windows, so a long user name does not cross the 260-character limit."""
+    path = os.path.abspath(path)
+    return path if os.name != 'nt' or path.startswith('\\\\') else '\\\\?\\' + path
+
+
+def extract_ndk(archive, destination):
+    """Everything but sources/third_party (shaderc, googletest): the core does not use it, and it holds the
+    one path that crosses the Windows limit under almost any user name."""
+    with zipfile.ZipFile(archive) as package:
+        wanted = []
+        for entry in package.infolist():
+            name = entry.filename.replace('\\', '/')
+            if name.startswith('/') or '..' in name.split('/'):
+                raise SystemExit('Caminho inseguro no NDK: ' + name)
+            if not name.startswith(NDK_FOLDER + '/sources/third_party/'):
+                wanted.append(entry)
+        package.extractall(long_path(destination), wanted)
+
+
 def ensure_ndk(work, given):
     if given:
         ndk = Path(given)
@@ -48,12 +70,13 @@ def ensure_ndk(work, given):
             raise SystemExit('NDK invalido: ' + str(ndk))
         return ndk
     ndk = work / 'ndk' / NDK_FOLDER
-    if (ndk / 'build/cmake/android.toolchain.cmake').is_file():
+    archive = work / 'ndk' / 'ndk.zip'
+    # The archive is only deleted after a full extraction: while it is there, the folder may be incomplete.
+    if not archive.is_file() and all((ndk / name).is_file() for name in NDK_REQUIRED):
         return ndk
     if sys.platform != 'win32':
         raise SystemExit('Passe --ndk com um NDK ' + NDK_VERSION + ' neste sistema.')
     url, sha1 = NDK_WINDOWS
-    archive = work / 'ndk' / 'ndk.zip'
     archive.parent.mkdir(parents=True, exist_ok=True)
     if not archive.is_file() or sha1_of(archive) != sha1:
         print('Baixando o Android NDK r28c (cerca de 750 MB, somente uma vez)...', flush=True)
@@ -65,12 +88,9 @@ def ensure_ndk(work, given):
             raise SystemExit('O NDK baixado falhou na verificacao SHA-1.')
         part.replace(archive)
     print('Extraindo o NDK...', flush=True)
-    with zipfile.ZipFile(archive) as package:
-        for entry in package.infolist():
-            name = entry.filename.replace('\\', '/')
-            if name.startswith('/') or '..' in name.split('/'):
-                raise SystemExit('Caminho inseguro no NDK: ' + name)
-        package.extractall(archive.parent)
+    extract_ndk(archive, archive.parent)
+    if not all((ndk / name).is_file() for name in NDK_REQUIRED):
+        raise SystemExit('O NDK foi extraido incompleto.')
     archive.unlink(missing_ok=True)
     return ndk
 
@@ -162,6 +182,7 @@ def build_sdl(work, ndk):
     source = work / 'SDL'
     if not source.is_dir():
         run(['git', 'clone', '-q', '--depth', '1', '--branch', SDL_TAG, 'https://github.com/libsdl-org/SDL.git', source])
+    shutil.rmtree(work / 'sdl-build', ignore_errors=True)   # an attempt that failed leaves a cache without a compiler
     run(['cmake', '-S', source, '-B', work / 'sdl-build', *toolchain_args(ndk), '-DSDL_SHARED=OFF', '-DSDL_STATIC=ON',
          '-DSDL_TEST=OFF', '-DCMAKE_INSTALL_PREFIX=' + str(install)])
     run(['cmake', '--build', work / 'sdl-build'])
