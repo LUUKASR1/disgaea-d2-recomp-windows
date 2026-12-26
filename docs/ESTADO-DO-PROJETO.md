@@ -4,6 +4,8 @@ Resumo para retomar o trabalho sem refazer nada. Atualize ao publicar uma versã
 
 **Versão oficial:** 1.0.62. **Desenvolvimento:** branch `eu-preview`. **Página inicial:** README da branch `main`.
 
+`docs/RETOMADA.md` é o registro de uma pausa de outubro de 2026, só histórico.
+
 ## Regras do dono do projeto
 
 - Responder em português, direto ao ponto, sem repetir.
@@ -32,6 +34,8 @@ Resumo para retomar o trabalho sem refazer nada. Atualize ao publicar uma versã
 3. Fonte em alta resolução.
 4. Integração com o RecompLauncher (por último neste jogo).
 5. Disgaea 3: Absence of Detention (PS Vita, PCSB00098).
+
+Pendente de avaliação: pull request #7 (Steam Deck/Proton, 16:10 e desempenho).
 
 ## Onde fica cada coisa
 
