@@ -249,7 +249,8 @@ def static_initializers(recomp_dir):
     """
     names = []
     for source in sorted(Path(recomp_dir).glob('*.cpp')):
-        text = source.read_text(encoding='utf-8')
+        # The lifter writes in the system's encoding (on Windows, not UTF-8) and only comments have anything but ASCII.
+        text = source.read_text(encoding='latin-1')
         for match in re.finditer(r'(?m)^void func_([0-9A-F]{8})\(ppu_context\* ctx\) \{', text):
             end = text.find('\n}', match.end())
             if end - match.end() < LARGE_FUNCTION:
