@@ -2,7 +2,7 @@
 
 Resumo para retomar o trabalho sem refazer nada. Atualize ao publicar uma versão. Última atualização: 26/12/2026.
 
-**Versão oficial:** 1.0.62. **Desenvolvimento:** branch `eu-preview`. **Página inicial:** README da branch `main`.
+**Versão oficial:** 1.0.63. **Desenvolvimento:** branch `eu-preview`. **Página inicial:** README da branch `main`.
 
 `docs/RETOMADA.md` é o registro de uma pausa de outubro de 2026, só histórico.
 
@@ -24,10 +24,8 @@ Resumo para retomar o trabalho sem refazer nada. Atualize ao publicar uma versã
 - **EUA (BLUS31313 1.40):** na 1.0.62, a lista de personagens seguindo o mouse e o clique com um inimigo atrás do outro; golpes especiais com o mouse.
 - **Platina** para quem já tinha os 55 troféus: testada só com o módulo de troféus.
 - **Japão (BLJS10206 1.30):** menus novos. Depende de um jogador com essa versão.
-- **Núcleo Android:** os gerados pelos launchers 1.0.56 a 1.0.62 rodam **sem imagem** (tela azul, com som): o SDK v0.20 mudou o texto dos shaders e o renderizador os recusava. Corrigido na branch `fix/android-pasta-do-jogo`; falta ver num aparelho.
+- **Android:** a europeia roda com imagem no AYN Odin 2 Portal (núcleo da 1.0.63, SDK v0.20). Os núcleos das versões 1.0.56 a 1.0.62 rodam sem imagem. Falta num aparelho: jogo por ISO, versão americana e japonesa.
 - **PT-BR:** lojas, Assembleia, fim de batalha, ao salvar e na versão europeia.
-
-- **App Android 0.10.3 (branch `fix/android-pasta-do-jogo`):** escolher ISO ou pasta, e o `.zip` único gerado pelo launcher. Testado só no PC, com o código Java do app. Entra na próxima versão.
 
 ## Próximos passos
 

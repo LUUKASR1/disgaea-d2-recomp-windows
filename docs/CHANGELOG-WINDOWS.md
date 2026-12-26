@@ -1,3 +1,11 @@
+# 1.0.63 — Android: imagem de volta, jogo por ISO ou pasta
+
+- Vulkan do Android: desde o SDK v0.20 (1.0.56) o shader de vértices traz um trecho opcional com `vk::builtin`, que prepare_rsx_hlsl() recusava; o renderizador não iniciava e o jogo seguia no backend nulo (tela azul, com som). O trecho é retirado, TEXCOORD8/9 têm lugar e FragCoord.w é lido como 1/w.
+- tools/check_android_shaders.py compila no PC os shaders do renderizador com o SDK fixado; roda no CI quando patches/ ou port/vulkan mudam.
+- d2core.log: stdout e stderr gravavam em posições diferentes do mesmo arquivo e um apagava o outro.
+- App 0.10.3: "Escolher jogo" copia a ISO (ISO 9660/Joliet) ou a pasta para o armazenamento do app; "Escolher núcleo" aceita o .zip do launcher (libd2core.so, EBOOT.elf e dev_hdd0/game).
+- Launcher: Preparar núcleo Android gera também DisgaeaD2-Android-<perfil>.zip.
+
 # 1.0.62 — Platina, alvo por clique e menus novos na Europa e no Japão
 
 - Platina: sceNpTrophyRegisterContext também passa pelo port; quem já tinha os 55 troféus do grupo base a recebe ao abrir o jogo.
