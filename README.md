@@ -80,6 +80,12 @@ Saves e configurações do Windows ficam em `%LOCALAPPDATA%\DisgaeaD2Recomp-Grap
 
 ### 🖼️ Galeria / Gallery
 
+**🖥️ Windows · novidades da 1.0.62 / new in 1.0.62**
+
+<table>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/bbdd68473eba5f4075b7886b0be7a8826ac02b85/docs/images/1.0.62/alvo-no-mapa.jpg" width="380"><br><sub>Clique no inimigo no mapa para atacar / Click the enemy to attack</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/bbdd68473eba5f4075b7886b0be7a8826ac02b85/docs/images/1.0.62/alvo-dois-inimigos.jpg" width="380"><br><sub>Mais de um alvo: mapa ou lista / Map or list</sub></td></tr>
+</table>
+
 **🖥️ Windows · novidades da 1.0.61 / new in 1.0.61**
 
 <table>
@@ -119,9 +125,9 @@ Saves e configurações do Windows ficam em `%LOCALAPPDATA%\DisgaeaD2Recomp-Grap
 | Gráficos | DirectX 12, FSR 1, resolução interna/saída | Vulkan, resolução interna, filtros (CRT, FXAA…) |
 | Controles | Teclado, controle, guia de comandos | Controles na tela + controle físico |
 | Saves | Slots, backup automático | Slots, importar saves do PC, backup automático |
-| Opções no jogo | EUA: menu Settings → □; Europa e Japão: **F1** | Menu **L3 + R3** |
-| Mouse | Menus e mapa de batalha (EUA) | — |
-| Cheats | EUA: páginas Trapaças e Personagem no menu do jogo; Europa e Japão: **F1** | Menu **L3 + R3**, editor de personagens |
+| Opções no jogo | Menu Settings → □ (EUA e Europa; Japão experimental) ou **F1** | Menu **L3 + R3** |
+| Mouse | Menus e mapa de batalha (EUA e Europa; Japão experimental) | — |
+| Cheats | Páginas Trapaças e Personagem no menu do jogo, ou **F1** | Menu **L3 + R3**, editor de personagens |
 | Troféus | Aba com ícones e progresso até a platina, aviso PlayStation e trava opcional | Aviso PlayStation, resetar e trava |
 | Idiomas | Português · English · Español | English · Português · 日本語 · Español |
 
