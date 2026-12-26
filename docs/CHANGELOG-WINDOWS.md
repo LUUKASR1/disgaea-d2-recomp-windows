@@ -1,3 +1,8 @@
+# 1.0.60 — Núcleo Android: extração do NDK no Windows
+
+- build_android_core.py: sources/third_party do NDK não é mais extraído (um arquivo passava de 260 caracteres) e o resto usa caminho estendido. A pasta só vale como pronta depois da extração completa; a incompleta é refeita a partir do ZIP já baixado.
+- CI: android-core-windows monta NDK, SDL2, runtime e backend Vulkan no Windows com LongPathsEnabled=0.
+
 # 1.0.59 — Versão europeia volta a compilar
 
 - BLES01939 (D2_GAME_VERSION 100), Windows e Android: `undefined symbol: d2_menu_text_load`. port/src/d2_menu.cpp só entrava nas edições com D2_NATIVE_OVERRIDES (130 e 140), mas stubs.cpp o chama em todas; agora ele está em D2_GAME_SOURCES.
