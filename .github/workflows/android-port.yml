@@ -2,7 +2,9 @@ name: Android port (Vulkan surface milestone)
 on:
   push:
     branches: [android-port, eu-preview]
-    paths: ['android/**', '.github/workflows/android-port.yml', 'tools/android_core_probe.sh', 'tools/build_android_core.py', 'port/CMakeLists.txt', 'port/android/**', 'port/vulkan/**', 'port/main.cpp']
+    paths: ['android/**', '.github/workflows/android-port.yml', 'tools/android_core_probe.sh', 'tools/build_android_core.py', 'port/CMakeLists.txt', 'port/android/**', 'port/vulkan/**', 'port/main.cpp', 'patches/**', 'tools/check_android_shaders.py']
+  pull_request:
+    paths: ['patches/**', 'port/vulkan/**', 'port/android/**', 'android/**']
   workflow_dispatch:
 permissions:
   contents: read

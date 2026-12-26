@@ -24,7 +24,7 @@ Resumo para retomar o trabalho sem refazer nada. Atualize ao publicar uma versã
 - **EUA (BLUS31313 1.40):** na 1.0.62, a lista de personagens seguindo o mouse e o clique com um inimigo atrás do outro; golpes especiais com o mouse.
 - **Platina** para quem já tinha os 55 troféus: testada só com o módulo de troféus.
 - **Japão (BLJS10206 1.30):** menus novos. Depende de um jogador com essa versão.
-- **Núcleo Android:** o da europeia foi gerado no Windows com a 1.0.62, mas o núcleo com o SDK v0.20 não foi testado num aparelho.
+- **Núcleo Android:** os gerados pelos launchers 1.0.56 a 1.0.62 rodam **sem imagem** (tela azul, com som): o SDK v0.20 mudou o texto dos shaders e o renderizador os recusava. Corrigido na branch `fix/android-pasta-do-jogo`; falta ver num aparelho.
 - **PT-BR:** lojas, Assembleia, fim de batalha, ao salvar e na versão europeia.
 
 - **App Android 0.10.3 (branch `fix/android-pasta-do-jogo`):** escolher ISO ou pasta, e o `.zip` único gerado pelo launcher. Testado só no PC, com o código Java do app. Entra na próxima versão.
@@ -57,6 +57,7 @@ Pendente de avaliação: pull request #7 (Steam Deck/Proton, 16:10 e desempenho)
 ## Testar
 
 - Testes do launcher e nativos: `python -m unittest discover -s windows -p "test_*.py"` (no Linux, com `xvfb-run -a`).
+- Shaders do Android: `python tools/check_android_shaders.py --sdk <ps3recomp> --work <pasta>`; rode a cada atualização do SDK (o CI também roda).
 - Launcher de teste: `gh workflow run sdk-windows.yml --ref <branch>` e baixar o artefato `DisgaeaD2Launcher-Teste-SDK`. O primeiro **Jogar** compila por uns 4 minutos.
 - Antes de testar, feche os jogos já abertos: um jogo antigo aberto por trás já causou um diagnóstico errado.
 - O jogo pausa quando a janela perde o foco. 0 FPS nesse caso não é travamento.

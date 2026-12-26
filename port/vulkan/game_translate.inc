@@ -109,7 +109,7 @@ std::vector<uint32_t> compile_cached(const std::string &hlsl, shader::Stage stag
   char name[64] = {};
   if (!off) {
 #ifdef D2_SHADER_GLSLANG
-    const std::string tag = std::string("glslang-1|") + (stage == shader::Stage::vertex ? "v|" : "f|");
+    const std::string tag = std::string("glslang-2|") + (stage == shader::Stage::vertex ? "v|" : "f|");
 #else
     const std::string tag = std::string("dxc-1.8.2505.1|") + (stage == shader::Stage::vertex ? "v|" : "f|");
 #endif
@@ -215,36 +215,14 @@ Module &get_fp(const rsx_state *st, uint64_t &key, const uint8_t *&code_out) {
     log_once(("fpdec" + std::to_string(key)).c_str(), "FP 0x%X decompile failed (n=%d consts=%u)", fa, n, nconst);
     return m;
   }
-  std::string h = hlsl;
-  char oldb[192], newb[320];
-  std::snprintf(oldb, sizeof oldb,
-                "cbuffer PSConstants : register(b1) {\n"
-                "    float4 fp_constants[%u];\n"
-                "    float4 fp_alpha;\n"
-                "};\n", nconst ? nconst : 1u);
-  std::snprintf(newb, sizeof newb,
-                "cbuffer PSConstants : register(b1) {\n"
-                "    float4 rsx_texscale[4] : packoffset(c0);\n"
-                "    float4 fp_alpha : packoffset(c4);\n"
-                "    float4 fp_constants[%u] : packoffset(c5);\n"
-                "};\n", nconst ? nconst : 1u);
-  if (h.find(oldb) == std::string::npos) {
+  std::string h;
+  try {
+    h = d2::vulkan::fragment_text(hlsl, nconst);
+  } catch (const std::exception &e) {
     cnt.compile_failures++;
-    log_once(("fpdecl" + std::to_string(key)).c_str(), "FP 0x%X: unexpected constant declaration", fa);
+    log_once(("fpdecl" + std::to_string(key)).c_str(), "FP 0x%X: %s", fa, e.what());
     return m;
   }
-  h = replace_all(h, oldb, newb);
-  const char *alpha =
-      "if (fp_alpha.x > 0.5) {\n"
-      " float d2_a = D2_ALPHA; int d2_f = (int)fp_alpha.z;\n"
-      " bool d2_pass = d2_f == 7 || (d2_f == 1 && d2_a < fp_alpha.y)\n"
-      " || (d2_f == 2 && d2_a == fp_alpha.y) || (d2_f == 3 && d2_a <= fp_alpha.y)\n"
-      " || (d2_f == 4 && d2_a > fp_alpha.y) || (d2_f == 5 && d2_a != fp_alpha.y)\n"
-      " || (d2_f == 6 && d2_a >= fp_alpha.y); if (!d2_pass) discard; }\n";
-  if (h.find("return _out;") != std::string::npos)
-    h = replace_all(h, "return _out;", replace_all(std::string(alpha) + "return _out;", "D2_ALPHA", "_out.t0.a"));
-  else if (h.find("return (_o == _o)") != std::string::npos)
-    h = replace_all(h, "return (_o == _o)", replace_all(std::string(alpha) + "return (_o == _o)", "D2_ALPHA", "_o.a"));
   h = fix_palette(h, uhash, nconst);
   try {
     m.words = compile_cached(h, shader::Stage::fragment);

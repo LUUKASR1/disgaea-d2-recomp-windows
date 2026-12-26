@@ -19,4 +19,7 @@ python3 "$root/tools/build_android_core.py" --sdk "$work/ps3recomp" --work "$wor
 rc=$?
 echo "exit $rc" >> "$root/vulkan-probe.log"
 grep -E "error:|CMake Error|^exit|Backend Vulkan" "$root/vulkan-probe.log" | head -40
+# Third: the shaders the renderer compiles from the SDK's text (a refused one means a game without a picture).
+python3 "$root/tools/check_android_shaders.py" --sdk "$work/ps3recomp" --work "$work/w" >> "$root/vulkan-probe.log" 2>&1 || rc=1
+tail -3 "$root/vulkan-probe.log"
 exit $rc
