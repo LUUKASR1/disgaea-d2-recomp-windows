@@ -9,6 +9,12 @@ Lançamento oficial do projeto comunitário que roda **Disgaea D2: A Brighter Da
 
 **Nenhum arquivo do jogo, atualização, firmware, chave, save ou código compilado do jogo é distribuído.** Você precisa da sua própria cópia do jogo. Projeto independente, sem vínculo com os detentores dos direitos.
 
+## Imagens da 1.0.63
+
+<table>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/cefd03080a3f3d147a67cb179a2933f9e8ef006b/docs/images/1.0.63/android-home.jpg" width="420"><br><sub>App 0.10.3: Escolher jogo (ISO ou pasta)</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/cefd03080a3f3d147a67cb179a2933f9e8ef006b/docs/images/1.0.63/android-60fps.jpg" width="420"><br><sub>Versão europeia a 60 fps no AYN Odin 2 Portal</sub></td></tr>
+</table>
+
 ## Novidades da 1.0.63 (Android)
 
 - **Tela azul corrigida:** os núcleos Android gerados pelos launchers 1.0.56 a 1.0.62 rodavam com som, mas **sem imagem**. **Se o seu é um deles, gere de novo** em **Preparar núcleo Android**; o NDK não é baixado outra vez.
@@ -176,6 +182,12 @@ Official release of the community project that runs a recompiled **Disgaea D2: A
 > **Work in progress.** We keep improving the game, the launcher and the Android app. **Any help is welcome**: testing on other devices and game versions, bug reports (with logs), screenshots, translations and code. Open an issue or a pull request in this repository.
 
 **No game files, updates, firmware, keys, saves or compiled game code are distributed.** You need your own copy of the game. Independent project, not affiliated with the rights holders.
+
+## Pictures of 1.0.63
+
+<table>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/cefd03080a3f3d147a67cb179a2933f9e8ef006b/docs/images/1.0.63/android-home.jpg" width="420"><br><sub>App 0.10.3: Choose game (ISO or folder)</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/cefd03080a3f3d147a67cb179a2933f9e8ef006b/docs/images/1.0.63/android-60fps.jpg" width="420"><br><sub>European version at 60 fps on the AYN Odin 2 Portal</sub></td></tr>
+</table>
 
 ## What's new in 1.0.63 (Android)
 

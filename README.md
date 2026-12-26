@@ -80,6 +80,12 @@ Saves e configurações do Windows ficam em `%LOCALAPPDATA%\DisgaeaD2Recomp-Grap
 
 ### 🖼️ Galeria / Gallery
 
+**📱 Android · novidades da 1.0.63 / new in 1.0.63**
+
+<table>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/cefd03080a3f3d147a67cb179a2933f9e8ef006b/docs/images/1.0.63/android-home.jpg" width="380"><br><sub>Escolher jogo: ISO ou pasta / Choose game: ISO or folder</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/cefd03080a3f3d147a67cb179a2933f9e8ef006b/docs/images/1.0.63/android-60fps.jpg" width="380"><br><sub>60 fps no AYN Odin 2 Portal</sub></td></tr>
+</table>
+
 **🖥️ Windows · novidades da 1.0.61 / new in 1.0.61**
 
 <table>
