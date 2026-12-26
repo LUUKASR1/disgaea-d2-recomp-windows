@@ -1,0 +1,42 @@
+name: Android core tools on Windows (NDK, SDL2, runtime, Vulkan backend)
+# What "Preparar núcleo Android" does on a player's PC, minus the game code: download and extract the NDK under
+# a long user name with the 260-character limit on, then build SDL2, the runtime and the Vulkan backend. No game files.
+on:
+  push:
+    branches: [eu-preview, main]
+    paths: ['tools/build_android_core.py', 'tools/android_sdk_tweaks.py', '.github/workflows/android-core-windows.yml']
+  pull_request:
+    paths: ['tools/build_android_core.py', 'tools/android_sdk_tweaks.py', '.github/workflows/android-core-windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-core-windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  core:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      WORK: C:\Users\nome-de-usuario\AppData\Local\DisgaeaD2Recomp-Graphics-Preview\android-work\us140
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r tools/requirements-lifts.txt cmake==3.31.6 ninja==1.11.1.4
+      - run: python tools/bootstrap_windows.py sdk
+      - name: Same path limit as a default Windows install
+        shell: pwsh
+        run: Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name LongPathsEnabled -Value 0
+      - name: Folder tests with the limit on
+        run: python windows/test_android_core.py
+      - name: NDK, SDL2 and the runtime
+        shell: pwsh
+        run: python tools/build_android_core.py --sdk sdk --work $env:WORK --runtime-only
+      - name: glslang and the Vulkan backend (reuses the extracted NDK)
+        shell: pwsh
+        run: |
+          python tools/build_android_core.py --sdk sdk --work $env:WORK --vulkan-probe
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (Test-Path "$env:WORK\ndk\ndk.zip") { throw 'NDK archive left behind' }
