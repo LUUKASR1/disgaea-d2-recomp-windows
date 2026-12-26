@@ -1,0 +1,65 @@
+/* Mouse control (d2_mouse.h) against a menu that behaves like the game's: one step per press, wrapping at the ends,
+ * and the hand drawn a couple of frames later. Build: c++ -std=c++17 -I.. BA.mouse-test.cpp */
+#include "../d2_mouse.h"
+#include <cstdio>
+#include <vector>
+using namespace d2mouse;
+
+struct Menu {
+    int rows, row, top, step, x; bool open = true;
+    uint32_t last = 0; int confirms = 0, cancels = 0, moves = 0, confirmed_row = -1;
+    std::vector<int> shown;   // what was drawn in the last frames
+    void frame(uint32_t buttons)
+    {
+        const uint32_t down = buttons & ~last; last = buttons;
+        if (down & UP) { row = (row + rows - 1) % rows; moves++; }
+        if (down & DOWN) { row = (row + 1) % rows; moves++; }
+        if (down & CROSS) { confirms++; confirmed_row = row; }
+        if (down & CIRCLE) cancels++;
+        shown.push_back(top + row * step);
+        if (shown.size() > 3) shown.erase(shown.begin());
+    }
+    Hand hand() const { return Hand{open && !shown.empty(), x, shown.empty() ? 0 : shown.front()}; }
+};
+static int failed = 0;
+#define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); failed++; } } while (0)
+
+int main()
+{
+    for (int ms : {16, 33}) for (int step : {24, 32, 46}) for (int from = 0; from < 12; from++) for (int to = 0; to < 12; to++) {
+        Menu m{12, from, 103, step, 100}; Control c; uint64_t now = 1000; Output o{};
+        auto run = [&](int time) { for (int t = 0; t < time; t += ms) { now += ms; o = c.tick(now, m.hand()); m.frame(o.buttons); } };
+        run(100);
+        c.move(300, 103 + to * step + 14, now); run(2400);
+        CHECK(m.row == to); CHECK(m.confirms == 0);
+        const int moves = m.moves;
+        c.left(true, 300, 103 + to * step + 14, true, now); c.left(false, 300, 103 + to * step + 14, true, now); run(400);
+        CHECK(m.confirms == 1 && m.confirmed_row == to && m.moves == moves);
+        // a click straight on another line goes there first
+        const int other = (to + 5) % 12;
+        c.left(true, 300, 103 + other * step + 14, true, now); c.left(false, 300, 103 + other * step + 14, true, now); run(2400);
+        CHECK(m.confirms == 2 && m.confirmed_row == other);
+    }
+    {   // pointer below the list: the hand must not run in circles, and a click there confirms nothing
+        Menu m{4, 0, 103, 32, 100}; Control c; uint64_t now = 1000;
+        auto run = [&](int time) { for (int t = 0; t < time; t += 16) { now += 16; m.frame(c.tick(now, m.hand()).buttons); } };
+        run(100); c.move(300, 600, now); run(2400);
+        CHECK(m.row == 3); CHECK(m.moves <= 6);
+        c.left(true, 300, 600, true, now); c.left(false, 300, 600, true, now); run(1500);
+        CHECK(m.confirms == 0 && m.row == 3);
+        c.right(true, 300, 600); c.right(false, 300, 600); run(300); CHECK(m.cancels == 1);
+        c.wheel(2); run(500); CHECK(m.row == 1);
+    }
+    {   // no menu: click confirms, drag is the stick and not a click
+        Menu m{1, 0, 0, 1, 0}; m.open = false; Control c; uint64_t now = 1000; Output o{};
+        auto run = [&](int time) { for (int t = 0; t < time; t += 16) { now += 16; o = c.tick(now, m.hand()); m.frame(o.buttons); } };
+        c.left(true, 640, 360, false, now); c.left(false, 640, 360, false, now); run(300); CHECK(m.confirms == 1);
+        c.left(true, 640, 360, false, now); c.move(740, 360, now); run(50);
+        CHECK((o.sticks & 0xFF) == 255 && ((o.sticks >> 8) & 0xFF) == 128 && (o.sticks >> 16) == 0x8080);
+        c.left(false, 740, 360, false, now); run(300); CHECK(o.sticks == kCentred && m.confirms == 1);
+        c.right(true, 640, 360); c.move(640, 300, now); run(50); CHECK((o.sticks >> 24) < 60 && (o.sticks & 0xFFFF) == 0x8080);
+        c.right(false, 640, 300); run(200); CHECK(m.cancels == 0 && o.sticks == kCentred);
+    }
+    std::printf(failed ? "%d failures\n" : "mouse ok\n", failed);
+    return failed != 0;
+}

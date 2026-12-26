@@ -8026,7 +8026,7 @@ index 7ac5aac6..724556db 100644
  s32 UTF8Len(const u8* utf8);
  /* Single codepoint length in UTF-16 */
 diff --git a/libs/input/cellPad.c b/libs/input/cellPad.c
-index ab241cfa..9035d952 100644
+index ab241cfa..0d0cde56 100644
 --- a/libs/input/cellPad.c
 +++ b/libs/input/cellPad.c
 @@ -4,8 +4,7 @@
@@ -8209,7 +8209,7 @@ index ab241cfa..9035d952 100644
  static int pad_host_window_focused(void)
  {
      HWND fg = GetForegroundWindow();
-@@ -222,84 +193,28 @@ static int pad_host_window_focused(void)
+@@ -222,84 +193,52 @@ static int pad_host_window_focused(void)
      GetWindowThreadProcessId(fg, &pid);
      return pid == GetCurrentProcessId();
  }
@@ -8247,9 +8247,29 @@ index ab241cfa..9035d952 100644
 -    return app && ((signed char (*)(void*, void*))objc_msgSend)(app, sel_registerName("isActive"));
 -}
 -static int pad_key_down(int key)
--{
++
++/* Keyboard fallback bindings (virtual-key codes), changeable at run time by the host
++ * application (in-game options menu) through ps3_pad_set_keyboard_map(). */
++#define PAD_KB_KEYS 14
++static volatile int s_kb_vk[PAD_KB_KEYS] = {
++    VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, 'Z', 'X', 'A', 'S', 'Q', 'W', '1', '2', VK_RETURN, VK_TAB };
++static const u16 s_kb_btn[PAD_KB_KEYS] = {
++    CELL_PAD_CTRL_UP, CELL_PAD_CTRL_DOWN, CELL_PAD_CTRL_LEFT, CELL_PAD_CTRL_RIGHT,
++    CELL_PAD_CTRL_CROSS, CELL_PAD_CTRL_CIRCLE, CELL_PAD_CTRL_SQUARE, CELL_PAD_CTRL_TRIANGLE,
++    CELL_PAD_CTRL_L1, CELL_PAD_CTRL_R1, CELL_PAD_CTRL_L2, CELL_PAD_CTRL_R2,
++    CELL_PAD_CTRL_START, CELL_PAD_CTRL_SELECT };
++/* Order: up, down, left, right, cross, circle, square, triangle, L1, R1, L2, R2, start, select.
++ * Entries outside 1..254 are ignored. */
++void ps3_pad_set_keyboard_map(const int* vk, int count)
+ {
 -    return CGEventSourceKeyState(0, (unsigned short)key) != 0;
--}
++    for (int i = 0; vk && i < count && i < PAD_KB_KEYS; i++)
++        if (vk[i] > 0 && vk[i] < 255) s_kb_vk[i] = vk[i];
++    printf("[cellPad] keyboard map:");
++    for (int i = 0; i < PAD_KB_KEYS; i++) printf(" %d", s_kb_vk[i]);
++    printf("\n");
++    fflush(stdout);
+ }
 -#define PADKEY_UP 126
 -#define PADKEY_DOWN 125
 -#define PADKEY_LEFT 123
@@ -8269,32 +8289,32 @@ index ab241cfa..9035d952 100644
 - * current by whoever pumps SDL's events (the window of the RSX backend); without a video subsystem nothing is ever
 - * pressed. "Focused" is that some window of this process has the keyboard focus. */
 -static int pad_host_window_focused(void)
--{
++
++/* Input the host application makes itself (mouse control), merged into port 0:
++ * CELL_PAD_CTRL_* buttons, and the sticks as lx | ly << 8 | rx << 16 | ry << 24
++ * (0x80 = centred, which leaves that stick to the controller and the keyboard).
++ * Two independent words: a poll between the two writes is one frame early, no more. */
++static volatile u32 s_aux_buttons = 0, s_aux_sticks = 0x80808080u;
++void ps3_pad_set_aux(u32 buttons, u32 sticks)
+ {
 -    return SDL_GetKeyboardFocus() != NULL;
--}
++    s_aux_sticks = sticks;
++    s_aux_buttons = buttons;
+ }
 -static int pad_key_down(int key)
 +
-+/* Keyboard fallback bindings (virtual-key codes), changeable at run time by the host
-+ * application (in-game options menu) through ps3_pad_set_keyboard_map(). */
-+#define PAD_KB_KEYS 14
-+static volatile int s_kb_vk[PAD_KB_KEYS] = {
-+    VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, 'Z', 'X', 'A', 'S', 'Q', 'W', '1', '2', VK_RETURN, VK_TAB };
-+static const u16 s_kb_btn[PAD_KB_KEYS] = {
-+    CELL_PAD_CTRL_UP, CELL_PAD_CTRL_DOWN, CELL_PAD_CTRL_LEFT, CELL_PAD_CTRL_RIGHT,
-+    CELL_PAD_CTRL_CROSS, CELL_PAD_CTRL_CIRCLE, CELL_PAD_CTRL_SQUARE, CELL_PAD_CTRL_TRIANGLE,
-+    CELL_PAD_CTRL_L1, CELL_PAD_CTRL_R1, CELL_PAD_CTRL_L2, CELL_PAD_CTRL_R2,
-+    CELL_PAD_CTRL_START, CELL_PAD_CTRL_SELECT };
-+/* Order: up, down, left, right, cross, circle, square, triangle, L1, R1, L2, R2, start, select.
-+ * Entries outside 1..254 are ignored. */
-+void ps3_pad_set_keyboard_map(const int* vk, int count)
++static void pad_poll_aux(void)
  {
 -    return SDL_GetKeyboardState(NULL)[key] != 0;
-+    for (int i = 0; vk && i < count && i < PAD_KB_KEYS; i++)
-+        if (vk[i] > 0 && vk[i] < 255) s_kb_vk[i] = vk[i];
-+    printf("[cellPad] keyboard map:");
-+    for (int i = 0; i < PAD_KB_KEYS; i++) printf(" %d", s_kb_vk[i]);
-+    printf("\n");
-+    fflush(stdout);
++    const u32 btns = s_aux_buttons, sticks = s_aux_sticks;
++    if ((!btns && sticks == 0x80808080u) || !pad_host_window_focused()) return;
++    PadHostState* hs = &s_host_state[0];
++    hs->connected = 1;
++    hs->buttons |= (u16)btns;
++    if ((sticks & 0xFFFFu) != 0x8080u) { hs->analog_lx = (u8)sticks; hs->analog_ly = (u8)(sticks >> 8); }
++    if ((sticks >> 16) != 0x8080u) { hs->analog_rx = (u8)(sticks >> 16); hs->analog_ry = (u8)(sticks >> 24); }
++    if (btns & CELL_PAD_CTRL_L2) hs->trigger_l2 = 255;
++    if (btns & CELL_PAD_CTRL_R2) hs->trigger_r2 = 255;
  }
 -#define PADKEY_UP SDL_SCANCODE_UP
 -#define PADKEY_DOWN SDL_SCANCODE_DOWN
@@ -8314,7 +8334,7 @@ index ab241cfa..9035d952 100644
  
  static void pad_poll_keyboard(void)
  {
-@@ -308,7 +223,11 @@ static void pad_poll_keyboard(void)
+@@ -308,7 +247,11 @@ static void pad_poll_keyboard(void)
      if (off) return;
  
      PadHostState* hs = &s_host_state[0];
@@ -8326,7 +8346,7 @@ index ab241cfa..9035d952 100644
          /* Release everything on focus loss, or a key held while alt-tabbing
           * would stay down forever. */
          hs->buttons = 0;
-@@ -318,19 +237,26 @@ static void pad_poll_keyboard(void)
+@@ -318,19 +261,26 @@ static void pad_poll_keyboard(void)
          return;
      }
  
@@ -8365,7 +8385,7 @@ index ab241cfa..9035d952 100644
  
      hs->buttons   = btns;
      hs->connected = 1;
-@@ -344,69 +270,10 @@ static void pad_poll_keyboard(void)
+@@ -344,69 +294,10 @@ static void pad_poll_keyboard(void)
  
      { static int said = 0;
        if (!said && btns) { said = 1;
@@ -8437,7 +8457,7 @@ index ab241cfa..9035d952 100644
  
  /* XInputGetState on a slot with nothing plugged in costs about 140 us (2 us on
   * a connected one), and the backend is polled at least once a frame: three
-@@ -428,10 +295,9 @@ static void pad_poll_xinput(void)
+@@ -428,10 +319,9 @@ static void pad_poll_xinput(void)
          XINPUT_STATE state;
          memset(&state, 0, sizeof(state));
  
@@ -8450,7 +8470,7 @@ index ab241cfa..9035d952 100644
              s_pad_empty_until[i] = now + PAD_EMPTY_RECHECK_MS
                                   + (unsigned long long)i * (PAD_EMPTY_RECHECK_MS / PAD_MAX_HOST_PORTS);
              continue;
-@@ -491,8 +357,7 @@ static void pad_poll_xinput(void)
+@@ -491,8 +381,7 @@ static void pad_poll_xinput(void)
  
  static void pad_init_backend(void)
  {
@@ -8460,7 +8480,7 @@ index ab241cfa..9035d952 100644
  }
  
  static void pad_shutdown_backend(void)
-@@ -511,7 +376,7 @@ static void pad_shutdown_backend(void)
+@@ -511,7 +400,7 @@ static void pad_shutdown_backend(void)
  static u8 pad_sdl_axis_to_u8(int raw)
  {
      /* SDL axis: -32768..32767 -> 0..255 with center at 128 */
@@ -8469,7 +8489,7 @@ index ab241cfa..9035d952 100644
      if (val < 0) val = 0;
      if (val > 255) val = 255;
      return (u8)val;
-@@ -526,10 +391,25 @@ static u8 pad_sdl_trigger_to_u8(int raw)
+@@ -526,10 +415,25 @@ static u8 pad_sdl_trigger_to_u8(int raw)
      return (u8)val;
  }
  
@@ -8496,7 +8516,7 @@ index ab241cfa..9035d952 100644
      if (!gc) return;
      PadRumble* r = &s_rumble[i];
      const int on = r->lo || r->hi;
-@@ -537,121 +417,49 @@ static void pad_sdl_rumble_send(int i)
+@@ -537,121 +441,49 @@ static void pad_sdl_rumble_send(int i)
      r->sent_ms = on ? pad_now_ms() : 0;
  }
  
@@ -8655,7 +8675,7 @@ index ab241cfa..9035d952 100644
              memset(&s_rumble[i], 0, sizeof s_rumble[i]);
              continue;
          }
-@@ -712,47 +520,35 @@ static void pad_poll_sdl2(void)
+@@ -712,47 +544,35 @@ static void pad_poll_sdl2(void)
  
  static void pad_init_backend(void)
  {
@@ -8725,7 +8745,7 @@ index ab241cfa..9035d952 100644
      memset(s_rumble, 0, sizeof s_rumble);
  }
  
-@@ -789,13 +585,9 @@ static unsigned long long pad_now_ms(void)
+@@ -789,13 +609,9 @@ static unsigned long long pad_now_ms(void)
  #endif
  }
  
@@ -8741,7 +8761,7 @@ index ab241cfa..9035d952 100644
      /* A real pad streams reports at roughly this rate whether or not anything
       * changed, and libpad buffers them; a fresh sweep is a fresh report for
       * every port. cellPadGetData hands each one out exactly once. */
-@@ -804,11 +596,64 @@ static void pad_poll_backend(void)
+@@ -804,11 +620,65 @@ static void pad_poll_backend(void)
  #if PAD_BACKEND_XINPUT
      pad_poll_xinput();
  #elif PAD_BACKEND_SDL2
@@ -8756,6 +8776,7 @@ index ab241cfa..9035d952 100644
 +#endif
 +#ifdef _WIN32
 +    pad_poll_keyboard(); /* keyboard on port 0, alone or merged with a connected controller */
++    pad_poll_aux();      /* mouse control and other host-made input */
 +#elif defined(__APPLE__)
 +    if (!s_host_state[0].connected && pad_macos_keyboard_enabled()) {
 +        PadHostState* hs = &s_host_state[0];
@@ -8809,7 +8830,7 @@ index ab241cfa..9035d952 100644
  }
  
  /* ---------------------------------------------------------------------------
-@@ -832,21 +677,20 @@ s32 cellPadInit(u32 max_connect)
+@@ -832,21 +702,20 @@ s32 cellPadInit(u32 max_connect)
      s_pad_initialized = 1;
      s_max_connect = max_connect > CELL_PAD_MAX_PORT_NUM ? CELL_PAD_MAX_PORT_NUM : max_connect;
      memset(s_port_setting, 0, sizeof(s_port_setting));
@@ -8840,7 +8861,7 @@ index ab241cfa..9035d952 100644
  
      return CELL_OK;
  }
-@@ -858,9 +702,11 @@ s32 cellPadEnd(void)
+@@ -858,9 +727,11 @@ s32 cellPadEnd(void)
      if (!s_pad_initialized)
          return CELL_PAD_ERROR_NOT_OPENED;
  
@@ -8854,7 +8875,7 @@ index ab241cfa..9035d952 100644
  
      s_pad_initialized = 0;
      s_max_connect = 0;
-@@ -880,30 +726,9 @@ void cellPad_poll(void)
+@@ -880,30 +751,9 @@ void cellPad_poll(void)
   * were fixed.) These used to be redeclared here with a 64-bit address
   * parameter, which conflicts with the header now that it is included. */
  
@@ -8887,7 +8908,7 @@ index ab241cfa..9035d952 100644
      /* YDKJ_INJECT_PAD: the game's wait loop polls the pad (cellPadSetActDirect /
       * GetData) -- if it's parked on a "press button" prompt after loading, no
       * host input means it waits forever. Inject a real button PULSE (CROSS+START+
-@@ -966,17 +791,6 @@ skip_inject: ;
+@@ -966,17 +816,6 @@ skip_inject: ;
          len = CELL_PAD_LEN_CHANGE_PRESS_ON;
  
      data->len = len;
@@ -8905,7 +8926,7 @@ index ab241cfa..9035d952 100644
      /* button[0] is reserved and 0 on hardware; button[1] carries the pad mode
       * in its high nibble (0x7) and len/2 in its low one. GH3 drops any packet
       * whose button[0] is non-zero -- with len (8) there, every press was
-@@ -1014,7 +828,7 @@ skip_inject: ;
+@@ -1014,7 +853,7 @@ skip_inject: ;
       * LEFT 0x0080, RIGHT 0x0020, CROSS 0x4000, CIRCLE 0x2000, TRIANGLE 0x1000.
       * Legit input simulation on the same footing as PAD_AUTOPRESS/PAD_STICK. */
      { static int s_sc = -1;
@@ -8914,7 +8935,7 @@ index ab241cfa..9035d952 100644
        static unsigned long long t0 = 0;   /* not ULONGLONG: this builds on POSIX too */
        if (s_sc < 0) {
            s_sc = 0;
-@@ -1022,7 +836,7 @@ skip_inject: ;
+@@ -1022,7 +861,7 @@ skip_inject: ;
            if (e && *e) {
                s_sc = 1; t0 = GetTickCount64();
                const char* p = e;
@@ -8923,7 +8944,7 @@ index ab241cfa..9035d952 100644
                    double t = strtod(p, (char**)&p);
                    if (*p == ':') p++;
                    unsigned m = (unsigned)strtoul(p, (char**)&p, 0);
-@@ -1030,7 +844,7 @@ skip_inject: ;
+@@ -1030,7 +869,7 @@ skip_inject: ;
                    while (*p == ',' || *p == ' ') p++;
                }
                printf("[cellPad] PAD_SCRIPT: %d event(s)%s\n", n_ev,
@@ -8932,7 +8953,7 @@ index ab241cfa..9035d952 100644
            }
        }
        if (s_sc && port_no == 0) {
-@@ -1041,14 +855,19 @@ skip_inject: ;
+@@ -1041,14 +880,19 @@ skip_inject: ;
             * happens. Fire on the first poll at or after the event time and
             * hold it for a fixed number of polls, which is what a real press
             * looks like regardless of poll rate. */
@@ -8957,7 +8978,7 @@ index ab241cfa..9035d952 100644
                    if (!said[i]) { said[i] = 1;
                        printf("[cellPad] PAD_SCRIPT t=%.1fs press 0x%04X\n", ev[i].t, ev[i].mask); }
                }
-@@ -1057,15 +876,14 @@ skip_inject: ;
+@@ -1057,15 +901,14 @@ skip_inject: ;
  
      /* PAD_FILE=<path> -- closed-loop input. Each poll, if the file holds a
       * button mask (same encoding as PAD_SCRIPT), press it for a fixed number
@@ -8976,7 +8997,7 @@ index ab241cfa..9035d952 100644
       *                            # long hold; the default is 40)
       */
      { static int s_pf = -1; static char pf_path[512];
-@@ -1089,8 +907,7 @@ skip_inject: ;
+@@ -1089,8 +932,7 @@ skip_inject: ;
                    if (held_n > 0) { FILE* w = fopen(pf_path, "wb"); if (w) fclose(w); }
                }
            }
@@ -8986,7 +9007,7 @@ index ab241cfa..9035d952 100644
                data->button[CELL_PAD_BTN_OFFSET_DIGITAL1] |= (u16)(held_mask & 0xFF);
                data->button[CELL_PAD_BTN_OFFSET_DIGITAL2] |= (u16)((held_mask >> 8) & 0xFF); }
        } }
-@@ -1196,6 +1013,81 @@ skip_inject: ;
+@@ -1196,6 +1038,81 @@ skip_inject: ;
      }  /* end connected block */
  
  emit:
@@ -9068,7 +9089,7 @@ index ab241cfa..9035d952 100644
      /* A non-zero len means "here is a CHANGE packet" -- the constant is literally
       * named CELL_PAD_LEN_CHANGE_DEFAULT. Hardware reports len = 0 once the port
       * has nothing new, and titles DRAIN on that: The Simpsons Arcade Game's
-@@ -1207,8 +1099,7 @@ emit:
+@@ -1207,8 +1124,7 @@ emit:
       * call made that loop infinite: the main thread pegged one core inside
       * libpad and the title never got past its first rendered screen.
       *
@@ -9078,7 +9099,7 @@ index ab241cfa..9035d952 100644
       * after that until the next one arrives (pad_poll_backend sets the flag when
       * it actually re-polls, every PAD_POLL_INTERVAL_MS). That is what the
       * hardware does: a pad streams reports at a fixed rate whether or not
-@@ -1221,6 +1112,24 @@ emit:
+@@ -1221,6 +1137,24 @@ emit:
       * attack firing once.
       *
       * PAD_ALWAYS_CHANGE=1 restores the old always-a-packet behaviour. */
@@ -9103,7 +9124,7 @@ index ab241cfa..9035d952 100644
      {
          unsigned int ea = (unsigned int)(uintptr_t)data_guest;
          vm_write32((unsigned long long)ea + 0, (unsigned int)data->len);   /* len (s32) */
-@@ -1230,6 +1139,15 @@ emit:
+@@ -1230,6 +1164,15 @@ emit:
      return CELL_OK;
  }
  
@@ -9119,7 +9140,7 @@ index ab241cfa..9035d952 100644
  /* cellPadGetInfo (v1 API, NID 0x3AAAD464) — used by PSL1GHT's ioPadGetInfo.
   * Layout (RPCS3 cellPad.h CellPadInfo, all big-endian):
   *   +0x00 u32 max_connect        +0x04 u32 now_connect   +0x08 u32 system_info
-@@ -1273,7 +1191,7 @@ s32 cellPadGetInfo(CellPadInfo2* info)
+@@ -1273,7 +1216,7 @@ s32 cellPadGetInfo(CellPadInfo2* info)
                    (s_host_state[i].connected || i == 0));
          vm_write16(gaddr + 0x00C + i * 2, on ? 0x054C : 0);   /* vendor: Sony  */
          vm_write16(gaddr + 0x10A + i * 2, on ? 0x0268 : 0);   /* product: DS3  */
@@ -9128,7 +9149,7 @@ index ab241cfa..9035d952 100644
      }
      return CELL_OK;
  }
-@@ -1300,7 +1218,7 @@ s32 cellPadGetInfo2(CellPadInfo2* info_guest)
+@@ -1300,7 +1243,7 @@ s32 cellPadGetInfo2(CellPadInfo2* info_guest)
           * boot flows that block until a controller is connected can proceed even
           * with no physical device attached. */
          if (s_host_state[i].connected || i == 0) {
@@ -9137,7 +9158,7 @@ index ab241cfa..9035d952 100644
              info->port_setting[i]      = s_port_setting[i];
              info->device_capability[i] = CELL_PAD_CAPABILITY_PS3_CONFORMITY
                                         | CELL_PAD_CAPABILITY_PRESS_MODE
-@@ -1310,7 +1228,7 @@ s32 cellPadGetInfo2(CellPadInfo2* info_guest)
+@@ -1310,7 +1253,7 @@ s32 cellPadGetInfo2(CellPadInfo2* info_guest)
              info->device_type[i]       = CELL_PAD_DEV_TYPE_STANDARD;
              connected++;
          } else {
@@ -9146,7 +9167,7 @@ index ab241cfa..9035d952 100644
          }
      }
      info->now_connect = connected;
-@@ -1355,7 +1273,7 @@ s32 cellPadPeriphGetInfo(CellPadPeriphInfo* info_guest)
+@@ -1355,7 +1298,7 @@ s32 cellPadPeriphGetInfo(CellPadPeriphInfo* info_guest)
          /* Same virtual-pad-on-port-0 rule as cellPadGetInfo2, so both views of
           * the ports agree (a game that cross-checks them must see one truth). */
          if ((i < PAD_MAX_HOST_PORTS && s_host_state[i].connected) || i == 0) {
@@ -9155,7 +9176,7 @@ index ab241cfa..9035d952 100644
              info->port_setting[i]      = s_port_setting[i];
              info->device_capability[i] = CELL_PAD_CAPABILITY_PS3_CONFORMITY
                                         | CELL_PAD_CAPABILITY_PRESS_MODE
-@@ -1367,7 +1285,7 @@ s32 cellPadPeriphGetInfo(CellPadPeriphInfo* info_guest)
+@@ -1367,7 +1310,7 @@ s32 cellPadPeriphGetInfo(CellPadPeriphInfo* info_guest)
              info->pclass_profile[i]    = 0;
              connected++;
          } else {
@@ -9164,7 +9185,7 @@ index ab241cfa..9035d952 100644
          }
      }
      info->now_connect = connected;
-@@ -1385,15 +1303,16 @@ s32 cellPadPeriphGetInfo(CellPadPeriphInfo* info_guest)
+@@ -1385,15 +1328,16 @@ s32 cellPadPeriphGetInfo(CellPadPeriphInfo* info_guest)
  
  s32 cellPadSetPortSetting(u32 port_no, u32 port_setting)
  {
@@ -9184,7 +9205,7 @@ index ab241cfa..9035d952 100644
      s_port_setting[port_no] = port_setting;
      return CELL_OK;
  }
-@@ -1431,39 +1350,6 @@ s32 cellPadSetPressMode(u32 port_no, u32 mode)
+@@ -1431,39 +1375,6 @@ s32 cellPadSetPressMode(u32 port_no, u32 mode)
      return CELL_OK;
  }
  
@@ -9224,7 +9245,7 @@ index ab241cfa..9035d952 100644
  s32 cellPadGetCapabilityInfo(u32 port_no, CellPadCapabilityInfo* info)
  {
      if (!s_pad_initialized)
-@@ -1511,14 +1397,12 @@ s32 cellPadSetActDirect(u32 port_no, CellPadActParam* param)
+@@ -1511,14 +1422,12 @@ s32 cellPadSetActDirect(u32 port_no, CellPadActParam* param)
          XINPUT_VIBRATION vib;
          vib.wLeftMotorSpeed  = (WORD)lo;
          vib.wRightMotorSpeed = (WORD)hi;
@@ -9240,7 +9261,7 @@ index ab241cfa..9035d952 100644
  #endif
  
      return CELL_OK;
-@@ -1529,12 +1413,8 @@ s32 cellPadClearBuf(u32 port_no)
+@@ -1529,12 +1438,8 @@ s32 cellPadClearBuf(u32 port_no)
      if (!s_pad_initialized)
          return CELL_PAD_ERROR_NOT_OPENED;
  

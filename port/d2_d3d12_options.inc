@@ -10,6 +10,7 @@
  * other lines are kept as they are. Included by main.cpp, Windows only, after the shutdown helpers. */
 
 extern "C" void ps3_pad_set_keyboard_map(const int* vk, int count);
+extern "C" void ps3_pad_set_aux(unsigned buttons, unsigned sticks); /* CELL_PAD_CTRL_* and lx|ly|rx|ry, merged into port 0 */
 extern "C" void d2_restart_with_api(int api);
 extern "C" void d2_graphics_set_post(const float* values, int enabled);
 extern "C" void d2_texture_set_dump(int on);
@@ -27,6 +28,16 @@ extern "C" unsigned d2_screenshot_last(char* path, unsigned size); /* port/graph
 #include <vector>
 #include <algorithm>
 #include "sys_overlay.h" /* SDK system dialogs (save/load lists, confirmations) */
+#include "d2_mouse.h"
+#include "src/d2_native_options.h" /* "Display and controls" page drawn by the game, and the menus' hand */
+#ifndef D2_NATIVE_UI
+static int d2_native_page_open_none() { return 0; }
+#define d2_native_options_available() 0
+#define d2_native_page_open() d2_native_page_open_none()
+#define d2_native_publish(rows, count) ((void)0)
+#define d2_native_take_action(row, dir) 0
+#define d2_native_hand(x, y) ((void)(x), (void)(y), 0)
+#endif
 #include "src/d2_cheats.h" /* cheats tab: same queued, validated calls the other front ends use */
 #include <cstring>
 extern "C" void d2_trophy_lock_set(int on);
@@ -40,7 +51,7 @@ constexpr int kShotKey = 14;
 constexpr int kRows = 10;
 constexpr int kMaxHits = 48;
 constexpr int A_KEY0 = 200;
-enum Act { A_NONE = -1, A_MODE, A_WINSIZE, A_VSYNC, A_LANG, A_API, A_RESET, A_CLOSE, A_KEYS_RESET, A_FPS, A_SHARPEN, A_SCAN, A_MASK, A_VIGNETTE, A_VIVID, A_AA, A_OUTRES, A_SCALE, A_UPSCALER, A_RESTART, A_TEXDUMP, A_OUTLINE, A_HDR, A_PAUSE, A_TAB0 = 100 };
+enum Act { A_NONE = -1, A_MODE, A_WINSIZE, A_VSYNC, A_LANG, A_API, A_RESET, A_CLOSE, A_KEYS_RESET, A_FPS, A_SHARPEN, A_SCAN, A_MASK, A_VIGNETTE, A_VIVID, A_AA, A_OUTRES, A_SCALE, A_UPSCALER, A_RESTART, A_TEXDUMP, A_OUTLINE, A_HDR, A_PAUSE, A_MOUSE, A_OPEN_KEYS, A_OPEN_ALL, A_TAB0 = 100 };
 constexpr int kTabs = 6; // 0 video, 1 filters, 2 controls, 3 system, 4 cheats, 5 characters
 /* Cheats / characters tab actions (>= 300 so they never clash with the key-listening range 200..214). */
 constexpr int A_CH_TOG0 = 300, A_CH_EXP = 304, A_CH_OFF = 305, A_CH_PRESET = 306, A_CH_LOCK = 307, A_CH_UNIT = 308, A_CH_PAGE = 309, A_TR_TEST_OK = 310, A_TR_TEST_BLK = 311,
@@ -65,6 +76,7 @@ struct Config {
     bool texdump = false; // save every texture the game loads as PNG (texture pack)
     int out_idx = -1, scale_pct = -1, fsr = -1; // -1: not chosen in the game (the launcher's values stay)
     unsigned menu_page = 0; // last tab open in F1
+    bool mouse = true; // the mouse plays the game (d2_mouse.h)
     unsigned pause_focus = 1; // pause the game while its window is not in front
     unsigned trophy_lock = 0; // 1: no trophies are recorded once a cheat was used in the session
     unsigned hdr = 0; // 0 off, 1..3 on (highlight expansion); on/off needs a restart (swap chain format)
@@ -101,7 +113,7 @@ static std::wstring W(const std::string& utf8)
 
 static bool is_known_key(const std::string& key)
 {
-    if (key == "fullscreen" || key == "vsync" || key == "width" || key == "height" || key == "lang" || key == "showfps" || key == "texdump" || key == "outline" || key == "hdr" || key == "pause_focus" || key == "trophy_lock" || key == "menu_page" || key == "sharpen" ||
+    if (key == "fullscreen" || key == "vsync" || key == "width" || key == "height" || key == "lang" || key == "showfps" || key == "texdump" || key == "outline" || key == "hdr" || key == "pause_focus" || key == "mouse" || key == "trophy_lock" || key == "menu_page" || key == "sharpen" ||
         key == "scanlines" || key == "crtmask" || key == "vignette" || key == "vivid" || key == "aa" || key == "d3_out" || key == "d3_scale" ||
         key == "d3_fsr")
         return true;
@@ -131,6 +143,7 @@ static void load_config()
             else if (key == "showfps") cfg.show_fps = value != 0;
             else if (key == "texdump") cfg.texdump = value != 0;
             else if (key == "menu_page" && value >= 0 && value < kTabs) cfg.menu_page = (unsigned)value;
+            else if (key == "mouse") cfg.mouse = value != 0;
             else if (key == "pause_focus") cfg.pause_focus = value != 0;
             else if (key == "trophy_lock") cfg.trophy_lock = value != 0 ? 1u : 0u;
             else if (key == "hdr" && value >= 0 && value <= 3) cfg.hdr = (unsigned)value;
@@ -178,6 +191,7 @@ static void save_config()
     text += "texdump=" + std::to_string(cfg.texdump ? 1 : 0) + "\n";
     text += "outline=" + std::to_string(cfg.outline) + "\n";
     text += "hdr=" + std::to_string(cfg.hdr) + "\n";
+    text += "mouse=" + std::to_string(cfg.mouse ? 1 : 0) + "\n";
     text += "pause_focus=" + std::to_string(cfg.pause_focus) + "\n";
     text += "trophy_lock=" + std::to_string(cfg.trophy_lock) + "\n";
     text += "menu_page=" + std::to_string(cfg.menu_page) + "\n";
@@ -675,6 +689,7 @@ static void activate(int act, int dir)
         break;
     }
     case A_OUTLINE: cfg.outline = (cfg.outline + 4 + (unsigned)dir) % 4; apply_post(); break;
+    case A_MOUSE: cfg.mouse = !cfg.mouse; break;
     case A_LANG: cfg.lang = cfg.lang ? 0u : 1u; break;
     case A_TEXDUMP: cfg.texdump = !d2_texture_dump_enabled(); d2_texture_set_dump(cfg.texdump ? 1 : 0); break;
     case A_API:
@@ -840,6 +855,7 @@ static void layout_rows(Row* rows, std::string& hint)
     } else {
         rows[0] = Row{A_LANG, L("Idioma", "Language"), cfg.lang ? "« English »" : "« Português »", true, false};
         rows[1] = Row{A_PAUSE, L("Pausar ao perder o foco", "Pause when unfocused"), on_off[cfg.pause_focus ? 1 : 0], true, false};
+        rows[4] = Row{A_MOUSE, L("Jogar com o mouse", "Play with the mouse"), on_off[cfg.mouse ? 1 : 0], true, false};
         rows[2] = Row{A_TR_TEST_OK, L("Testar aviso: troféu conquistado", "Test pop-up: trophy earned"), "", true, true};
         rows[3] = Row{A_TR_TEST_BLK, L("Testar aviso: troféu bloqueado", "Test pop-up: trophy blocked"), "", true, true};
         rows[9] = Row{A_CLOSE, L("Voltar ao jogo", "Back to game"), "", true, true};
@@ -1544,6 +1560,8 @@ static void pad_menu_poll()
     }
 }
 
+static void native_page_tick();
+static void mouse_tick();
 static double ease_out(double t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t); }
 
 static double toast_scale()
@@ -1563,6 +1581,8 @@ static LRESULT CALLBACK toast_proc(HWND h, UINT m, WPARAM w, LPARAM l)
         char path[520] = {};
         poll_controllers();
         pad_menu_poll();
+        native_page_tick();
+        mouse_tick();
         const unsigned n = d2_screenshot_last(path, sizeof path);
         if (n != toast_seen) {
             toast_seen = n;
@@ -1666,10 +1686,139 @@ static void ensure_toast_window()
     SetTimer(toast, 1, 16, nullptr);
 }
 
+/* ---- the page inside the game's options screen, and the mouse ------------------------------------------------ */
+
+/* The game's font: no accents without the translation, and full-width punctuation. */
+static const char* N(const char* pt, const char* en) { return d2_menu_text_active() ? pt : en; }
+
+static int native_acts[D2_NATIVE_ROWS];
+
+static int native_rows(D2NativeRow* out)
+{
+    int n = 0;
+    auto add = [&](int act, const char* label, const std::string& value, const char* help, bool enabled = true) {
+        if (n >= D2_NATIVE_ROWS) return;
+        native_acts[n] = act;
+        snprintf(out[n].label, sizeof out[n].label, "%s", label);
+        snprintf(out[n].value, sizeof out[n].value, "%s", value.c_str());
+        snprintf(out[n].help, sizeof out[n].help, "%s", help);
+        out[n++].enabled = enabled;
+    };
+    auto on = [&](bool v) { return std::string(v ? N("［Ligado］", "［On］") : N("［Desligado］", "［Off］")); };
+    auto size = [](unsigned w, unsigned h) { return "［" + std::to_string(w) + " x " + std::to_string(h) + "］"; };
+    const char* later = N("Vale depois de reiniciar o jogo．", "Applies after restarting the game．");
+    add(A_MODE, N("Modo de Tela", "Display Mode"), cfg.fullscreen ? N("［Tela Cheia］", "［Full Screen］") : N("［Janela］", "［Windowed］"),
+        N("Janela ou tela cheia． F11 também troca．", "Window or full screen． F11 also switches．"));
+    add(A_WINSIZE, N("Tamanho da Janela", "Window Size"), cfg.fullscreen ? "－" : size(cfg.width, cfg.height),
+        N("Tamanho da janela do jogo．", "Size of the game window．"), !cfg.fullscreen);
+    add(A_OUTRES, N("Resolução", "Resolution"), size(effective_out_w(), effective_out_h()), later);
+    add(A_SCALE, N("Resolução Interna", "Internal Resolution"), "［" + std::to_string(effective_pct()) + "％］", later);
+    add(A_UPSCALER, N("Ampliação", "Upscaler"), effective_fsr() ? "［FSR 1］" : N("［Normal］", "［Normal］"), later);
+    add(A_VSYNC, "VSync", on(cfg.vsync), later);
+    add(A_AA, N("Suavização", "Antialiasing"), on(cfg.aa != 0), N("Suaviza as bordas da imagem．", "Smooths the edges of the image．"));
+    add(A_FPS, N("Mostrar FPS", "Show FPS"), on(cfg.show_fps), N("Mostra os quadros por segundo．", "Shows the frames per second．"));
+    add(A_MOUSE, N("Mouse", "Mouse"), on(cfg.mouse),
+        N("Esquerdo confirma， direito volta， roda sobe e desce．", "Left confirms， right goes back， wheel moves up and down．"));
+    add(A_OPEN_KEYS, N("Configurar Teclas", "Key Configuration"), "", N("Escolher as teclas do teclado．", "Choose the keyboard keys．"));
+    add(A_OPEN_ALL, N("Mais Opções", "More Options"), "", N("Abre o painel completo． F1 também abre．", "Opens the full panel． F1 also opens it．"));
+    if (restart_pending)
+        add(A_RESTART, GetTickCount64() < restart_armed_until ? N("Aperte de novo para reiniciar", "Press again to restart") : N("Reiniciar Agora", "Restart Now"), "",
+            N("O que não foi salvo no jogo se perde．", "Anything not saved in the game is lost．"));
+    return n;
+}
+
+static void native_page_tick()
+{
+    int row = 0, dir = 0;
+    while (d2_native_take_action(&row, &dir)) {
+        const int act = row >= 0 && row < D2_NATIVE_ROWS ? native_acts[row] : A_NONE;
+        if (act == A_OPEN_KEYS || act == A_OPEN_ALL) {
+            cfg.menu_page = act == A_OPEN_KEYS ? 2u : 0u;
+            open_panel();
+        } else if (act != A_NONE) {
+            activate(act, dir);
+        }
+    }
+    if (!d2_native_page_open()) return;
+    static D2NativeRow rows[D2_NATIVE_ROWS];
+    memset(rows, 0, sizeof rows);
+    const int count = native_rows(rows);
+    d2_native_publish(rows, count);
+    (void)count;
+}
+
+static d2mouse::Control mouse;
+static ULONGLONG mouse_seen = 0; // last real movement, to hide the pointer in full screen
+
+static bool mouse_playing() { return cfg.mouse && !is_open && !(dlg && IsWindowVisible(dlg)) && GetForegroundWindow() == game; }
+
+static void mouse_point(LPARAM l, int& x, int& y)
+{
+    RECT r;
+    GetClientRect(game, &r);
+    x = r.right > 0 ? (int)((short)LOWORD(l)) * 1280 / (int)r.right : 0;
+    y = r.bottom > 0 ? (int)((short)HIWORD(l)) * 720 / (int)r.bottom : 0;
+}
+
+static d2mouse::Hand mouse_hand()
+{
+    d2mouse::Hand h = {false, 0, 0};
+    h.seen = d2_native_hand(&h.x, &h.y) != 0;
+    return h;
+}
+
+/* True when the message was the mouse playing. */
+static bool mouse_message(UINT m, WPARAM w, LPARAM l)
+{
+    if (m < WM_MOUSEFIRST || m > WM_MOUSELAST || !mouse_playing()) return false;
+    const ULONGLONG now = GetTickCount64();
+    int x = 0, y = 0;
+    if (m != WM_MOUSEWHEEL && m != WM_MOUSEHWHEEL) mouse_point(l, x, y);
+    static int last_x = -1, last_y = -1;
+    switch (m) {
+    case WM_MOUSEMOVE:
+        if (x == last_x && y == last_y) return true; // Windows repeats the position when windows change
+        last_x = x; last_y = y;
+        mouse_seen = now;
+        mouse.move(x, y, now);
+        return true;
+    case WM_LBUTTONDOWN: case WM_LBUTTONDBLCLK: SetCapture(game); mouse.left(true, x, y, mouse_hand().seen, now); return true;
+    case WM_LBUTTONUP: ReleaseCapture(); mouse.left(false, x, y, mouse_hand().seen, now); return true;
+    case WM_RBUTTONDOWN: case WM_RBUTTONDBLCLK: SetCapture(game); mouse.right(true, x, y); return true;
+    case WM_RBUTTONUP: ReleaseCapture(); mouse.right(false, x, y); return true;
+    case WM_MBUTTONDOWN: mouse.press(d2mouse::TRIANGLE); return true;
+    case WM_XBUTTONDOWN: mouse.press(HIWORD(w) == XBUTTON1 ? d2mouse::L1 : d2mouse::R1); return true;
+    case WM_MOUSEWHEEL: {
+        static int rest = 0;
+        rest += (short)HIWORD(w);
+        mouse.wheel(rest / WHEEL_DELTA);
+        rest %= WHEEL_DELTA;
+        return true;
+    }
+    }
+    return false;
+}
+
+static void mouse_tick()
+{
+    static bool playing = false;
+    const ULONGLONG now = GetTickCount64();
+    if (!mouse_playing()) {
+        if (playing) { mouse.reset(); ps3_pad_set_aux(0, d2mouse::kCentred); }
+        playing = false;
+        return;
+    }
+    playing = true;
+    const d2mouse::Output out = mouse.tick(now, mouse_hand());
+    ps3_pad_set_aux(out.buttons, out.sticks);
+    if (cfg.fullscreen && mouse_seen && now - mouse_seen > 3000) { mouse_seen = 0; SetCursor(nullptr); }
+}
+
 /* ---- game window hook -------------------------------------------------------------------------------------- */
 
 static LRESULT CALLBACK game_hook(HWND h, UINT m, WPARAM w, LPARAM l)
 {
+    if (mouse_message(m, w, l)) return 0;
     switch (m) {
     case WM_KEYDOWN:
         if ((int)w == cfg.keys[kShotKey] && w != VK_SNAPSHOT) { if (!(l & (1 << 30))) d2_screenshot_request(); return 0; }
@@ -1684,7 +1833,7 @@ static LRESULT CALLBACK game_hook(HWND h, UINT m, WPARAM w, LPARAM l)
         if (w == VK_RETURN && (l & (1 << 29))) { set_fullscreen(!cfg.fullscreen); save_config(); return 0; }
         break;
     case WM_SETCURSOR:
-        if (cfg.fullscreen && LOWORD(l) == HTCLIENT && !is_open) { SetCursor(nullptr); return TRUE; }
+        if (cfg.fullscreen && LOWORD(l) == HTCLIENT && !is_open && !(cfg.mouse && mouse_seen)) { SetCursor(nullptr); return TRUE; }
         break;
     }
     return CallWindowProcA(game_proc, h, m, w, l);
