@@ -141,6 +141,16 @@ foreach(source IN LISTS RECOMP_SOURCES)
     endforeach()
 
 
+    # Run-once initializers the NDK compiler cannot optimise (see tools/build_android_core.py).
+    foreach(address IN LISTS D2_UNOPTIMIZED_FUNCTIONS)
+        set(signature "void func_${address}(ppu_context* ctx) {")
+        string(FIND "${text}" "${signature}" found)
+        if(NOT found EQUAL -1)
+            string(REPLACE "${signature}" "__attribute__((noinline, optnone)) ${signature}" text "${text}")
+            set(changed TRUE)
+        endif()
+    endforeach()
+
     d2_cheats_patch("${text}" text cheat_changed)
     if(cheat_changed)
         set(changed TRUE)

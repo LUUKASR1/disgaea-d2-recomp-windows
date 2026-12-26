@@ -9,7 +9,7 @@ Lançamento oficial do projeto comunitário que roda **Disgaea D2: A Brighter Da
 
 **Nenhum arquivo do jogo, atualização, firmware, chave, save ou código compilado do jogo é distribuído.** Você precisa da sua própria cópia do jogo. Projeto independente, sem vínculo com os detentores dos direitos.
 
-## Novidades da 1.0.61 (Windows)
+## Novidades da 1.0.61 (Windows e núcleo Android)
 
 **Na versão americana (BLUS31313 1.40):**
 
@@ -25,7 +25,12 @@ Lançamento oficial do projeto comunitário que roda **Disgaea D2: A Brighter Da
 - **Para quem já joga:** não precisa escolher arquivos de novo. No primeiro **Jogar**, o launcher compila o jogo outra vez (alguns minutos). Os saves continuam onde estão.
 - **Europa e Japão:** as opções continuam no **F1**. Os menus novos e o mouse chegam a essas versões depois.
 - Testado no PC na versão americana: opções, mouse nos menus e no mapa, câmera e aba Troféus. A europeia compila. A japonesa não foi compilada nem testada com esta versão.
-- **Android:** nada muda no app.
+
+**Android (versão americana):**
+
+- **Preparar núcleo Android** parava em `d2_ppu_recomp_003.cpp` com `clang frontend command failed` (`Exception Code: 0xC0000005`). Era uma falha do compilador do Android numa única função do jogo, que agora é compilada de outro jeito. Ela só roda na abertura, então o desempenho não muda.
+- **Se você viu esse erro:** atualize o launcher e clique em **Preparar núcleo Android** de novo. O NDK não é baixado outra vez.
+- O `libd2core.so` americano e o europeu foram gerados por completo com esta versão, mas ainda não foram testados num aparelho. O app é o mesmo.
 
 ## Novidades da 1.0.60 (núcleo Android)
 
@@ -129,7 +134,7 @@ Official release of the community project that runs a recompiled **Disgaea D2: A
 
 **No game files, updates, firmware, keys, saves or compiled game code are distributed.** You need your own copy of the game. Independent project, not affiliated with the rights holders.
 
-## What's new in 1.0.61 (Windows)
+## What's new in 1.0.61 (Windows and Android core)
 
 **On the US version (BLUS31313 1.40):**
 
@@ -145,7 +150,12 @@ Official release of the community project that runs a recompiled **Disgaea D2: A
 - **If you already play:** you don't pick any files again. On the first **Play**, the launcher compiles the game once more (a few minutes). Saves stay where they are.
 - **Europe and Japan:** the options stay in the **F1** panel. The new menus and the mouse come to these versions later.
 - Tested on PC with the US version: options, mouse in menus and on the map, camera and Trophies tab. The European version builds. The Japanese version has not been built or tested with this release.
-- **Android:** nothing changes in the app.
+
+**Android (US version):**
+
+- **Prepare Android core** stopped at `d2_ppu_recomp_003.cpp` with `clang frontend command failed` (`Exception Code: 0xC0000005`). The Android compiler crashed on a single function of the game, which is now compiled another way. It only runs at start, so performance does not change.
+- **If you saw this error:** update the launcher and click **Prepare Android core** again. The NDK is not downloaded again.
+- The complete US and European `libd2core.so` were built with this version, but they have not been tested on a device yet. The app is the same.
 
 ## What's new in 1.0.60 (Android core)
 

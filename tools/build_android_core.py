@@ -237,6 +237,31 @@ target_link_options(d2_vk_probe PRIVATE -Wl,--unresolved-symbols=ignore-all)
     print('Backend Vulkan Android compilado:', build / 'libd2_vk_probe.so')
 
 
+LARGE_FUNCTION = 200_000   # characters of lifted code
+
+
+def static_initializers(recomp_dir):
+    """The very large lifted functions that construct the game's globals; they run once, at start.
+
+    The NDK r28c compiler (clang 19) crashes optimising the one of the US version ("Register Coalescer", access
+    violation), so these are built without optimisation. They are known by what GCC writes first in each of them,
+    if (initialize == 1 && priority == 0xFFFF), because the address is different in every version of the game.
+    """
+    names = []
+    for source in sorted(Path(recomp_dir).glob('*.cpp')):
+        text = source.read_text(encoding='utf-8')
+        for match in re.finditer(r'(?m)^void func_([0-9A-F]{8})\(ppu_context\* ctx\) \{', text):
+            end = text.find('\n}', match.end())
+            if end - match.end() < LARGE_FUNCTION:
+                continue
+            start = text[match.end():match.end() + 6000]
+            first = start.find('(int32_t)ctx->gpr[3]; int64_t b = (int64_t)1;')
+            second = start.find('(int32_t)ctx->gpr[4]; int64_t b = (int32_t)ctx->gpr[')
+            if 0 <= first < second and '| 0xFFFF;' in start[:second]:
+                names.append(match.group(1))
+    return names
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--sdk', type=Path, required=True, help='project-patched ps3recomp checkout')
@@ -288,6 +313,7 @@ def main():
                '-DSPU_DIR=' + str(args.spu_dir.resolve()), '-DD2_JSON_INCLUDE_DIR=' + str(args.json_include.resolve()),
                '-DD2_GLSLANG_DIR=' + str(glslang), '-DD2_ENABLE_ISO_VFS=OFF', '-DD2_SPU_SIMD_SSE41=OFF', '-DBUILD_TESTING=OFF',
                '-DCMAKE_CXX_FLAGS_RELEASE=-O' + args.ppu_opt + ' -DNDEBUG', '-DCMAKE_C_FLAGS_RELEASE=-O2 -DNDEBUG',   # the lifted PPU files are huge
+               '-DD2_UNOPTIMIZED_FUNCTIONS=' + ';'.join(static_initializers(args.recomp_dir)),
                '-DPython3_EXECUTABLE=' + sys.executable]
     run(command)
     # -k 0: keep going after a failure so a single run reports every error, not just the first.

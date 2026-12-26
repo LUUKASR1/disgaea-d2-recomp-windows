@@ -3,6 +3,7 @@
 - EUA 1.40: port/src/d2_native_options.cpp desenha sete páginas de opções no menu Settings com as funções do próprio jogo e trata o mouse (menus, mapa, zoom e giro da câmera). O painel F1 continua nas versões 100 e 130.
 - Mouse: a linha apontada usa a barra das listas do jogo (func_00198A78), na profundidade da janela quando o texto é escrito depois da mão.
 - Ícones de botão por aparelho (port/graphics/button_sheet.h), contador de FPS novo, seta própria.
+- Núcleo Android, EUA 1.40: o clang 19 do NDK r28c trava ("Register Coalescer") em func_0009F8A8, a inicialização dos globais do jogo. build_android_core.py acha essa função pelo formato e o CMake a compila com optnone (D2_UNOPTIMIZED_FUNCTIONS).
 - Troféus: página no launcher (windows/trophy_page.py) e no jogo, lidos do TROPHY.TRP do jogador; a platina é concedida ao gravar o último troféu do grupo base. Quem já tinha todos antes só a recebe quando outro troféu for gravado.
 
 # 1.0.60 — Núcleo Android: extração do NDK no Windows
