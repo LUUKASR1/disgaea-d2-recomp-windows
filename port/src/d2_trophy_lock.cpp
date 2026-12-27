@@ -21,7 +21,13 @@
 extern "C" void ps3_hle_register_ctx(uint32_t nid, const char* name, void (*fn)(ppu_context*));
 extern "C" int32_t sceNpTrophyUnlockTrophy(int32_t context, int32_t handle, int32_t trophyId, int32_t* platinumId);
 extern "C" int32_t sceNpTrophyRegisterContext(int32_t context, int32_t handle, uint32_t statusCb, uint32_t arg, uint64_t options);
+#ifdef D2_ANDROID_SPLIT
+extern "C" int d2_split_cheats_used(void);
+#define d2_cheats_used_check d2_split_cheats_used
+#else
 extern "C" int d2_cheats_used(void);
+#define d2_cheats_used_check d2_cheats_used
+#endif
 extern "C" void vm_write32(uint64_t addr, uint32_t value);
 
 namespace {
@@ -92,7 +98,7 @@ void unlock_trophy(ppu_context* ctx)
 {
     const int32_t context = int32_t(ctx->gpr[3]), handle = int32_t(ctx->gpr[4]), trophy = int32_t(ctx->gpr[5]);
     const uint32_t platinum = uint32_t(ctx->gpr[6]);
-    if (setting_on() && d2_cheats_used()) {
+    if (setting_on() && d2_cheats_used_check()) {
         const unsigned n = ++blocked_count;
         std::printf("[d2] trophy lock: trophy #%d not recorded (cheats were used this session; %u blocked so far)\n", trophy, n);
         std::fflush(stdout);

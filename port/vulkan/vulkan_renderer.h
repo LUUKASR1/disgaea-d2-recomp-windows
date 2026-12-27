@@ -125,6 +125,8 @@ public:
   // Internal resolution: the scene is rendered at window size * scale (0.25..4) and scaled to the window. Takes
   // effect at the next resize(). renderExtent() is the size draw commands (viewports/scissors) must use.
   void setRenderScale(float scale);
+  // Presentation scaling: pixel_perfect uses nearest-neighbor blit; picture_fit: 0=Fit(16:9), 1=Stretch, 2=Fill(crop).
+  void setPresentationMode(bool pixel_perfect, uint32_t picture_fit);
   // Milliseconds the host thread spent blocked since the previous call: {fence in geometry upload, fence at the start
   // of draw, swapchain acquire, queue present}. Diagnostics only.
   void takeWaitStats(double (&out)[4]);

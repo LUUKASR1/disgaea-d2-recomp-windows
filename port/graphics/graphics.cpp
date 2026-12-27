@@ -8,6 +8,7 @@
 #include <array>
 #include <atomic>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -34,7 +35,9 @@ template<class T> struct Ref {
     T** put(){if(p)p->Release();p=nullptr;return &p;}
     T* operator->()const{return p;}
 };
-struct Config {UINT gw=1280,gh=720,rw=1280,rh=720,ow=1280,oh=720;bool active=false,fsr=false,post=false,hdr=false;float sharpness=0.2f;} cfg;
+struct Config {UINT gw=1280,gh=720,rw=1280,rh=720,ow=1280,oh=720;bool active=false,fsr=false,pixel=false,post=false,hdr=false;float sharpness=0.2f;} cfg;
+std::atomic<uint32_t> fps_cap{0};
+extern "C" void d2_graphics_set_fps_cap(uint32_t cap){fps_cap.store(cap==30||cap==60||cap==120?cap:0u,std::memory_order_release);}
 // Image filters of the in-game options panel (FXAA, sharpen, scanlines, CRT mask, vignette, vivid colours), set from the UI thread.
 float post_values[8]={};std::atomic<int> post_enabled{0};
 // HDR (scRGB FP16 swap chain): level 0..3 = how far highlights are expanded; paper/peak come from the display.
@@ -656,6 +659,13 @@ extern "C" int d2_display_present(void* object,UINT interval){
         flags=DXGI_PRESENT_ALLOW_TEARING;
     LARGE_INTEGER t_present{};if(flog::file)QueryPerformanceCounter(&t_present);
     HRESULT result=swap->Present(interval,flags);
+    if(const uint32_t cap=fps_cap.load(std::memory_order_acquire)){
+        static auto next_frame=std::chrono::steady_clock::now();
+        const auto period=std::chrono::nanoseconds(1000000000LL/cap);
+        const auto now=std::chrono::steady_clock::now();
+        if(next_frame+period>now){next_frame+=period;std::this_thread::sleep_until(next_frame);}
+        else next_frame=now;
+    }
     if(flog::file){LARGE_INTEGER t_done;QueryPerformanceCounter(&t_done);flog::frame(game_ms,flog::ms(t_present,t_done),t_done);flog::last_exit=t_done;flog::have_last=true;}
     if(FAILED(result))std::fprintf(stderr,"[D2DISPLAY] present failed HRESULT=%lu\n",static_cast<unsigned long>(result));
     return FAILED(result)?-1:0;
@@ -671,17 +681,19 @@ extern "C" int d2_graphics_configure(UINT w,UINT h){
         cfg={};cfg.gw=w;cfg.gh=h;cfg.rw=dimension("D2_RENDER_WIDTH",w);cfg.rh=dimension("D2_RENDER_HEIGHT",h);
         cfg.ow=dimension("D2_OUTPUT_WIDTH",w);cfg.oh=dimension("D2_OUTPUT_HEIGHT",h);
         const char* mode=std::getenv("D2_UPSCALER");
-        if(mode&&std::strcmp(mode,"native")&&std::strcmp(mode,"fsr1"))throw std::runtime_error("Temporal upscaler unavailable: motion vectors/HUD separation missing");
+        if(mode&&std::strcmp(mode,"native")&&std::strcmp(mode,"fsr1")&&std::strcmp(mode,"pixel"))throw std::runtime_error("Temporal upscaler unavailable: motion vectors/HUD separation missing");
         cfg.fsr=mode&&std::strcmp(mode,"fsr1")==0;
+        cfg.pixel=mode&&std::strcmp(mode,"pixel")==0;
+        if(const char* fc=std::getenv("D2_FPS_CAP");fc&&*fc)d2_graphics_set_fps_cap(static_cast<uint32_t>(std::atoi(fc)));
         if(cfg.fsr&&(cfg.rw>cfg.ow||cfg.rh>cfg.oh))throw std::runtime_error("FSR 1 requires render size <= output size");
         const char* sharp=std::getenv("D2_FSR_SHARPNESS");
         if(sharp){char* end=nullptr;cfg.sharpness=std::strtof(sharp,&end);if(*end||!std::isfinite(cfg.sharpness)||cfg.sharpness<0||cfg.sharpness>1)throw std::runtime_error("Invalid FSR sharpness");}
         const char* hud=std::getenv("D2_HUD_AFTER_UPSCALE");
         cfg.post=flag("D2_POST_FILTERS");
         cfg.hdr=flag("D2_HDR");
-        cfg.active=cfg.hdr||cfg.fsr||cfg.post||cfg.rw!=w||cfg.rh!=h||cfg.ow!=w||cfg.oh!=h||(hud && !std::strcmp(hud,"1"));
+        cfg.active=cfg.hdr||cfg.fsr||cfg.pixel||cfg.post||cfg.rw!=w||cfg.rh!=h||cfg.ow!=w||cfg.oh!=h||(hud && !std::strcmp(hud,"1"));
         if(cfg.active&&(std::getenv("GCM_GUEST_FB")||std::getenv("SUBVP_RTT")||std::getenv("GCM_COMPOSITE_RT")))throw std::runtime_error("Experimental framebuffer override incompatible with graphics scaling");
-        std::fprintf(stderr,"[D2GRAPHICS] render=%ux%u output=%ux%u mode=%s filters=%s DLSS=unavailable FG=unavailable\n",cfg.rw,cfg.rh,cfg.ow,cfg.oh,cfg.fsr?"FSR1-EASU-RCAS":"native",cfg.post?"available":"off");
+        std::fprintf(stderr,"[D2GRAPHICS] render=%ux%u output=%ux%u mode=%s filters=%s DLSS=unavailable FG=unavailable\n",cfg.rw,cfg.rh,cfg.ow,cfg.oh,cfg.fsr?"FSR1-EASU-RCAS":cfg.pixel?"pixel-nearest":"native",cfg.post?"available":"off");
         return 0;
     }catch(const std::exception& e){std::fprintf(stderr,"[D2GRAPHICS] %s\n",e.what());return -1;}
 }
@@ -735,7 +747,7 @@ extern "C" int d2_graphics_start(void* device,void* queue,void* swapchain){
         }
         checked(gpu->device->CreateCommandList(0,D3D12_COMMAND_LIST_TYPE_DIRECT,gpu->allocator[0].p,nullptr,IID_ID3D12GraphicsCommandList,reinterpret_cast<void**>(gpu->commands.put())),"Graphics command list");
         checked(gpu->commands->Close(),"Close graphics command list");
-        const bool scaling=cfg.fsr||cfg.rw!=cfg.ow||cfg.rh!=cfg.oh;
+        const bool scaling=cfg.fsr||cfg.pixel||cfg.rw!=cfg.ow||cfg.rh!=cfg.oh;
         if(cfg.hdr){try{hdr_setup(swap);}catch(const std::exception& e){std::fprintf(stderr,"[D2HDR] %s; showing as SDR\n",e.what());hdr_display=false;hdr_paper_scale=1.0f;}}
         if(!scaling&&!cfg.post&&!cfg.hdr)return 0;
         if(scaling)texture(gpu->final.put(),cfg.ow,cfg.oh,D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
@@ -750,7 +762,7 @@ extern "C" int d2_graphics_start(void* device,void* queue,void* swapchain){
         ranges[1].RangeType=D3D12_DESCRIPTOR_RANGE_TYPE_UAV;ranges[1].NumDescriptors=1;ranges[1].OffsetInDescriptorsFromTableStart=1;
         D3D12_ROOT_PARAMETER params[2]{};params[0].ParameterType=D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;params[0].Constants.Num32BitValues=20;
         params[1].ParameterType=D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;params[1].DescriptorTable={2,ranges};
-        D3D12_STATIC_SAMPLER_DESC sampler{};sampler.Filter=D3D12_FILTER_MIN_MAG_MIP_LINEAR;
+        D3D12_STATIC_SAMPLER_DESC sampler{};sampler.Filter=cfg.pixel?D3D12_FILTER_MIN_MAG_MIP_POINT:D3D12_FILTER_MIN_MAG_MIP_LINEAR;
         sampler.AddressU=sampler.AddressV=sampler.AddressW=D3D12_TEXTURE_ADDRESS_MODE_CLAMP;sampler.MaxLOD=D3D12_FLOAT32_MAX;sampler.MaxAnisotropy=1;sampler.ComparisonFunc=D3D12_COMPARISON_FUNC_ALWAYS;
         D3D12_ROOT_SIGNATURE_DESC rd{};rd.NumParameters=2;rd.pParameters=params;rd.NumStaticSamplers=1;rd.pStaticSamplers=&sampler;
         Ref<ID3DBlob> blob,error;checked(D3D12SerializeRootSignature(&rd,D3D_ROOT_SIGNATURE_VERSION_1,blob.put(),error.put()),"Graphics root signature");
@@ -774,7 +786,7 @@ extern "C" int d2_graphics_present(UINT frame,void* scene){
     try{if(!gpu||frame>=2)throw std::runtime_error("Invalid graphics present");
         auto* input=static_cast<ID3D12Resource*>(scene);auto* output=gpu->output[frame].p;
         if(gpu->heap.p){if(cfg.fsr)descriptors(frame*6,input,gpu->middle.p);else if(gpu->final.p)descriptors(frame*6+4,input,gpu->final.p);}
-        const bool scaling=cfg.fsr||cfg.rw!=cfg.ow||cfg.rh!=cfg.oh;
+        const bool scaling=cfg.fsr||cfg.pixel||cfg.rw!=cfg.ow||cfg.rh!=cfg.oh;
         const bool filters=cfg.post&&gpu->filters.p&&post_enabled.load()!=0;
         checked(gpu->allocator[frame]->Reset(),"Graphics allocator reset");
         checked(gpu->commands->Reset(gpu->allocator[frame].p,nullptr),"Graphics list reset");

@@ -20,7 +20,13 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#ifdef D2_ANDROID_SPLIT
+#include "d2_split_bridge.h"
+#endif
+
 int d2_game_main(int argc, char** argv);   /* port/main.cpp's main() */
+extern "C" int vm_inline_ok;
+extern "C" int vm_inline_st_ok;
 extern "C" int cellSaveDataHostRequestStop(void);
 extern "C" int d2_save_host_lock(void);       /* added to the SDK copy by tools/android_sdk_tweaks.py */
 extern "C" void d2_save_host_unlock(void);
@@ -32,6 +38,8 @@ extern "C" __attribute__((visibility("default"))) int d2_core_request_stop(void)
 /* Trophy pop-up: pops one pending trophy event (1 = got one; kind 0 = recorded, 1 = blocked by the trophy lock). */
 extern "C" int d2_trophy_event_pop(int* kind, int* trophy);
 extern "C" __attribute__((visibility("default"))) int d2_core_trophy_event(int* kind, int* trophy) { return d2_trophy_event_pop(kind, trophy); }
+extern "C" int d2_android_ui_event_pop(int* kind, int* arg);
+extern "C" __attribute__((visibility("default"))) int d2_core_ui_event(int* kind, int* arg) { return d2_android_ui_event_pop(kind, arg); }
 
 /* Save slots while the game runs: hold the savedata gate (1 = held, 0 = a save is being written) around a copy/swap. */
 extern "C" __attribute__((visibility("default"))) int d2_core_save_lock(void) { return d2_save_host_lock(); }
@@ -278,13 +286,41 @@ static void pin_to_fast_cores() {
     std::fprintf(stderr, "[cpu] pinned to %d fast cores (of %ld): %s\n", picked, n, rc == 0 ? "ok" : "failed");
 }
 
+static void load_env_file(const char* path) {
+    FILE* f = std::fopen(path, "r");
+    if (!f) return;
+    char line[1024];
+    while (std::fgets(line, sizeof line, f)) {
+        line[std::strcspn(line, "\r\n")] = 0;
+        char* eq = std::strchr(line, '=');
+        if (!*line || *line == '#' || !eq || eq == line) continue;
+        *eq = 0;
+        setenv(line, eq + 1, 1);
+    }
+    std::fclose(f);
+}
+
+static bool cfg_flag_enabled(const char* path, const char* key, bool fallback) {
+    FILE* f = std::fopen(path, "r");
+    if (!f) return fallback;
+    char line[128];
+    bool val = fallback;
+    const size_t klen = std::strlen(key);
+    while (std::fgets(line, sizeof line, f)) {
+        if (std::strncmp(line, key, klen) == 0 && line[klen] == '=') {
+            val = std::atoi(line + klen + 1) != 0;
+            break;
+        }
+    }
+    std::fclose(f);
+    return val;
+}
+
 extern "C" __attribute__((visibility("default")))
 int d2_core_run(const char* eboot_path, const char* vfs_root, const char* log_path)
 {
     /* One diagnostic report per test: everything the game prints goes to log_path. */
     if (log_path && *log_path) {
-        /* Both streams append: with two write positions stdout overwrote what stderr had written, and the reason the
-         * graphics did not start was lost. */
         if (FILE* empty = fopen(log_path, "w")) fclose(empty);
         FILE* out = freopen(log_path, "a", stdout);
         if (out) { setvbuf(stdout, nullptr, _IONBF, 0); }
@@ -292,17 +328,11 @@ int d2_core_run(const char* eboot_path, const char* vfs_root, const char* log_pa
         if (err) { setvbuf(stderr, nullptr, _IONBF, 0); }
     }
     if (vfs_root && *vfs_root) setenv("PS3_VFS_ROOT", vfs_root, 1);
-    /* There is no H.264 decoder on Android yet: skip the opening movies cleanly instead of stalling on them. */
-    setenv("D2_MOVIE_SKIP", "1", 0);
-    setenv("AUDIO_RATE", "1", 0);  // preview: audio device/mixer health report every 5 s
-    setenv("AUDIO_PEAK", "1", 0);
-    pin_to_fast_cores();
-    if (!std::getenv("D2_THREAD_REPORT_OFF")) std::thread(thread_report).detach();
-    if (!std::getenv("D2_PROFILE_OFF")) std::thread(profiler_thread).detach();
 
     /* The process starts in a read-only directory. Give the game a writable "disc" for saves and caches next to the log. */
+    std::string base = ".";
     if (log_path && *log_path) {
-        std::string base(log_path);
+        base = log_path;
         size_t slash = base.rfind('/');
         base = slash == std::string::npos ? "." : base.substr(0, slash);
         std::string hdd0 = base + "/dev_hdd0";
@@ -313,6 +343,55 @@ int d2_core_run(const char* eboot_path, const char* vfs_root, const char* log_pa
         setenv("TMPDIR", tmp.c_str(), 1);
         if (chdir(base.c_str()) != 0) perror("chdir");
     }
+
+    /* Quiet defaults on Android for low overhead (Disgaea 3 style); diagnostics stay opt-in via env.txt or D2_ANDROID_DIAG=1. */
+    setenv("RECOMP_LOG", "0", 0);
+    setenv("RECOMP_HITCH_LOG", "0", 0);
+    load_env_file("env.txt");
+
+    /* Enable lifted PPU inline load/store fast-paths (ppu_recomp.h's PPU_MM_SNAP / vm_*_mm).
+     * ppu_loader.cpp's static VmInlineInit runs at dlopen() time before env.txt is loaded and
+     * defaults both flags to 0; enable them here unless diagnostics or explicit =0 opt-out are set. */
+    {
+        static const char* const rdiag[] = {
+            "PPU_RWATCH", "PPU_FORCE_READ_ADDR", "YDKJ_RWATCH", "PPU_RVAL", "PPU_RVAL64",
+            "PPU_HOTMAP", "PPU_HOTREAD", "PPU_SPINBT", nullptr };
+        const char* opt_ld = std::getenv("PPU_VM_INLINE");
+        bool ld_ok = !(opt_ld && opt_ld[0] == '0');
+        for (int i = 0; rdiag[i]; ++i) if (std::getenv(rdiag[i])) ld_ok = false;
+        const char* opt_st = std::getenv("PPU_VM_INLINE_STORES");
+        bool st_ok = ld_ok && !(opt_st && opt_st[0] == '0') &&
+                     !std::getenv("PPU_WVAL") && !std::getenv("PPU_WWATCH") && !std::getenv("PT");
+        vm_inline_ok = ld_ok ? 1 : 0;
+        vm_inline_st_ok = st_ok ? 1 : 0;
+        __android_log_print(ANDROID_LOG_INFO, "d2core", "vm_inline: load=%d store=%d", vm_inline_ok, vm_inline_st_ok);
+    }
+
+    if (!std::getenv("D2_MOVIE_SKIP") && cfg_flag_enabled("d2_android.cfg", "skipmovies", false))
+        setenv("D2_MOVIE_SKIP", "1", 0);
+    /* Native ARM64 NEON round-toward-zero/flush-to-zero for SPU single-precision math (~3x faster).
+     * Automatically saves/restores caller FPCR around spu_run_with_halt. Opt-out via SPU_FLOAT_RZ=0. */
+    setenv("SPU_FLOAT_RZ", "1", 0);
+
+    /* Auto-load PT-BR translation overlay & menu writes when present next to the app files. */
+    struct stat st{};
+    if (!std::getenv("D2_MENU_TEXT")) {
+        if (stat("traducao/menu.bin", &st) == 0 && S_ISREG(st.st_mode))
+            setenv("D2_MENU_TEXT", (base + "/traducao/menu.bin").c_str(), 0);
+        else if (stat("traducao/menu_pt.bin/menu.bin", &st) == 0 && S_ISREG(st.st_mode))
+            setenv("D2_MENU_TEXT", (base + "/traducao/menu_pt.bin/menu.bin").c_str(), 0);
+    }
+    if (!std::getenv("PS3_DISC_OVERLAY") && stat("traducao/overlay", &st) == 0)
+        setenv("PS3_DISC_OVERLAY", (base + "/traducao/overlay").c_str(), 0);
+
+    const bool diag = std::getenv("D2_ANDROID_DIAG") != nullptr;
+    if (diag) {
+        setenv("AUDIO_RATE", "1", 0);
+        setenv("AUDIO_PEAK", "1", 0);
+    }
+    if (std::getenv("D2_CPU_PIN")) pin_to_fast_cores();
+    if (diag || std::getenv("D2_THREAD_REPORT")) std::thread(thread_report).detach();
+    if (diag || std::getenv("D2_PROFILE")) std::thread(profiler_thread).detach();
     __android_log_print(ANDROID_LOG_INFO, "d2core", "starting: eboot=%s vfs=%s", eboot_path ? eboot_path : "(null)",
                         vfs_root ? vfs_root : "(null)");
     char program[] = "d2core";
@@ -322,3 +401,32 @@ int d2_core_run(const char* eboot_path, const char* vfs_root, const char* log_pa
     fflush(stdout); fflush(stderr);
     return rc;
 }
+
+#ifdef D2_ANDROID_SPLIT
+extern "C" __attribute__((visibility("default")))
+int d2_core_run_game(const char* game_so_path, const char* eboot_path, const char* vfs_root, const char* log_path)
+{
+    if (!game_so_path || !*game_so_path) return -1;
+    void* game = dlopen(game_so_path, RTLD_NOW | RTLD_GLOBAL);
+    if (!game) {
+        const char* err = dlerror();
+        __android_log_print(ANDROID_LOG_ERROR, "d2core", "dlopen(%s) failed: %s", game_so_path, err ? err : "?");
+        if (log_path && *log_path) {
+            if (FILE* f = std::fopen(log_path, "w")) {
+                std::fprintf(f, "dlopen(%s) failed: %s\n", game_so_path, err ? err : "?");
+                std::fclose(f);
+            }
+        }
+        return -2;
+    }
+    typedef const D2GameBridge* (*bridge_fn)(void);
+    auto get_bridge = reinterpret_cast<bridge_fn>(dlsym(game, "d2_game_get_bridge"));
+    const D2GameBridge* bridge = get_bridge ? get_bridge() : nullptr;
+    if (!bridge || bridge->abi_version != 1u) {
+        __android_log_print(ANDROID_LOG_ERROR, "d2core", "invalid d2_game_get_bridge in %s", game_so_path);
+        return -3;
+    }
+    d2_split_register_game(bridge);
+    return d2_core_run(eboot_path, vfs_root, log_path);
+}
+#endif

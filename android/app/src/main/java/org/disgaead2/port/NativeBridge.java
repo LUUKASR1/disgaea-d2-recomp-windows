@@ -12,7 +12,9 @@ final class NativeBridge {
 
     static native void setSurface(Surface surface);
 
-    static native void setInput(int buttons, float lx, float ly, float rx, float ry);
+        static native void setInput(int buttons, float lx, float ly, float rx, float ry);
+
+    static native void touchEvent(int action, int x, int y);
 
     static native String info();
 
@@ -21,6 +23,9 @@ final class NativeBridge {
 
     /** Loads libd2core.so and runs the game on a worker thread. Returns an error text, or null when started. */
     static native String startCore(String soPath, String ebootPath, String vfsRoot, String logPath);
+
+    /** Loads split runtime (libd2runtime.so) + on-device compiled game (libd2game.so). */
+    static native String startSplitCore(String runtimeSoPath, String gameSoPath, String ebootPath, String vfsRoot, String logPath);
 
     /** Quit gate: 1 when no save is being written (safe to end the process), 0 while one is, -1 without a (new enough) core. */
     static native int requestStop();
@@ -44,6 +49,12 @@ final class NativeBridge {
 
     /** Next trophy event as "kind|id" (kind 0 = recorded, 1 = blocked by the trophy lock); null when none or with an older core. */
     static native String trophyEvent();
+
+    /** Next UI action from the native PS3 options menu as "kind|arg"; null when none. */
+    static native String uiEvent();
+
+    /** Native PS3 Trophies tab preview state as "open|selectedId|rowIdx|count|row0Gallery"; null when closed. */
+    static native String trophyPreview();
 
     /** -1000 while running, otherwise the value returned by the game main. */
     static native int coreResult();

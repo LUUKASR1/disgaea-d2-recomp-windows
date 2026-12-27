@@ -85,7 +85,7 @@ void check(VkResult r, const char *call) {
                                               X(vkFlushMappedMemoryRanges)      \
                                                   X(vkCmdBindVertexBuffers)     \
                                                       X(vkCmdBindIndexBuffer)   \
-                                                          X(vkCmdDrawIndexed) X(vkCmdBlitImage)
+                                                          X(vkCmdDrawIndexed) X(vkCmdBlitImage) X(vkCmdClearColorImage)
 #define TEXTURE_FUNCTIONS(X)                                                   \
   X(vkCreateDescriptorSetLayout)                                               \
   X(vkDestroyDescriptorSetLayout)                                              \
@@ -143,6 +143,8 @@ class Renderer::Impl {
   VkExtent2D extent{}; // size of the render target (the scene); equals swap_extent unless render-scaled
   VkExtent2D swap_extent{};
   float render_scale = 1.f;
+  bool pixel_perfect = false;
+  uint32_t picture_fit = 0; // 0 = fit 16:9, 1 = stretch, 2 = fill (crop)
   bool scaled = false; // scene is rendered at extent and blitted to the (differently sized) swapchain
   // Screenshot support (see Renderer::requestScreenshot).
   std::atomic<bool> shot_requested{false};
@@ -911,6 +913,13 @@ public:
       dirty = true;
     }
   }
+  void setPresentModeValue(bool pp, uint32_t fit) {
+    if (pixel_perfect != pp || picture_fit != fit) {
+      pixel_perfect = pp;
+      picture_fit = fit;
+      dirty = true;
+    }
+  }
   void currentExtent(uint32_t &width, uint32_t &height) const {
     width = extent.width;
     height = extent.height;
@@ -1491,7 +1500,7 @@ public:
                                 kUploadSize = 64u << 20, kVsSlot = 8448,
                                 kFpSlot = 16384;
   std::vector<FrameTexture> frame_textures;
-  std::vector<uint32_t> free_texture_slots, pending_uploads;
+  std::vector<uint32_t> free_texture_slots, retired_texture_slots, pending_uploads;
   std::vector<FrameTexture> dead_textures;
   std::array<VkSampler, 4> frame_samplers{};
   VkDescriptorPool frame_pool = VK_NULL_HANDLE;
@@ -1590,6 +1599,8 @@ public:
       releaseFrameTexture(t);
     frame_textures.clear();
     dead_textures.clear();
+    free_texture_slots.clear();
+    retired_texture_slots.clear();
     for (auto s : frame_samplers)
       if (s)
         vkDestroySampler(device, s, nullptr);
@@ -1625,6 +1636,12 @@ public:
     for (auto &t : dead_textures)
       releaseFrameTexture(t);
     dead_textures.clear();
+    if (!retired_texture_slots.empty()) {
+      free_texture_slots.insert(free_texture_slots.end(),
+                                retired_texture_slots.begin(),
+                                retired_texture_slots.end());
+      retired_texture_slots.clear();
+    }
     frame_open = true;
   }
   uint32_t frameBlock(std::span<const std::array<float, 4>> rows,
@@ -1759,7 +1776,7 @@ public:
         pending_uploads.end());
     dead_textures.push_back(t);
     t = {};
-    free_texture_slots.push_back(handle - 1);
+    retired_texture_slots.push_back(handle - 1);
   }
   void recordUploads() {
     for (auto handle : pending_uploads) {
@@ -2259,12 +2276,14 @@ public:
       const uint32_t sw = std::max(64u, uint32_t(swap_extent.width * k + 0.5f));
       const uint32_t sh = std::max(64u, uint32_t(swap_extent.height * k + 0.5f));
       const bool resized_scene = sw != swap_extent.width || sh != swap_extent.height;
+      const float display_aspect = float(swap_extent.width) / float(swap_extent.height);
+      const bool aspect_mismatch = (picture_fit != 1) && (display_aspect < 1.75f || display_aspect > 1.80f);
       if (havePost()) {
-        if (resized_scene || post_active) {
+        if (resized_scene || post_active || pixel_perfect || aspect_mismatch) {
           extent = {sw, sh};
           scaled = true;
         }
-      } else if (resized_scene && (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT)) {
+      } else if ((resized_scene || pixel_perfect || aspect_mismatch) && (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT)) {
         VkFormatProperties fp{};
         vkGetPhysicalDeviceFormatProperties(physical, format, &fp);
         const VkFormatFeatureFlags need = VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT |
@@ -2576,49 +2595,98 @@ public:
     if (!rsxMode())
       vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0,
                               1, &texture_set, 0, nullptr);
+    VkPipeline last_pipe = VK_NULL_HANDLE;
+    VkDescriptorSet last_set0 = VK_NULL_HANDLE, last_set1 = VK_NULL_HANDLE;
+    VkRect2D last_vp_r{}, last_sc_r{};
+    bool have_vp = false, have_sc = false, vb_bound = false, ib_bound = false;
     for (const auto &c : commands) {
       if (!c.count)
         continue;
       auto &draw_pipelines =
           rsxMode() ? programs[c.rsx_program].pipelines : pipelines;
-      vkCmdBindPipeline(
-          cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-          draw_pipelines[uint32_t(c.depth) * 2 + unsigned(c.blend)]);
+      const VkPipeline pipe =
+          draw_pipelines[uint32_t(c.depth) * 2 + unsigned(c.blend)];
+      if (pipe != last_pipe) {
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe);
+        last_pipe = pipe;
+      }
       if (rsxMode()) {
         const VkDescriptorSet *sets =
             c.vs_block != UINT32_MAX
                 ? frame_sets[size_t(&c - commands.data())].data()
                 : constant_states[c.rsx_constants].sets.data();
-        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0,
-                                2, sets, 0, nullptr);
+        if (sets[0] != last_set0 || sets[1] != last_set1) {
+          vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout,
+                                  sets[0] != last_set0 ? 0 : 1,
+                                  sets[0] != last_set0 ? (sets[1] != last_set1 ? 2 : 1) : 1,
+                                  sets[0] != last_set0 ? sets : &sets[1],
+                                  0, nullptr);
+          last_set0 = sets[0];
+          last_set1 = sets[1];
+        }
       }
       if (!rsxMode())
         vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                            sizeof(float), &c.alpha_cutoff);
       auto viewport = rect(c.viewport);
+      if (!have_vp || viewport.offset.x != last_vp_r.offset.x ||
+          viewport.offset.y != last_vp_r.offset.y ||
+          viewport.extent.width != last_vp_r.extent.width ||
+          viewport.extent.height != last_vp_r.extent.height) {
+        VkViewport vp{float(viewport.offset.x),
+                      float(viewport.offset.y),
+                      float(viewport.extent.width),
+                      float(viewport.extent.height),
+                      0,
+                      1};
+        vkCmdSetViewport(cmd, 0, 1, &vp);
+        last_vp_r = viewport;
+        have_vp = true;
+      }
       auto scissor = rect(c.scissor);
-      VkViewport vp{float(viewport.offset.x),
-                    float(viewport.offset.y),
-                    float(viewport.extent.width),
-                    float(viewport.extent.height),
-                    0,
-                    1};
-      vkCmdSetViewport(cmd, 0, 1, &vp);
-      vkCmdSetScissor(cmd, 0, 1, &scissor);
-      VkDeviceSize offset = 0;
-      vkCmdBindVertexBuffers(cmd, 0, 1, &geometry, &offset);
+      if (!have_sc || scissor.offset.x != last_sc_r.offset.x ||
+          scissor.offset.y != last_sc_r.offset.y ||
+          scissor.extent.width != last_sc_r.extent.width ||
+          scissor.extent.height != last_sc_r.extent.height) {
+        vkCmdSetScissor(cmd, 0, 1, &scissor);
+        last_sc_r = scissor;
+        have_sc = true;
+      }
+      if (!vb_bound) {
+        VkDeviceSize offset = 0;
+        vkCmdBindVertexBuffers(cmd, 0, 1, &geometry, &offset);
+        vb_bound = true;
+      }
       if (c.indexed) {
-        vkCmdBindIndexBuffer(cmd, geometry, index_offset, VK_INDEX_TYPE_UINT32);
+        if (!ib_bound) {
+          vkCmdBindIndexBuffer(cmd, geometry, index_offset, VK_INDEX_TYPE_UINT32);
+          ib_bound = true;
+        }
         vkCmdDrawIndexed(cmd, c.count, 1, c.first, 0, 0);
       } else
         vkCmdDraw(cmd, c.count, 1, c.first, 0);
     }
     vkCmdEndRenderPass(cmd);
-    if (surface && scaled && post_pipeline && post_ubo_mapped) {
+    auto fit_rect = [&](float &ox, float &oy, float &ow, float &oh) {
+      const float sw = float(swap_extent.width), sh = float(swap_extent.height);
+      constexpr float kTargetAspect = 16.f / 9.f;
+      const float da = sw / sh;
+      ox = 0.f; oy = 0.f; ow = sw; oh = sh;
+      if (picture_fit == 0) {
+        if (da > kTargetAspect + 0.01f) { ow = sh * kTargetAspect; ox = (sw - ow) * 0.5f; }
+        else if (da < kTargetAspect - 0.01f) { oh = sw / kTargetAspect; oy = (sh - oh) * 0.5f; }
+      } else if (picture_fit == 2) {
+        if (da > kTargetAspect + 0.01f) { oh = sw / kTargetAspect; oy = (sh - oh) * 0.5f; }
+        else if (da < kTargetAspect - 0.01f) { ow = sh * kTargetAspect; ox = (sw - ow) * 0.5f; }
+      }
+    };
+    if (surface && scaled && post_pipeline && post_ubo_mapped && !pixel_perfect) {
+      float fx = 0.f, fy = 0.f, fw = float(swap_extent.width), fh = float(swap_extent.height);
+      fit_rect(fx, fy, fw, fh);
       post_ubo_mapped[0] = float(extent.width);
       post_ubo_mapped[1] = float(extent.height);
-      post_ubo_mapped[2] = float(swap_extent.width);
-      post_ubo_mapped[3] = float(swap_extent.height);
+      post_ubo_mapped[2] = fw;
+      post_ubo_mapped[3] = fh;
       for (size_t k = 0; k < post_params.size(); k++)
         post_ubo_mapped[4 + k] = post_params[k];
       VkRenderPassBeginInfo pb{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
@@ -2627,7 +2695,7 @@ public:
       pb.renderArea.extent = swap_extent;
       vkCmdBeginRenderPass(cmd, &pb, VK_SUBPASS_CONTENTS_INLINE);
       vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, post_pipeline);
-      VkViewport pv{0.f, 0.f, float(swap_extent.width), float(swap_extent.height), 0.f, 1.f};
+      VkViewport pv{fx, fy, fw, fh, 0.f, 1.f};
       VkRect2D ps{{0, 0}, swap_extent};
       vkCmdSetViewport(cmd, 0, 1, &pv);
       vkCmdSetScissor(cmd, 0, 1, &ps);
@@ -2649,12 +2717,41 @@ public:
       };
       barrier(VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, VK_ACCESS_TRANSFER_WRITE_BIT,
               VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+      float fx = 0.f, fy = 0.f, fw = float(swap_extent.width), fh = float(swap_extent.height);
+      fit_rect(fx, fy, fw, fh);
+      const bool has_bars = (fx > 0.5f || fy > 0.5f);
+      if (has_bars && vkCmdClearColorImage) {
+        VkClearColorValue black{};
+        VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        vkCmdClearColorImage(cmd, images.at(index), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &range);
+      }
+      int32_t sx0 = 0, sy0 = 0, sx1 = int32_t(extent.width), sy1 = int32_t(extent.height);
+      int32_t dx0 = int32_t(fx + 0.5f), dy0 = int32_t(fy + 0.5f);
+      int32_t dx1 = int32_t(fx + fw + 0.5f), dy1 = int32_t(fy + fh + 0.5f);
+      if (picture_fit == 2) {
+        const float sw = float(swap_extent.width), sh = float(swap_extent.height);
+        if (dx0 < 0) {
+          const float crop = float(-dx0) / fw;
+          sx0 = int32_t(crop * extent.width + 0.5f);
+          sx1 = int32_t(extent.width) - sx0;
+          dx0 = 0; dx1 = int32_t(sw);
+        }
+        if (dy0 < 0) {
+          const float crop = float(-dy0) / fh;
+          sy0 = int32_t(crop * extent.height + 0.5f);
+          sy1 = int32_t(extent.height) - sy0;
+          dy0 = 0; dy1 = int32_t(sh);
+        }
+      }
       VkImageBlit blit{};
       blit.srcSubresource = blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-      blit.srcOffsets[1] = {int32_t(extent.width), int32_t(extent.height), 1};
-      blit.dstOffsets[1] = {int32_t(swap_extent.width), int32_t(swap_extent.height), 1};
+      blit.srcOffsets[0] = {sx0, sy0, 0};
+      blit.srcOffsets[1] = {sx1, sy1, 1};
+      blit.dstOffsets[0] = {dx0, dy0, 0};
+      blit.dstOffsets[1] = {dx1, dy1, 1};
       vkCmdBlitImage(cmd, scenes.at(index).image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, images.at(index),
-                     VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
+                     VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit,
+                     pixel_perfect ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
       barrier(VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_ACCESS_TRANSFER_WRITE_BIT, 0,
               VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
     }
@@ -2867,6 +2964,9 @@ void Renderer::setRenderScale(float scale) {
   if (!(scale >= 0.25f && scale <= 4.f))
     scale = 1.f;
   impl_->setRenderScaleValue(scale);
+}
+void Renderer::setPresentationMode(bool pixel_perfect, uint32_t picture_fit) {
+  impl_->setPresentModeValue(pixel_perfect, picture_fit <= 2 ? picture_fit : 0);
 }
 void Renderer::setPostProgram(std::span<const uint32_t> vertex, std::span<const uint32_t> fragment) {
   impl_->setPostShaders(vertex, fragment);

@@ -640,6 +640,7 @@ void func_0004ABC8(ppu_context* ctx)
 
 extern "C" int d2_native_options_available(void) { return 1; }
 extern "C" int d2_native_page_open(void) { return open_page; }
+extern "C" int d2_native_cursor(void) { return cursor; }
 
 extern "C" void d2_native_publish(const D2NativePage* from)
 {

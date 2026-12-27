@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
@@ -49,36 +50,62 @@
 #include "vulkan_renderer.h"
 #include "rsx_contract.h"
 #include "../graphics/graphics.h"
+#include "../android/d2_android_options.h"
+#include "sys_overlay.h"
 
 extern "C" uint8_t *vm_base;
 extern "C" void d2_android_audio_pause(int paused);
+extern "C" void d2_android_pad_get(unsigned *buttons, unsigned char axes[4]);
 
-// Guest clock: stopped while the app is in the background, so the game does not see one frame that lasted seconds.
-// The SDK's time sources (timebase, sys_time_get_system_time) pass their reading through d2_guest_ns().
-static std::atomic<uint64_t> g_clock_skew_ns{0};         // total time spent paused
-static std::atomic<uint64_t> g_clock_pause_since_ns{0};  // real time the current pause began (0 = running)
+// Guest clock: stopped while the app is in the background, and scaled smoothly by settings.speed_pct (100..300)
+// without ever jumping backwards when speed changes or returning from pause.
+static std::mutex g_clock_mtx;
+static uint64_t g_clock_last_real_ns = 0;
+static uint64_t g_clock_accum_guest_ns = 0;
+static bool g_clock_paused = false;
+static std::atomic<uint32_t> g_speed_pct{100};
+
 static uint64_t real_now_ns() {
   timespec ts;
   clock_gettime(CLOCK_MONOTONIC, &ts);
   return uint64_t(ts.tv_sec) * 1000000000ull + uint64_t(ts.tv_nsec);
 }
+static uint64_t advance_clock_locked(uint64_t real_ns) {
+  if (!g_clock_last_real_ns) {
+    g_clock_last_real_ns = real_ns;
+    g_clock_accum_guest_ns = real_ns;
+    return g_clock_accum_guest_ns;
+  }
+  if (!g_clock_paused && real_ns > g_clock_last_real_ns) {
+    const uint64_t dt = real_ns - g_clock_last_real_ns;
+    const uint64_t spd = g_speed_pct.load(std::memory_order_relaxed);
+    g_clock_accum_guest_ns += (spd == 100u) ? dt : (dt * spd) / 100u;
+    g_clock_last_real_ns = real_ns;
+  }
+  return g_clock_accum_guest_ns;
+}
 extern "C" unsigned long long d2_guest_ns(unsigned long long real_ns) {
-  const uint64_t since = g_clock_pause_since_ns.load(std::memory_order_acquire);
-  const uint64_t skew = g_clock_skew_ns.load(std::memory_order_acquire);
-  // Frozen at the instant the pause began; never goes backwards.
-  const uint64_t at = (since && real_ns > since) ? since : real_ns;
-  return at > skew ? at - skew : 0;
+  std::lock_guard<std::mutex> lock(g_clock_mtx);
+  return advance_clock_locked(real_ns);
+}
+extern "C" unsigned long long d2_scale_usleep(unsigned long long usec) {
+  if (usec == 0) return 0;
+  const uint32_t spd = g_speed_pct.load(std::memory_order_relaxed);
+  if (spd <= 100u) return usec;
+  const unsigned long long scaled = (usec * 100ull) / spd;
+  return scaled > 0 ? scaled : 1ull;
+}
+extern "C" unsigned long long d2_scale_wait_ns(unsigned long long ns) {
+  const uint32_t spd = g_speed_pct.load(std::memory_order_relaxed);
+  if (spd <= 100u || ns == 0) return ns;
+  return (ns * 100ull) / spd;
 }
 static void guest_clock_pause(bool paused) {
-  if (paused) {
-    g_clock_pause_since_ns.store(real_now_ns(), std::memory_order_release);
-  } else {
-    const uint64_t since = g_clock_pause_since_ns.load(std::memory_order_acquire);
-    if (since) {
-      g_clock_skew_ns.fetch_add(real_now_ns() - since, std::memory_order_acq_rel);
-      g_clock_pause_since_ns.store(0, std::memory_order_release);
-    }
-  }
+  std::lock_guard<std::mutex> lock(g_clock_mtx);
+  const uint64_t now = real_now_ns();
+  advance_clock_locked(now);
+  g_clock_paused = paused;
+  g_clock_last_real_ns = now;
 }
 extern "C" u32 cellGcmResolveLocated(int local, u32 offset);
 extern "C" int cellGcmOffsetIsDisplay(u32 offset);
@@ -117,6 +144,13 @@ struct State {
 const rsx_state *g_state = nullptr;
 
 #define D2LOG(...) do { std::fprintf(stderr, __VA_ARGS__); } while (0)
+
+#ifdef __ANDROID__
+extern "C" {
+int d2_camera_asked(float target[4]);
+void d2_camera_give(const float m[16], float error);
+}
+#endif
 
 #define D2_EARLY_FLIP_RETIRE 1
 #include "game_translate.inc"
@@ -186,6 +220,7 @@ int rsx_vulkan_backend_init(uint32_t width, uint32_t height, const char *) {
     g.renderer = std::make_unique<d2::vulkan::Renderer>();
     g.renderer->start(g.window, std::getenv("D2_VULKAN_VALIDATION") != nullptr);
     tr::init(*g.renderer);
+    ps3_overlay_set_renderer(1); // save/load slot picker and overwrite confirmations
     uint32_t w = (uint32_t)ANativeWindow_getWidth(g.window), h = (uint32_t)ANativeWindow_getHeight(g.window);
     if (w < 2 || h < 2) { w = width; h = height; }
     if (!g.renderer->resize(w, h, true)) throw std::runtime_error("initial swapchain creation failed");
@@ -225,6 +260,7 @@ int rsx_vulkan_backend_init(uint32_t width, uint32_t height, const char *) {
 
 void rsx_vulkan_backend_shutdown(void) {
   if (!g.initialized) return;
+  ps3_overlay_set_renderer(0);
   tr::print_counters();
   rsx_set_backend(nullptr);
   if (g.renderer) g.renderer->close();
@@ -237,57 +273,199 @@ int rsx_vulkan_backend_pump_messages(void) { return g.closed ? -1 : 0; }
 
 static bool window_force_resize = false;
 
-// User settings written by the Android app next to the log ("d2_android.cfg", the core's working directory):
-//   scale=<25..200>   (legacy) Vulkan-side scene scaling; the app writes 100 because it scales through the surface
-//   bufscale=<25..200> internal resolution the app applied by making the surface buffer smaller (the compositor scales
-//                     it up). Only logged here.
-//   earlyflip=<0|1>   release the game right after the vertex copy (default 1)
-//   showfps=<0|1>     FPS counter in the top-left corner
-//   perfmode=<0|1>    report each frame to Android (ADPF) so the CPU governor keeps clocks up (default 1)
-//   sharpen/scanlines/crtmask/vignette/vivid=<0..3>, aa=<0|1>   image filters (the same post pass as the Windows panel)
-struct AndroidSettings { unsigned scale_pct = 100, buffer_pct = 100; bool show_fps = false, early_flip = true, perf_mode = true;
-                         unsigned sharpen = 0, scanlines = 0, crt_mask = 0, vignette = 0, vivid = 0, aa = 0; };
-static AndroidSettings load_android_settings() {
-  AndroidSettings st;
-  if (FILE *f = std::fopen("d2_android.cfg", "r")) {
-    char line[128];
-    while (std::fgets(line, sizeof line, f)) {
-      unsigned v = 0;
-      if (std::sscanf(line, "scale=%u", &v) == 1 && v >= 25 && v <= 200) st.scale_pct = v;
-      else if (std::sscanf(line, "bufscale=%u", &v) == 1 && v >= 25 && v <= 200) st.buffer_pct = v;
-      else if (std::sscanf(line, "earlyflip=%u", &v) == 1) st.early_flip = v != 0;
-      else if (std::sscanf(line, "showfps=%u", &v) == 1) st.show_fps = v != 0;
-      else if (std::sscanf(line, "perfmode=%u", &v) == 1) st.perf_mode = v != 0;
-      else if (std::sscanf(line, "sharpen=%u", &v) == 1 && v <= 3) st.sharpen = v;
-      else if (std::sscanf(line, "scanlines=%u", &v) == 1 && v <= 3) st.scanlines = v;
-      else if (std::sscanf(line, "crtmask=%u", &v) == 1 && v <= 3) st.crt_mask = v;
-      else if (std::sscanf(line, "vignette=%u", &v) == 1 && v <= 3) st.vignette = v;
-      else if (std::sscanf(line, "vivid=%u", &v) == 1 && v <= 3) st.vivid = v;
-      else if (std::sscanf(line, "aa=%u", &v) == 1) st.aa = v != 0;
-    }
-    std::fclose(f);
-  }
-  if (std::getenv("D2_EARLY_FLIP_OFF")) st.early_flip = false;
-  tr::d2_early_flip = st.early_flip;
-  D2LOG("[vulkan] android settings: internal resolution %u%% (surface buffer), scene scale %u%%, FPS counter %s, early flip %s, filters sharpen %u scanlines %u crt %u vignette %u vivid %u fxaa %u\n", st.buffer_pct, st.scale_pct, st.show_fps ? "on" : "off", st.early_flip ? "on" : "off", st.sharpen, st.scanlines, st.crt_mask, st.vignette, st.vivid, st.aa);
-  return st;
-}
-
 // Presented frames per second (what the player sees), refreshed twice a second, drawn with the shared UI font.
-static void draw_fps_counter(uint32_t w, uint32_t h) {
+static void draw_fps_counter(uint32_t w, uint32_t h, unsigned mode, unsigned pos) {
   static auto last = std::chrono::steady_clock::now();
+  static auto prev_frame = last;
   static unsigned count = 0, shown = 0;
-  count++;
+  static double sum_ms = 0.0, max_ms = 0.0, shown_avg = 0.0, shown_max = 0.0;
   const auto now = std::chrono::steady_clock::now();
+  const double ft = std::chrono::duration<double, std::milli>(now - prev_frame).count();
+  prev_frame = now;
+  if (ft > 0.0 && ft < 500.0) { sum_ms += ft; max_ms = std::max(max_ms, ft); }
+  count++;
   const double elapsed = std::chrono::duration<double, std::milli>(now - last).count();
-  if (elapsed >= 500.0) { shown = unsigned(count * 1000.0 / elapsed + 0.5); count = 0; last = now; }
+  if (elapsed >= 500.0) {
+    shown = unsigned(count * 1000.0 / elapsed + 0.5);
+    shown_avg = count ? sum_ms / count : 0.0;
+    shown_max = max_ms;
+    count = 0; sum_ms = 0.0; max_ms = 0.0;
+    last = now;
+  }
   const float s = std::max(0.6f, float(h) / 720.f);
-  char text[32];
-  std::snprintf(text, sizeof text, "FPS %u", shown);
+  const float sz = 22.f * s;
+  char text[64];
+  if (mode >= 2) std::snprintf(text, sizeof text, "FPS %u  (%.1f / %.1f ms)", shown, shown_avg, shown_max);
+  else std::snprintf(text, sizeof text, "FPS %u", shown);
   using Color = std::array<float, 4>;
   const Color good{0.55f, 1.f, 0.65f, 1.f}, warn{1.f, 0.82f, 0.30f, 1.f}, ink{0.03f, 0.01f, 0.09f, 1.f};
-  tr::ui_begin(w, h);
-  tr::ui_text_outline(14.f * s, 10.f * s, text, 22.f * s, shown >= 28 ? good : warn, ink, 1.5f * s);
+  const float tw = tr::ui_text_width(text, sz);
+  const float lh = tr::ui_line_height(sz);
+  const float pad_x = 14.f * s, pad_y = 10.f * s;
+  const float x = (pos == 1 || pos == 3) ? std::max(pad_x, float(w) - tw - pad_x) : pad_x;
+  const float y = (pos == 2 || pos == 3) ? std::max(pad_y, float(h) - lh - pad_y) : pad_y;
+  tr::ui_text_outline(x, y, text, sz, shown >= 28 ? good : warn, ink, 1.5f * s);
+}
+
+// In-game system dialogs (PS3 save/load slot picker and overwrite confirmation) drawn with tr::ui_*.
+static std::string dlg_tr(const char *text, bool pt) {
+  struct Tr { const char *raw, *pt, *en; };
+  static const Tr exact[] = {
+      {"Save saved data", "SALVAR JOGO", "SAVE GAME"}, {"Load saved data", "CARREGAR JOGO", "LOAD GAME"},
+      {"Delete saved data", "APAGAR SAVE", "DELETE SAVE"}, {"Overwrite saved data", "SOBRESCREVER SAVE", "OVERWRITE SAVE"},
+      {"Choose a save slot.", "Escolha um slot de save.", "Choose a save slot."},
+      {"There is no saved data.", "N\303\243o h\303\241 saves.", "There is no saved data."},
+      {"The existing saved data will be replaced.", "O save existente ser\303\241 substitu\303\255do.", "The existing saved data will be replaced."},
+      {"Your current progress will be saved to this slot.", "Seu progresso ser\303\241 salvo neste slot.", "Your current progress will be saved to this slot."},
+      {"This saved data will be deleted.", "Este save ser\303\241 apagado.", "This saved data will be deleted."}};
+  for (const Tr &p : exact)
+    if (!std::strcmp(text, p.raw)) return pt ? p.pt : p.en;
+  static const Tr prefixes[] = {{"New saved data: ", "Novo save: ", "New save: "}, {"Overwrite ", "Sobrescrever ", "Overwrite "},
+                                {"Load ", "Carregar ", "Load "}, {"Save ", "Salvar ", "Save "}, {"Delete ", "Apagar ", "Delete "}};
+  for (const Tr &p : prefixes) {
+    const size_t n = std::strlen(p.raw);
+    if (!std::strncmp(text, p.raw, n)) return std::string(pt ? p.pt : p.en) + (text + n);
+  }
+  return text;
+}
+static std::string dlg_fit(const std::string &text, float size, float max_w) {
+  if (tr::ui_text_width(text.c_str(), size) <= max_w) return text;
+  std::string t = text;
+  while (!t.empty()) {
+    do t.pop_back(); while (!t.empty() && (static_cast<unsigned char>(t.back()) & 0xC0) == 0x80);
+    if (tr::ui_text_width((t + "...").c_str(), size) <= max_w) break;
+  }
+  return t + "...";
+}
+static std::vector<std::string> dlg_wrap(const std::string &text, float size, float max_w) {
+  std::vector<std::string> lines;
+  std::string cur, word;
+  auto flush = [&]() {
+    if (word.empty()) return;
+    const std::string cand = cur.empty() ? word : cur + " " + word;
+    if (!cur.empty() && tr::ui_text_width(cand.c_str(), size) > max_w) { lines.push_back(cur); cur = word; }
+    else cur = cand;
+    word.clear();
+  };
+  for (char c : text) {
+    if (c == '\n') { flush(); lines.push_back(cur); cur.clear(); }
+    else if (c == ' ') flush();
+    else word += c;
+  }
+  flush();
+  if (!cur.empty() || lines.empty()) lines.push_back(cur);
+  return lines;
+}
+static void draw_system_dialog(uint32_t w, uint32_t h, bool pt) {
+  using Color = std::array<float, 4>;
+  static std::unique_ptr<SysOverlaySnapshot> snap = std::make_unique<SysOverlaySnapshot>();
+  ps3_overlay_snapshot(snap.get());
+  if (!snap->active) return;
+  unsigned pad_b = 0;
+  unsigned char pad_axes[4];
+  d2_android_pad_get(&pad_b, pad_axes);
+  ps3_overlay_input(uint16_t(pad_b & 0xFFFFu));
+  ps3_overlay_snapshot(snap.get());
+  if (!snap->active) return;
+  constexpr int kRows = 8;
+  const float s = std::max(0.6f, float(h) / 720.f);
+  // Disgaea D2 in-game window palette: obsidian/charcoal body, brushed silver double rim, warm amber/gold highlight.
+  const Color white{0.96f, 0.96f, 0.98f, 1.f}, gold{0.98f, 0.84f, 0.42f, 1.f}, silver{0.62f, 0.64f, 0.70f, 1.f},
+      rim_dark{0.20f, 0.21f, 0.26f, 1.f}, ink{0.02f, 0.02f, 0.04f, 1.f}, soft{0.78f, 0.80f, 0.86f, 1.f};
+  const Color sel_top{0.66f, 0.50f, 0.16f, 0.95f}, sel_bot{0.34f, 0.24f, 0.08f, 0.95f};
+  const bool list = (snap->kind == SYS_OVERLAY_LIST || snap->kind == SYS_OVERLAY_EDITOR) && snap->count > 0;
+  const bool yesno = snap->kind == SYS_OVERLAY_YESNO;
+  const bool progress = snap->kind == SYS_OVERLAY_PROGRESS;
+  const int rows = list ? std::min(snap->count, kRows) : 0;
+  const int top = list ? std::clamp(snap->selected - kRows / 2, 0, std::max(0, snap->count - kRows)) : 0;
+  const float rowh = 44.f * s, head_h = 64.f * s, line_h = 32.f * s, fs = 25.f * s, hint_fs = 19.f * s;
+  const float pw = std::min(float(w) - 20.f, 720.f * s), text_w = pw - 70.f * s;
+  std::vector<std::string> shown;
+  {
+    std::string msg = snap->message, cur;
+    for (char c : msg) {
+      if (c == '\n') { for (const auto &p : dlg_wrap(dlg_tr(cur.c_str(), pt), fs, text_w)) shown.push_back(p); cur.clear(); }
+      else cur += c;
+    }
+    if (!cur.empty()) for (const auto &p : dlg_wrap(dlg_tr(cur.c_str(), pt), fs, text_w)) shown.push_back(p);
+  }
+  const std::string hint = progress ? (pt ? "Aguarde..." : "Please wait...")
+      : snap->cancel_disabled ? (pt ? "X / A: confirmar  D-pad: mover" : "Cross / A: confirm  D-pad: move")
+                              : (pt ? "X / A: confirmar  O / B: voltar  D-pad: mover" : "Cross / A: confirm  Circle / B: back  D-pad: move");
+  const auto hint_lines = dlg_wrap(hint, hint_fs, text_w);
+  const float hint_lh = 25.f * s, foot_h = 22.f * s + hint_lh * float(hint_lines.size());
+  const float body_h = (list ? rowh * rows + 22.f * s : 0.f) + line_h * float(shown.size()) +
+                       (progress ? 40.f * s * float(std::max(1, snap->progress_count)) : 0.f) +
+                       ((yesno || (!list && !progress && snap->buttons)) ? 66.f * s : 0.f) + 24.f * s;
+  const float ph = head_h + body_h + foot_h;
+  const float px = std::max(0.f, (float(w) - pw) * 0.5f), py = std::max(0.f, (float(h) - ph) * 0.5f);
+  tr::ui_rect(0.f, 0.f, float(w), float(h), {0.0f, 0.0f, 0.02f, 0.65f});
+  tr::ui_rect(px - 6.f * s, py - 6.f * s, pw + 12.f * s, ph + 12.f * s, rim_dark);
+  tr::ui_rect(px - 3.f * s, py - 3.f * s, pw + 6.f * s, ph + 6.f * s, silver);
+  tr::ui_gradient(px, py, pw, ph, {0.11f, 0.11f, 0.14f, 0.96f}, {0.06f, 0.06f, 0.09f, 0.96f});
+  tr::ui_gradient(px, py, pw, head_h, {0.20f, 0.20f, 0.25f, 1.f}, {0.10f, 0.10f, 0.13f, 1.f});
+  tr::ui_rect(px, py + head_h, pw, 2.f * s, gold);
+  tr::ui_diamond(px + 34.f * s, py + head_h * 0.5f, 7.f * s, gold);
+  tr::ui_diamond(px + pw - 34.f * s, py + head_h * 0.5f, 7.f * s, gold);
+  const std::string title = dlg_fit(dlg_tr(snap->title, pt), 34.f * s, pw - 120.f * s);
+  const float tw = tr::ui_text_width(title.c_str(), 34.f * s);
+  tr::ui_text_outline(px + (pw - tw) * 0.5f, py + (head_h - tr::ui_line_height(34.f * s)) * 0.5f, title.c_str(), 34.f * s, white, ink, 2.2f * s);
+  float y = py + head_h + 14.f * s;
+  for (const auto &line : shown) { tr::ui_text_outline(px + 35.f * s, y, line.c_str(), fs, white, ink, 2.0f * s); y += line_h; }
+  if (list) {
+    y += 6.f * s;
+    for (int i = 0; i < rows; i++) {
+      const int idx = top + i;
+      const float ry = y + rowh * i;
+      const bool sel = idx == snap->selected;
+      if (sel) {
+        tr::ui_gradient(px + 16.f * s, ry + 3.f * s, pw - 32.f * s, rowh - 6.f * s, sel_top, sel_bot);
+        tr::ui_rect(px + 16.f * s, ry + 3.f * s, 4.f * s, rowh - 6.f * s, gold);
+      } else {
+        tr::ui_rect(px + 16.f * s, ry + rowh - 1.f * s, pw - 32.f * s, 1.f * s, {0.26f, 0.27f, 0.32f, 0.6f});
+      }
+      const std::string label = dlg_fit(dlg_tr(snap->items[idx].label, pt), fs, pw - 90.f * s);
+      tr::ui_text_outline(px + 36.f * s, ry + (rowh - tr::ui_line_height(fs)) * 0.5f, label.c_str(), fs, sel ? gold : white, ink, 2.0f * s);
+    }
+    if (snap->count > kRows) {
+      char more[48];
+      std::snprintf(more, sizeof more, "%d / %d", snap->selected + 1, snap->count);
+      const float mw = tr::ui_text_width(more, 19.f * s);
+      tr::ui_text_outline(px + pw - 30.f * s - mw, y + rowh * rows + 2.f * s, more, 19.f * s, soft, ink, 1.6f * s);
+    }
+    y += rowh * rows + 16.f * s;
+  }
+  if (progress) {
+    for (int i = 0; i < std::max(1, snap->progress_count); i++) {
+      const float bw = pw - 80.f * s;
+      tr::ui_rect(px + 40.f * s, y + 8.f * s, bw, 14.f * s, {0.14f, 0.14f, 0.18f, 1.f});
+      tr::ui_rect(px + 40.f * s, y + 8.f * s, bw * float(std::min(100u, snap->progress[i])) / 100.f, 14.f * s, gold);
+      y += 40.f * s;
+    }
+  }
+  if (yesno) {
+    const char *names[2] = {pt ? "Sim" : "Yes", pt ? "N\303\243o" : "No"};
+    const float bw = 170.f * s, bh = 46.f * s, gap = 24.f * s, bx = px + (pw - bw * 2 - gap) * 0.5f;
+    for (int i = 0; i < 2; i++) {
+      const float x = bx + (bw + gap) * i;
+      const bool sel = snap->selected == i;
+      tr::ui_gradient(x, y + 6.f * s, bw, bh, sel ? sel_top : Color{0.18f, 0.18f, 0.23f, 1.f},
+                      sel ? sel_bot : Color{0.10f, 0.10f, 0.14f, 1.f});
+      tr::ui_rect(x, y + 6.f * s + bh - 3.f * s, bw, sel ? 3.f * s : 1.f * s, sel ? gold : silver);
+      const float nw = tr::ui_text_width(names[i], fs);
+      tr::ui_text_outline(x + (bw - nw) * 0.5f, y + 6.f * s + (bh - tr::ui_line_height(fs)) * 0.5f, names[i], fs, sel ? gold : white, ink, 2.0f * s);
+    }
+  } else if (!list && !progress && snap->buttons) {
+    const float bw = 190.f * s, bh = 46.f * s, x = px + (pw - bw) * 0.5f;
+    tr::ui_gradient(x, y + 6.f * s, bw, bh, sel_top, sel_bot);
+    tr::ui_rect(x, y + 6.f * s + bh - 3.f * s, bw, 3.f * s, gold);
+    const float nw = tr::ui_text_width("OK", fs);
+    tr::ui_text_outline(x + (bw - nw) * 0.5f, y + 6.f * s + (bh - tr::ui_line_height(fs)) * 0.5f, "OK", fs, gold, ink, 2.0f * s);
+  }
+  float fy = py + ph - foot_h + 8.f * s;
+  tr::ui_rect(px + 26.f * s, fy - 6.f * s, pw - 52.f * s, 1.5f * s, {0.42f, 0.44f, 0.50f, 0.8f});
+  fy += 6.f * s;
+  for (const auto &line : hint_lines) { tr::ui_text_outline(px + 35.f * s, fy, line.c_str(), hint_fs, soft, ink, 1.8f * s); fy += hint_lh; }
 }
 
 }  // extern "C" (the performance helpers below keep C++ linkage)
@@ -398,13 +576,124 @@ void hint_frame() {
   hint.last = now;
 }
 
-// Pinning every thread to the fast cores starved the vertex-fetch helpers (record() waited ~330 ms on them while
-// spinning threads held the 5 fast cores), and ADPF alone already brings every cluster to its top clock. Affinity is
-// therefore opt-in for experiments only: D2_PERF_AFFINITY=1.
+void smart_affinity_loop() {
+  std::vector<std::pair<int, unsigned>> cores;
+  unsigned lo = ~0u, hi = 0;
+  for (int cpu = 0; cpu < CPU_SETSIZE && cpu < 64; ++cpu) {
+    char path[96];
+    std::snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", cpu);
+    FILE *f = std::fopen(path, "r");
+    if (!f) { if (cpu > 16) break; continue; }
+    unsigned khz = 0;
+    if (std::fscanf(f, "%u", &khz) == 1 && khz) {
+      cores.emplace_back(cpu, khz);
+      lo = std::min(lo, khz);
+      hi = std::max(hi, khz);
+    }
+    std::fclose(f);
+  }
+  if (cores.empty() || lo == hi) {
+    D2LOG("[perf] single CPU cluster; prime affinity skipped\n");
+    return;
+  }
+  cpu_set_t prime_set, mid_set, fast_set;
+  CPU_ZERO(&prime_set); CPU_ZERO(&mid_set); CPU_ZERO(&fast_set);
+  int n_prime = 0, n_mid = 0;
+  for (auto &c : cores) {
+    if (c.second > lo) CPU_SET(c.first, &fast_set);
+    if (c.second == hi) { CPU_SET(c.first, &prime_set); n_prime++; }
+    else if (c.second > lo) { CPU_SET(c.first, &mid_set); n_mid++; }
+  }
+  if (n_prime == 0 || n_mid == 0) return;
+  D2LOG("[perf] clusters: %d prime (%u MHz), %d mid, slowest %u MHz\n", n_prime, hi / 1000, n_mid, lo / 1000);
+
+  std::map<int, unsigned long long> last_ticks;
+  int pinned_top1 = 0, pinned_top2 = 0;
+  unsigned long long pinned_top1_ticks = 0;
+  bool prime_blocked = false;
+  bool logged = false;
+  while (enabled.load()) {
+    std::this_thread::sleep_for(std::chrono::seconds(2));
+    if (!enabled.load()) break;
+    std::vector<std::pair<unsigned long long, int>> busy;
+    unsigned long long cur_top1_ticks = 0;
+    if (DIR *dir = opendir("/proc/self/task")) {
+      while (dirent *e = readdir(dir)) {
+        const int tid = std::atoi(e->d_name);
+        if (tid <= 0) continue;
+        char path[64], buf[1024] = {};
+        std::snprintf(path, sizeof path, "/proc/self/task/%d/stat", tid);
+        FILE *f = std::fopen(path, "r");
+        if (!f) continue;
+        const size_t n = std::fread(buf, 1, sizeof buf - 1, f);
+        std::fclose(f);
+        buf[n] = 0;
+        char *close = std::strrchr(buf, ')');
+        if (!close) continue;
+        unsigned long long ut = 0, st = 0;
+        int field = 3;
+        for (char *tok = std::strtok(close + 2, " "); tok; tok = std::strtok(nullptr, " "), field++) {
+          if (field == 14) ut = std::strtoull(tok, nullptr, 10);
+          else if (field == 15) { st = std::strtoull(tok, nullptr, 10); break; }
+        }
+        const unsigned long long ticks = ut + st;
+        auto it = last_ticks.find(tid);
+        if (it != last_ticks.end() && ticks > it->second) {
+          const unsigned long long dt = ticks - it->second;
+          busy.emplace_back(dt, tid);
+          if (tid == pinned_top1) cur_top1_ticks = dt;
+        }
+        last_ticks[tid] = ticks;
+      }
+      closedir(dir);
+    }
+    if (busy.size() < 2) continue;
+    std::sort(busy.begin(), busy.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+    const int t1 = busy[0].second, t2 = busy[1].second;
+    // Hysteresis: keep current top1 unless the challenger is noticeably busier (>15%).
+    if (pinned_top1 > 0 && t1 != pinned_top1 && cur_top1_ticks > 0 && busy[0].first * 100 <= cur_top1_ticks * 115)
+      continue;
+    if (t1 != pinned_top1 || t2 != pinned_top2) {
+      int r1 = -1;
+      if (!prime_blocked) {
+        r1 = sched_setaffinity(t1, sizeof prime_set, &prime_set);
+        if (r1 != 0 && errno == EINVAL) prime_blocked = true;
+      }
+      if (r1 != 0) r1 = sched_setaffinity(t1, sizeof mid_set, &mid_set);
+      const int r2 = sched_setaffinity(t2, sizeof mid_set, &mid_set);
+      if (!logged) {
+        D2LOG("[perf] core steering: top1 tid=%d (rc=%d, %s) top2 tid=%d (rc=%d)\n",
+              t1, r1, prime_blocked ? "mid fallback" : "prime", t2, r2);
+        logged = true;
+      }
+      pinned_top1 = t1;
+      pinned_top2 = t2;
+      pinned_top1_ticks = busy[0].first;
+      (void)pinned_top1_ticks;
+    }
+  }
+  cpu_set_t all; CPU_ZERO(&all);
+  for (int cpu = 0; cpu < 64; ++cpu) CPU_SET(cpu, &all);
+  if (pinned_top1 > 0) sched_setaffinity(pinned_top1, sizeof all, &all);
+  if (pinned_top2 > 0) sched_setaffinity(pinned_top2, sizeof all, &all);
+  affinity_started = false;
+  D2LOG("[perf] performance mode off: prime pin cleared\n");
+}
+
+// Pinning every thread to the fast cores starved the vertex-fetch helpers, so by default we only steer the
+// single busiest thread to the prime core and the second busiest to the mid/performance cluster, leaving worker
+// threads free. D2_PERF_AFFINITY=0 disables it; D2_PERF_AFFINITY=all uses the legacy all-threads pin.
 void on_present(bool want) {
   enabled = want;
-  static const bool affinity_wanted = std::getenv("D2_PERF_AFFINITY") != nullptr;
-  if (want && affinity_wanted && !affinity_started.exchange(true)) std::thread(affinity_loop).detach();
+  static const int mode = [] {
+    const char *e = std::getenv("D2_PERF_AFFINITY");
+    if (!e || !*e) return 1;
+    if (!std::strcmp(e, "0")) return 0;
+    if (!std::strcmp(e, "all")) return 2;
+    return 1;
+  }();
+  if (want && mode != 0 && !affinity_started.exchange(true))
+    std::thread(mode == 2 ? affinity_loop : smart_affinity_loop).detach();
   if (want) hint_frame();
   else hint.last = std::chrono::steady_clock::now();
 }
@@ -458,40 +747,43 @@ void rsx_vulkan_backend_present(void) {
     }
     uint32_t w = (uint32_t)ANativeWindow_getWidth(g.window), h = (uint32_t)ANativeWindow_getHeight(g.window);
     if (w < 2 || h < 2) return;
-    // The in-game menu rewrites d2_android.cfg: look at its time stamp every ~1.5 s and pick up the FPS counter and
-    // early-flip choices without a restart.
-    static AndroidSettings settings = load_android_settings();
-    {
-      static unsigned poll = 0;
-      static time_t cfg_time = 0;
-      struct stat cfg{};
-      if (poll == 0 && ::stat("d2_android.cfg", &cfg) == 0) cfg_time = cfg.st_mtime;
-      if (++poll >= 90) {
-        poll = 0;
-        if (::stat("d2_android.cfg", &cfg) == 0 && cfg.st_mtime != cfg_time) { cfg_time = cfg.st_mtime; settings = load_android_settings(); }
-      }
-    }
+    d2_android_options_tick();
+    const D2AndroidConfig settings = d2_android_config_snapshot();
+    g_speed_pct.store(settings.speed_pct >= 100u && settings.speed_pct <= 300u ? settings.speed_pct : 100u,
+                      std::memory_order_relaxed);
+    tr::d2_early_flip = settings.early_flip;
     perf::on_present(settings.perf_mode);
-    {   // image filters: same strengths as the Windows panel (apply_filters in rsx_vulkan_backend.cpp)
+    // Allow internal resolution scaling below 100% with Original (bilinear), HD (FSR 1.0), and Pixel Perfect (nearest).
+    const float desired_scale = (settings.buffer_pct < 100) ? float(settings.buffer_pct) / 100.f : 1.f;
+    const bool is_fsr = (settings.upscaler == 1);
+    const bool is_pp = (settings.upscaler == 2);
+    g.renderer->setRenderScale(desired_scale);
+    g.renderer->setPresentationMode(is_pp, settings.picture_fit);
+    {   // image filters + AMD FSR 1.0 RCAS (same strengths as rsx_vulkan_backend.cpp)
       static const float sharpen[4] = {0.f, 0.3f, 0.6f, 1.0f}, scan[4] = {0.f, 0.2f, 0.4f, 0.6f}, mask[4] = {0.f, 0.25f, 0.5f, 0.75f},
-                         vig[4] = {0.f, 0.3f, 0.55f, 0.8f}, sat[4] = {1.f, 1.15f, 1.3f, 1.5f}, con[4] = {1.f, 1.05f, 1.1f, 1.15f};
+                         vig[4] = {0.f, 0.3f, 0.55f, 0.8f}, sat[4] = {1.f, 1.15f, 1.3f, 1.5f}, con[4] = {1.f, 1.05f, 1.1f, 1.15f},
+                         rcas[4] = {0.5f, 0.7f, 0.87f, 1.0f};
       const std::array<float, 8> params{sharpen[settings.sharpen], scan[settings.scanlines], mask[settings.crt_mask], vig[settings.vignette],
-                                        sat[settings.vivid], con[settings.vivid], settings.aa ? 1.f : 0.f, 0.f};
-      const bool active = settings.sharpen || settings.scanlines || settings.crt_mask || settings.vignette || settings.vivid || settings.aa;
+                                        sat[settings.vivid], con[settings.vivid], settings.aa ? 1.f : 0.f,
+                                        is_fsr ? rcas[settings.sharpen] : 0.f};
+      const bool active = !is_pp && (settings.sharpen || settings.scanlines || settings.crt_mask || settings.vignette || settings.vivid || settings.aa || is_fsr);
       static std::array<float, 8> last_params{-1.f};
       static bool last_active = false, first = true;
       if (first || params != last_params || active != last_active) {
         first = false; last_params = params; last_active = active;
         g.renderer->setPostParams(params, active);
-        D2LOG("[vulkan] image filters %s\n", active ? "on" : "off");
+        D2LOG("[vulkan] image filters %s (mode=%u fit=%u fpscap=%u)\n", active ? "on" : "off", settings.upscaler, settings.picture_fit, settings.fps_cap);
       }
     }
     static uint32_t last_w = 0, last_h = 0;
+    static bool last_vsync = true;
+    const bool want_vsync = settings.vsync && (settings.speed_pct <= 100u);
     if (window_force_resize) { last_w = last_h = 0; window_force_resize = false; }
-    if (g.renderer->needsResize() || w != last_w || h != last_h) {
-      if (w != last_w || h != last_h) D2LOG("[vulkan] window size now %ux%u\n", w, h);
-      last_w = w; last_h = h;
-      if (!g.renderer->resize(w, h, true)) return;
+    if (g.renderer->needsResize() || w != last_w || h != last_h || want_vsync != last_vsync) {
+      if (w != last_w || h != last_h || want_vsync != last_vsync)
+        D2LOG("[vulkan] swapchain resize %ux%u (vsync=%d)\n", w, h, want_vsync ? 1 : 0);
+      last_w = w; last_h = h; last_vsync = want_vsync;
+      if (!g.renderer->resize(w, h, want_vsync)) return;
     }
     uint32_t rw = w, rh = h;
     g.renderer->renderExtent(rw, rh);
@@ -499,9 +791,23 @@ void rsx_vulkan_backend_present(void) {
       static uint32_t logged_w = 0, logged_h = 0;
       if (rw != logged_w || rh != logged_h) { logged_w = rw; logged_h = rh; D2LOG("[vulkan] rendering at %ux%u (window %ux%u)\n", rw, rh, w, h); }
     }
-    if (settings.show_fps) draw_fps_counter(rw, rh);
+    tr::ui_begin(rw, rh);
+    if (settings.show_fps) draw_fps_counter(rw, rh, settings.show_fps, settings.fps_pos);
+    draw_system_dialog(rw, rh, settings.lang == 0);
     const bool presented = tr::submit(*g.renderer, rw, rh, g.clear, tr::guest_w, tr::guest_h);
     if (presented) {
+      if (settings.fps_cap == 30 || settings.fps_cap == 60 || settings.fps_cap == 120) {
+        using namespace std::chrono;
+        static steady_clock::time_point next_frame{};
+        const auto period = nanoseconds(1000000000LL / settings.fps_cap);
+        const auto now = steady_clock::now();
+        if (next_frame == steady_clock::time_point{} || now > next_frame + period * 2)
+          next_frame = now + period;
+        else {
+          if (now < next_frame) std::this_thread::sleep_until(next_frame);
+          next_frame += period;
+        }
+      }
       g.frames++;
       if (g.frames == 300 || (g.frames % 1800) == 0) {
         D2LOG("[vulkan] frames=%llu draws=%llu\n", (unsigned long long)g.frames, (unsigned long long)g.draws);

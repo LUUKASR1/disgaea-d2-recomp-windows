@@ -75,6 +75,38 @@ EDITS = [
         }
     }
 '''),
+    ('extern "C" int  spu_coh_is_reserved(uint32_t addr);\n',
+     '#include "../spu/spu_coh_bitmap.h"\nextern "C" int  spu_coh_is_reserved(uint32_t addr);\n'),
+    ('''static inline PpuPoll* ppu_poll_state()
+{
+    return &s_poll_state;
+}''',
+     '''#if defined(__ANDROID__) && defined(__aarch64__)
+struct alignas(64) PpuPollSlot { uint64_t owner; PpuPoll state; };
+static PpuPollSlot s_poll_slots[256] = {};
+static inline __attribute__((always_inline)) PpuPoll* ppu_poll_state()
+{
+    uint64_t tp;
+    __asm__("mrs %0, tpidr_el0" : "=r"(tp));
+    PpuPollSlot& slot = s_poll_slots[((tp >> 4) ^ (tp >> 12)) & 255u];
+    const uint64_t cur = __atomic_load_n(&slot.owner, __ATOMIC_RELAXED);
+    if (__builtin_expect(cur == tp, 1))
+        return &slot.state;
+    uint64_t zero = 0;
+    if (__atomic_compare_exchange_n(&slot.owner, &zero, tp, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {
+        slot.state = {};
+        return &slot.state;
+    }
+    return &s_poll_state;
+}
+#else
+static inline PpuPoll* ppu_poll_state()
+{
+    return &s_poll_state;
+}
+#endif'''),
+    ('        if (spu_coh_is_reserved((uint32_t)(a))) {                             \\',
+     '        if (spu_coh_line_reserved((uint32_t)(a))) {                           \\'),
 ]
 
 
@@ -93,28 +125,39 @@ def apply_loader_tweaks(path):
 
 
 CLOCK_DECL = """#ifdef __cplusplus
-extern "C" unsigned long long d2_guest_ns(unsigned long long real_ns);
-#else
-extern unsigned long long d2_guest_ns(unsigned long long real_ns);
+extern "C" {
+#endif
+unsigned long long d2_guest_ns(unsigned long long real_ns);
+unsigned long long d2_scale_usleep(unsigned long long usec);
+unsigned long long d2_scale_wait_ns(unsigned long long ns);
+#ifdef __cplusplus
+}
 #endif
 """
 
-# The guest clock stops while the app is in the background (the render thread holds the guest in present()). Without
-# this the game sees one frame that lasted seconds and its timers, loaders and animations jump ahead.
+# The guest clock stops while the app is in the background and scales smoothly with settings.speed_pct.
 CLOCK_FILES = {
     'runtime/syscalls/sys_timer.c': [(
-        # SDK v0.18+: one host clock (host_monotonic_ns) behind the timebase; only the timebase pauses, as before.
         """#else
     const uint64_t ns = host_monotonic_ns();
     return (ns / 1000000000ull) * PS3_TIMEBASE_FREQ +""",
         """#else
     const uint64_t ns = d2_guest_ns(host_monotonic_ns());
     return (ns / 1000000000ull) * PS3_TIMEBASE_FREQ +"""),
+        ('    return (d / q) * 1000000ull + (d % q) * 1000000ull / q;\n#else\n    return host_monotonic_ns() / 1000ull;\n#endif',
+         '    return (d / q) * 1000000ull + (d % q) * 1000000ull / q;\n#else\n    return d2_guest_ns(host_monotonic_ns()) / 1000ull;\n#endif'),
+        ('    uint64_t usec = LV2_ARG_U64(ctx, 0);\n',
+         '    uint64_t usec = d2_scale_usleep(LV2_ARG_U64(ctx, 0));\n'),
         ('uint64_t ppu_timebase_now(void)\n{', CLOCK_DECL + 'uint64_t ppu_timebase_now(void)\n{')],
     'runtime/ppu/ppu_sysprx.cpp': [(
         "    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);\n    ctx->gpr[3] = (uint64_t)ts.tv_sec * 1000000ull + (uint64_t)ts.tv_nsec / 1000ull;",
         "    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);\n    ctx->gpr[3] = d2_guest_ns((uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec) / 1000ull;"),
         ('static void sys_time_get_system_time(ppu_context* ctx)\n{', CLOCK_DECL + 'static void sys_time_get_system_time(ppu_context* ctx)\n{')],
+    'libs/video/cellGcmSys.c': [(
+        'static u64 get_timestamp_ns(void)\n{\n    struct timespec ts;\n    clock_gettime(CLOCK_MONOTONIC, &ts);\n    return (u64)ts.tv_sec * 1000000000ULL + (u64)ts.tv_nsec;\n}',
+        CLOCK_DECL + 'static u64 get_timestamp_ns(void)\n{\n    struct timespec ts;\n    clock_gettime(CLOCK_MONOTONIC, &ts);\n    return (u64)d2_guest_ns((u64)ts.tv_sec * 1000000000ULL + (u64)ts.tv_nsec);\n}'),
+        ('unsigned cellGcm_vblank_wait_ms(void)\n{\n    return (unsigned)((gcm_vblank_remaining_ns() + 999999) / 1000000);\n}',
+         'unsigned cellGcm_vblank_wait_ms(void)\n{\n    return (unsigned)((d2_scale_wait_ns(gcm_vblank_remaining_ns()) + 999999) / 1000000);\n}')],
 }
 
 
@@ -126,6 +169,23 @@ SAVE_FILES = {
         'int d2_save_host_lock(void) { return savedata_try_begin(); }\n'
         'void d2_save_host_unlock(void) { atomic_fetch_and(&s_savedata_busy, ~1u); }\n\n'
         'static s32 savedata_enter(void)\n{')],
+}
+
+AVC_FILES = {
+    'libs/codec/avc_decoder.cpp': [(
+        '#else\nstruct AvcDecoder {};',
+        '#elif defined(__ANDROID__)\n#include "d2_android_avc.inc"\n#else\nstruct AvcDecoder {};')],
+}
+
+SPLIT_FILES = {
+    'runtime/ppu/ppu_loader.cpp': [(
+        '#include "ppu_recomp.h"\n',
+        '#include "ppu_recomp.h"\n'
+        '#ifdef D2_ANDROID_SPLIT\n'
+        'extern "C" { extern const func_entry* d2_dyn_function_table; extern uint64_t d2_dyn_function_table_count; }\n'
+        '#define function_table d2_dyn_function_table\n'
+        '#define function_table_count d2_dyn_function_table_count\n'
+        '#endif\n')],
 }
 
 
@@ -175,3 +235,5 @@ def apply(destination):
     print('Ajustes Android do SDK (relogio do jogo para em segundo plano): ' + apply_clock_tweaks(destination), flush=True)
     print('Ajustes Android do SDK (controle sem SDL): ' + apply_pad_tweaks(destination), flush=True)
     print('Ajustes Android do SDK (trava de saves para os slots): ' + apply_clock_tweaks(destination, SAVE_FILES, 'd2_save_host_lock'), flush=True)
+    print('Ajustes Android do SDK (video MediaCodec): ' + apply_clock_tweaks(destination, AVC_FILES, 'd2_android_avc.inc'), flush=True)
+    print('Ajustes Android do SDK (split runtime/game): ' + apply_clock_tweaks(destination, SPLIT_FILES, 'D2_ANDROID_SPLIT'), flush=True)
