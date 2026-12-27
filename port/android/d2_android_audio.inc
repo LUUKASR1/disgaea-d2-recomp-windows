@@ -1,24 +1,38 @@
 /* Android host audio backend for ps3recomp cellAudio (included by cellAudio.c on __ANDROID__).
  * SDL's audio driver needs its Java side, which this build does not have, so the mixer feeds AAudio directly:
- * float stereo, 48 kHz, shared low-latency stream in callback mode. The mixer thread fills a lock-free ring and
- * the AAudio callback drains it (zeros on underrun), so the mixer never depends on how the device counts frames.
- * Same contract as the WASAPI backend: init / shutdown / submit / room / prime / wait. */
+ * float stereo, 48 kHz, shared stream in callback mode. Uses AAUDIO_PERFORMANCE_MODE_NONE with an ~85 ms ring
+ * target, smooth underrun fade-out, soft-clip headroom, and elevated mixer thread priority to avoid crackling
+ * and clipping on Mali/MediaTek SoCs. Same contract as the WASAPI backend: init / shutdown / submit / room / prime / wait. */
 #include <aaudio/AAudio.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>
+#include <sys/resource.h>
+#include <sys/syscall.h>
 #include <time.h>
+#include <unistd.h>
 
 #define AA_RING_FRAMES 16384u            /* power of two */
 #define AA_RING_MASK   (AA_RING_FRAMES - 1u)
+#define AA_TARGET_MIN  4096u             /* ~85 ms at 48 kHz for jitter tolerance on Mali/MediaTek */
 
 static AAudioStream*   s_aa_stream = NULL;
 static float           s_aa_ring[AA_RING_FRAMES * 2];
 static _Atomic uint64_t s_aa_wr, s_aa_rd;          /* frames written by the mixer / consumed by the device */
 static uint32_t        s_aa_target = 0;            /* frames the mixer may keep queued */
+static float           s_aa_last_l = 0.0f, s_aa_last_r = 0.0f;
+static _Atomic int     s_aa_prio_set = 0;
 static _Atomic uint64_t s_aa_callbacks, s_aa_underrun, s_aa_blocks, s_aa_refused, s_aa_silent;
 static volatile float  s_aa_peak = 0.0f;
 static pthread_t       s_aa_watch;
 static volatile int    s_aa_watch_run = 0;
+
+static inline float aa_soft_limit(float s)
+{
+    if (!isfinite(s)) return 0.0f;
+    /* Smooth C-infinity soft saturation with mild headroom (no threshold step discontinuity). */
+    return tanhf(s * 0.90f);
+}
 
 static aaudio_data_callback_result_t aa_data_callback(AAudioStream* stream, void* user, void* audio, int32_t frames)
 {
@@ -29,13 +43,29 @@ static aaudio_data_callback_result_t aa_data_callback(AAudioStream* stream, void
     const uint64_t avail = wr - rd;
     const uint32_t want = frames > 0 ? (uint32_t)frames : 0;
     const uint32_t take = avail < want ? (uint32_t)avail : want;
+    float last_l = s_aa_last_l, last_r = s_aa_last_r;
     for (uint32_t i = 0; i < take; i++) {
         const uint32_t idx = (uint32_t)((rd + i) & AA_RING_MASK);
-        out[i * 2]     = s_aa_ring[idx * 2];
-        out[i * 2 + 1] = s_aa_ring[idx * 2 + 1];
+        last_l = aa_soft_limit(s_aa_ring[idx * 2]);
+        last_r = aa_soft_limit(s_aa_ring[idx * 2 + 1]);
+        out[i * 2]     = last_l;
+        out[i * 2 + 1] = last_r;
     }
-    for (uint32_t i = take * 2; i < want * 2; i++) out[i] = 0.0f;
-    if (take < want) atomic_fetch_add_explicit(&s_aa_underrun, want - take, memory_order_relaxed);
+    if (take < want) {
+        /* Smooth micro fade-out on underrun prevents sharp zero-crossing pops/clicks. */
+        const uint32_t rem = want - take;
+        const uint32_t fade_n = rem < 64u ? rem : 64u;
+        for (uint32_t i = 0; i < fade_n; i++) {
+            const float g = 1.0f - (float)(i + 1u) / (float)fade_n;
+            out[(take + i) * 2]     = last_l * g;
+            out[(take + i) * 2 + 1] = last_r * g;
+        }
+        for (uint32_t i = (take + fade_n) * 2; i < want * 2; i++) out[i] = 0.0f;
+        last_l = last_r = 0.0f;
+        atomic_fetch_add_explicit(&s_aa_underrun, rem, memory_order_relaxed);
+    }
+    s_aa_last_l = last_l;
+    s_aa_last_r = last_r;
     atomic_store_explicit(&s_aa_rd, rd + take, memory_order_release);
     atomic_fetch_add_explicit(&s_aa_callbacks, 1, memory_order_relaxed);
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
@@ -78,7 +108,8 @@ static int audio_backend_init(void)
     AAudioStreamBuilder_setChannelCount(b, 2);
     AAudioStreamBuilder_setFormat(b, AAUDIO_FORMAT_PCM_FLOAT);
     AAudioStreamBuilder_setSharingMode(b, AAUDIO_SHARING_MODE_SHARED);
-    AAudioStreamBuilder_setPerformanceMode(b, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+    /* Standard AudioFlinger path avoids FastMixer burst starvation/popping on MediaTek/Mali HALs. */
+    AAudioStreamBuilder_setPerformanceMode(b, AAUDIO_PERFORMANCE_MODE_NONE);
     AAudioStreamBuilder_setUsage(b, AAUDIO_USAGE_GAME);
     AAudioStreamBuilder_setContentType(b, AAUDIO_CONTENT_TYPE_MUSIC);
     AAudioStreamBuilder_setDataCallback(b, aa_data_callback, NULL);
@@ -90,16 +121,23 @@ static int audio_backend_init(void)
         return -1;
     }
     const int32_t burst = AAudioStream_getFramesPerBurst(s_aa_stream);
-    AAudioStream_setBufferSizeInFrames(s_aa_stream, burst * 2);
-    /* The device pulls a burst at a time: keep two bursts plus two mixer blocks queued, never less than five blocks. */
-    uint32_t target = (uint32_t)burst * 2u + CELL_AUDIO_BLOCK_SAMPLES * 2u;
-    if (target < CELL_AUDIO_BLOCK_SAMPLES * 5u) target = CELL_AUDIO_BLOCK_SAMPLES * 5u;
+    const int32_t cap = AAudioStream_getBufferCapacityInFrames(s_aa_stream);
+    int32_t want_buf = burst > 0 ? burst * 4 : 2048;
+    if (want_buf < 2048) want_buf = 2048;
+    if (cap > 0 && want_buf > cap) want_buf = cap;
+    AAudioStream_setBufferSizeInFrames(s_aa_stream, want_buf);
+    /* Keep ~85 ms queued (or at least 2 bursts + 2 mixer blocks) to survive BC-decode spikes cleanly without excess lag. */
+    uint32_t target = (uint32_t)(burst > 0 ? burst * 2 : 0) + CELL_AUDIO_BLOCK_SAMPLES * 2u;
+    if (target < AA_TARGET_MIN) target = AA_TARGET_MIN;
     if (target > AA_RING_FRAMES - CELL_AUDIO_BLOCK_SAMPLES) target = AA_RING_FRAMES - CELL_AUDIO_BLOCK_SAMPLES;
     s_aa_target = target;
+    s_aa_last_l = s_aa_last_r = 0.0f;
+    atomic_store(&s_aa_prio_set, 0);
     atomic_store(&s_aa_wr, 0); atomic_store(&s_aa_rd, 0);
     const aaudio_result_t st = AAudioStream_requestStart(s_aa_stream);
-    printf("[cellAudio] AAudio (callback): %d Hz, %d ch, burst %d, device buffer %d frames, ring target %u frames, start %s\n",
-           AAudioStream_getSampleRate(s_aa_stream), AAudioStream_getChannelCount(s_aa_stream), (int)burst,
+    printf("[cellAudio] AAudio (callback): %d Hz, %d ch, perf=%d, burst %d, cap %d, device buffer %d frames, ring target %u frames, start %s\n",
+           AAudioStream_getSampleRate(s_aa_stream), AAudioStream_getChannelCount(s_aa_stream),
+           (int)AAudioStream_getPerformanceMode(s_aa_stream), (int)burst, (int)cap,
            (int)AAudioStream_getBufferSizeInFrames(s_aa_stream), s_aa_target, AAudio_convertResultToText(st));
     if (getenv("AUDIO_RATE")) {
         s_aa_watch_run = 1;
@@ -118,6 +156,7 @@ void d2_android_audio_pause(int paused)
         printf("[cellAudio] AAudio paused (app in the background)\n");
     } else {
         /* Drop what was queued before the pause so it is not heard again. */
+        s_aa_last_l = s_aa_last_r = 0.0f;
         atomic_store(&s_aa_rd, atomic_load(&s_aa_wr));
         const aaudio_result_t st = AAudioStream_requestStart(s_aa_stream);
         printf("[cellAudio] AAudio resumed: %s\n", AAudio_convertResultToText(st));
@@ -137,6 +176,10 @@ static void audio_backend_shutdown(void)
 static void audio_backend_submit(const float* stereo_samples, u32 num_samples)
 {
     if (!s_aa_stream || !num_samples) return;
+    if (!atomic_exchange_explicit(&s_aa_prio_set, 1, memory_order_relaxed)) {
+        /* Keep the mixer thread responsive on big.LITTLE MediaTek SoCs (ANDROID_PRIORITY_AUDIO = -16). */
+        setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), -16);
+    }
     const uint64_t wr = atomic_load_explicit(&s_aa_wr, memory_order_relaxed);
     const uint64_t rd = atomic_load_explicit(&s_aa_rd, memory_order_acquire);
     const uint64_t used = wr - rd;

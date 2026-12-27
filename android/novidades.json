@@ -1,6 +1,25 @@
 {
   "versoes": [
     {
+      "versao": "1.0.2",
+      "codigo": 30,
+      "data": "2026-12-27",
+      "notas": {
+        "en": [
+          "Fixed crackling, popping, and clipping audio on Mali/MediaTek Android devices: switched AAudio from LOW_LATENCY to standard AudioFlinger mode, raised device/ring buffering (~85 ms), added smooth underrun fade-out, mild soft-limit headroom, and elevated mixer thread priority."
+        ],
+        "pt-BR": [
+          "Corrigido áudio estourado e pipocando em aparelhos Android Mali/MediaTek: AAudio alterado para modo estável do AudioFlinger, buffer ampliado (~85 ms), fade-out suave em underrun, headroom com soft-clip leve e prioridade elevada na thread do mixer."
+        ],
+        "es": [
+          "Corregido el audio saturado y con chasquidos en dispositivos Android Mali/MediaTek: modo AAudio estable, búfer ampliado (~85 ms), fade-out suave y prioridad elevada en el hilo mezclador."
+        ],
+        "ja": [
+          "Mali/MediaTek 端末での音割れ・プチプチ音を修正: AAudio を安定モードへ変更し、バッファ拡大 (~85 ms)・フェードアウト・ソフトリミット・ミキサースレッド優先度向上を適用しました。"
+        ]
+      }
+    },
+    {
       "versao": "1.0.1",
       "codigo": 29,
       "data": "2026-12-27",
