@@ -1,25 +1,26 @@
-<p align="center"><img alt="Disgaea D2 Win + Android Recomp" src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/6e124d3ac0a64a9a0bb720d54ff1793993027659/docs/images/banner-win-android.png" width="720"></p>
+<p align="center"><img alt="Disgaea D2 Win + Android Recomp" src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/8f27692cedec62501bd9287abcdcf41049da9325/docs/images/banner-win-android.png" width="720"></p>
 
 <h1 align="center">Disgaea D2: A Brighter Darkness — Recomp</h1>
-<p align="center"><b>Windows &amp; Android 1.0 Stable</b> · play your own PS3 disc, recompiled to run natively.<br>
+<p align="center"><b>Windows (DX12) &amp; Android v1.0.1 (Vulkan)</b> · play your own PS3 disc, recompiled to run natively.<br>
 <a href="#-english">English</a> · <a href="#-português">Português</a></p>
 
 <p align="center">
-<a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/LUUKASR1/disgaea-d2-recomp-windows?style=for-the-badge&color=e0314f&label=release"></a>
+<a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/LUUKASR1/disgaea-d2-recomp-windows?style=for-the-badge&color=b92338&label=release"></a>
 <img alt="Windows" src="https://img.shields.io/badge/Windows-x64%20%C2%B7%20DirectX%2012-0078D4?style=for-the-badge&logo=windows">
-<img alt="Android" src="https://img.shields.io/badge/Android-1.0%20Stable%20%C2%B7%20Vulkan-3DDC84?style=for-the-badge&logo=android&logoColor=white">
+<img alt="Android" src="https://img.shields.io/badge/Android-v1.0.1%20%C2%B7%20Vulkan-3DDC84?style=for-the-badge&logo=android&logoColor=white">
 <br>
 <img alt="US" src="https://img.shields.io/badge/US-BLUS31313%201.40-2554C7?style=flat-square">
 <img alt="Europe" src="https://img.shields.io/badge/EU-BLES01939%201.00-2554C7?style=flat-square">
 <img alt="Japan" src="https://img.shields.io/badge/JP-BLJS10206%201.30%20(experimental)-b45f00?style=flat-square">
 <img alt="Windows Launcher" src="https://img.shields.io/badge/launcher-EN%20%C2%B7%20PT%20%C2%B7%20ES-6a3fd6?style=flat-square">
 <img alt="Android App" src="https://img.shields.io/badge/Android%20app-EN%20%C2%B7%20PT%20%C2%B7%20JA%20%C2%B7%20ES-6a3fd6?style=flat-square">
-<a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows/issues"><img alt="Contributions welcome" src="https://img.shields.io/badge/help-welcome-ff5e73?style=flat-square"></a>
+<a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows/issues"><img alt="Contributions welcome" src="https://img.shields.io/badge/help-welcome-e7bc55?style=flat-square"></a>
 </p>
 
 <p align="center">
-<a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest"><b>⬇️ Download Latest</b></a> ·
-<a href="#-gallery--before--after">🖼️ Gallery &amp; Comparison</a> ·
+<a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest"><b>⬇️ Download Latest (v1.0.66)</b></a> ·
+<a href="https://luukasr1.github.io/disgaea-d2-recomp-windows/compare.html"><b>🎚️ Interactive Comparison Sliders</b></a> ·
+<a href="#-before--after--gallery">🖼️ Gallery</a> ·
 <a href="#-compatibility">🎮 Compatibility</a> ·
 <a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows/issues">🐞 Report an Issue</a>
 </p>
@@ -33,22 +34,24 @@
 ## 🇺🇸 English
 
 > **Code signing:** see the [code signing policy](CODE_SIGNING_POLICY.md). Some antivirus engines may flag packaged Python executables by mistake; SHA-256 hashes for every release are included in the release notes.
+>
+> **No game files, updates, firmware, keys, saves, or compiled game binaries are distributed.** You must supply your own legal copy. Independent community project, not affiliated with the rights holders.
 
-> **Community project in continuous development. Any help is welcome:** device tests, bug reports with logs, screenshots, translations, and pull requests.
-> **No game files, updates, firmware, keys, saves, or compiled game binaries are distributed.** You must supply your own legal copy. Independent project, not affiliated with the rights holders.
+### ✨ Latest Updates (v1.0.66 &amp; Gothic Obsidian Launcher)
 
-### ✨ Highlights (v1.0.64 — Android 1.0 Stable)
-
-- 🖥️ **Windows (DirectX 12):** glass launcher (light/dark themes), intro movie, US/EU/JP profiles, **Pixel Perfect (Nearest)** + **AMD FSR 1.0** + **Bilinear** scaling, **Picture Fit (`Fit 16:9 / Stretch / Fill` for 16:10 &amp; 21:9)**, **Frame Limit (Display / 30 / 60 / 120 FPS)**, save slots, cheats, character editor, and full trophy gallery.
-- 📱 **Android 1.0 Stable (Vulkan, AYN Odin 2 Portal):** **locked 60 FPS** in the main hall (inline VM + ARM64 NEON SPU float math), Mothman pollen effect boosted from **23 → 49 FPS**, on-device `libd2game.so` build, Disgaea D2 gothic obsidian launcher using your own disc's `ICON0.PNG`/`PIC1.PNG`, **full gamepad launcher navigation**, and a **unified native PS3 options menu** (`Settings → □`, 7 tabs) with External Resolution, Pixel Perfect, Picture Fit (`Fit / Stretch / Fill`), Frame Limit, touch Controls tab, Save Manager, and Quit.
-- 🏆 **Trophy Gallery &amp; Live Preview Card:** full trophy browser with platinum progress, grade counts (`P/G/S/B`), filters, hidden-trophy reveal, fast cached `TROPHY.TRP` loading (**4 → 59 FPS**), and a **live right-side Trophy Preview Card** inside the native in-game Trophies tab.
+- 🖥️ **Windows Launcher redesigned to match Android (`eu-preview`):** full **Disgaea D2 Gothic Obsidian** theme with crimson/gold `PLAY` button, obsidian steel controls, crescent-moon gothic fallback artwork (zero copyrighted files shipped), player-supplied `PIC1.PNG` overlay, top-right region/title badge (`US • BLUS31313` / `EU • BLES01939` / `JP • BLJS10206` / `DX12 • WINDOWS`), status dot, and bottom trophy preview strip. Light theme updated to match.
+- 🖥️ **Windows DirectX 12 (`v1.0.65` / `v1.0.66`):** fixed the `d2_d3d12_options.inc` compile error (`case T_SCREEN:`), added **Picture Fit (`Fit 16:9 / Stretch / Fill`)** with **16:10 &amp; 21:9 presets** (`1920×1200`, `2560×1080`, `2560×1600`, `3440×1440`), **Pixel Perfect (Nearest)** + **AMD FSR 1.0** + **Bilinear**, and **Frame Limit (Display / 30 / 60 / 120 FPS)**.
+- 📱 **Android `v1.0.1` (`versionCode 29`, Vulkan):** added a software **BC1/BC2/BC3 → RGBA8** texture decoder fallback for GPUs without hardware BC compression (such as **Mali-G615 MC6** on the **Anbernic RG477M**).
+  - Verified live on **RG477M** (US `BLUS31313 1.40`): opening movie **60 FPS** (`AMediaCodec`, `recoveries=0`, `skipped=0`), title **60 FPS**, Main Hall &amp; Battle 1-1 **58–60 FPS** (`uploads=2002`, `unsupported=0`, `skipped=0`, zero BC errors).
+  - Zero overhead on GPUs with native hardware BC compression (**AYN Odin 2 Portal** locked at **60 FPS** in the Main Hall, Mothman pollen **23 → 49 FPS**).
+- 🏆 **Trophies &amp; Native Menu:** full Trophy Gallery with platinum progress, grade counts (`P/G/S/B`), filters, fast cached `TROPHY.TRP` loading (**4 → 59 FPS**), live right-side **Trophy Preview Card** inside the native in-game Trophies tab, full **gamepad navigation in the Android launcher**, and a unified native PS3 options menu (`Settings → □`, 7 tabs).
 - 🌍 Windows launcher in **English, Portuguese &amp; Spanish**; Android app in **English, Portuguese, Japanese &amp; Spanish**.
 
 ### 🎮 Compatibility
 
-| Game Version | Windows | Android 1.0 |
+| Game Version | Windows (DX12) | Android (`v1.0.1` / Vulkan) |
 |---|:---:|:---:|
-| **US** · BLUS31313 1.40 | ✅ Works | ✅ Works (60 FPS on Odin 2 Portal) |
+| **US** · BLUS31313 1.40 | ✅ Works | ✅ Works (**60 FPS** Odin 2 Portal · **58–60 FPS** RG477M Mali) |
 | **Europe** · BLES01939 1.00 | ✅ Works | ✅ Works |
 | **Japan** · BLJS10206 1.30 | 🧪 Tested up to 1st map | ⚪ Untested |
 
@@ -61,80 +64,80 @@
 
 **🖥️ Windows**
 1. Download `DisgaeaD2Launcher-Setup-Windows-x64.exe` or the portable ZIP from [Releases](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest).
-2. Open the launcher and select **your** ISO or game folder (US also needs the 1.40 update PKG).
-3. Wait for the first-time build on your PC.
-4. Click **PLAY**.
+2. Point the launcher at your own PS3 disc / ISO + update PKG (`1.40` US, `1.00` EU, or `1.30` JP).
+3. Click **Play** — the first run compiles your native Windows build.
 
 </td><td width="50%" valign="top">
 
-**📱 Android 1.0 Stable**
-1. Install `DisgaeaD2-Android-arm64.apk` from [Releases](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest).
-2. Copy your decrypted ISO or `PS3_GAME` folder (plus update PKG for US/JP) to the device.
-3. Open **Game data** in the app, import your game, and build `libd2game.so` **directly on the device** (or import a core `.zip` prepared on PC).
-4. Once **Ready to play**, press **PLAY** (or `START` on your controller).
+**📱 Android (`arm64-v8a`)**
+1. Download `DisgaeaD2-Android-arm64.apk` (`v1.0.1`) from [Releases](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest).
+2. Open the app, import your own game folder / ISO (+ `1.40` PKG for US), and tap **Build game** — it compiles `libd2game.so` right on the device.
+3. Tap **Play**. Press `Back` or `L3+R3` to jump back to the launcher.
 
 </td></tr>
 </table>
 
-Windows saves and settings live in `%LOCALAPPDATA%\DisgaeaD2Recomp-Graphics-Preview` (keep this folder when updating). Guides: [Windows launcher](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/blob/eu-preview/docs/LAUNCHER-WINDOWS.md) · [controls](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/blob/eu-preview/docs/CONTROLS.md) · [graphics](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/blob/eu-preview/docs/GRAPHICS.md) · [Japanese build](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/blob/eu-preview/docs/JAPANESE.md).
+Docs: [controls](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/blob/eu-preview/docs/CONTROLS.md) · [graphics](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/blob/eu-preview/docs/GRAPHICS.md) · [Japanese build](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/blob/eu-preview/docs/JAPANESE.md).
 
-### 🖼️ Gallery &amp; Before / After
+### 🖼️ Before / After &amp; Gallery
 
-**Animated Comparison 1 — Android Launcher (v1.0.63 → Android 1.0 Stable)**
+<p align="center"><b><a href="https://luukasr1.github.io/disgaea-d2-recomp-windows/compare.html">🎚️ Open Interactive Draggable Sliders (Windows &amp; Android) →</a></b></p>
 
-<p align="center"><img alt="Launcher Before vs After animated comparison" src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/v1.0.64/docs/images/1.0.64/compare-launcher.gif" width="760"><br><sub>Auto-playing wipe comparison · <a href="https://luukasr1.github.io/disgaea-d2-recomp-windows/compare.html">Open interactive draggable slider →</a></sub></p>
+**1 — Windows Launcher (Old Glass → New Gothic Obsidian matching Android)**
 
-| Before (v1.0.63) | After (Android 1.0 Stable) |
+<p align="center"><img alt="Windows Launcher Before vs After" src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/8f27692cedec62501bd9287abcdcf41049da9325/docs/images/1.0.66/compare-win-launcher.gif" width="760"></p>
+
+| Before (Old Glass) | After (Gothic Obsidian) |
 |:---:|:---:|
-| <img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/v1.0.64/docs/images/1.0.64/launcher-settings-before.jpg" width="420"><br><sub>Plain sidebar launcher</sub> | <img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/v1.0.64/docs/images/1.0.64/launcher-settings-after.jpg" width="420"><br><sub>Disgaea D2 gothic theme + new display options</sub> |
+| <img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/8f27692cedec62501bd9287abcdcf41049da9325/docs/images/1.0.66/win-launcher-before.jpg" width="420"> | <img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/8f27692cedec62501bd9287abcdcf41049da9325/docs/images/1.0.66/win-launcher-after.jpg" width="420"> |
 
-**Animated Comparison 2 — Native In-Game Trophies Tab (4 FPS → 59 FPS + Preview Card)**
+**2 — Windows Trophy Gallery (Old Glass → New Gothic Obsidian)**
 
-<p align="center"><img alt="Trophies Tab Before vs After animated comparison" src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/v1.0.64/docs/images/1.0.64/compare-trophies.gif" width="760"></p>
+<p align="center"><img alt="Windows Trophy Gallery Before vs After" src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/8f27692cedec62501bd9287abcdcf41049da9325/docs/images/1.0.66/compare-win-trophies.gif" width="760"></p>
 
-| Before (4 FPS, text-only) | After (59 FPS + live icon card) |
-|:---:|:---:|
-| <img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/v1.0.64/docs/images/1.0.64/native-trophies-before.jpg" width="420"> | <img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/v1.0.64/docs/images/1.0.64/native-trophies-after.jpg" width="420"> |
+**3 — Android Launcher (v1.0.63 → Gothic Obsidian)**
 
-**Animated Comparison 3 — Windows Launcher (Light ↔ Dark Theme)**
+<p align="center"><img alt="Android Launcher Before vs After" src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/8f27692cedec62501bd9287abcdcf41049da9325/docs/images/1.0.66/compare-android-launcher.gif" width="760"></p>
 
-<p align="center"><img alt="Windows Launcher Light vs Dark animated comparison" src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/325ad2b/docs/images/1.0.64/compare-win-launcher.gif" width="760"><br><sub><a href="https://luukasr1.github.io/disgaea-d2-recomp-windows/compare.html">Interactive sliders for Windows &amp; Android →</a></sub></p>
+**4 — Android Native In-Game Trophies Tab (4 FPS → 59 FPS + Live Card)**
 
-**📱 Android 1.0 Stable Showcase (AYN Odin 2 Portal)**
+<p align="center"><img alt="Android Trophies Before vs After" src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/8f27692cedec62501bd9287abcdcf41049da9325/docs/images/1.0.66/compare-android-trophies.gif" width="760"></p>
+
+**🖥️ Windows Showcase (Gothic Obsidian)**
 
 <table>
 <tr>
-<td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/v1.0.64/docs/images/1.0.64/launcher-home.jpg" width="300"><br><sub>Home v1.0.0 · trophy strip &amp; gold focus</sub></td>
-<td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/v1.0.64/docs/images/1.0.64/launcher-trophies.jpg" width="300"><br><sub>Trophy Gallery · progress, grades &amp; filters</sub></td>
-<td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/v1.0.64/docs/images/1.0.64/hall-60fps.jpg" width="300"><br><sub>Main Hall locked at 60 FPS (16.6 ms)</sub></td>
-</tr>
-<tr>
-<td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/v1.0.64/docs/images/1.0.64/native-video.jpg" width="300"><br><sub>Native Video tab (Pixel Perfect, Fit, 60 FPS cap)</sub></td>
-<td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/v1.0.64/docs/images/1.0.64/native-controls.jpg" width="300"><br><sub>Native Controls tab (touch button settings)</sub></td>
-<td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/v1.0.64/docs/images/1.0.64/native-system.jpg" width="300"><br><sub>Native System tab (Saves, Launcher, Quit)</sub></td>
+<td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/8f27692cedec62501bd9287abcdcf41049da9325/docs/images/1.0.66/win-launcher-empty.jpg" width="300"><br><sub>Default Gothic Obsidian (no game art bundled)</sub></td>
+<td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/8f27692cedec62501bd9287abcdcf41049da9325/docs/images/1.0.66/win-launcher-light.jpg" width="300"><br><sub>Light theme · crimson &amp; gold accents</sub></td>
+<td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/8f27692cedec62501bd9287abcdcf41049da9325/docs/images/1.0.66/win-trophies-after.jpg" width="300"><br><sub>Trophy Gallery · Gothic Obsidian</sub></td>
 </tr>
 </table>
 
-<details>
-<summary><b>Earlier screenshots (Windows 1.0.61 &amp; Android 1.0.63)</b></summary>
-<br>
+**📱 Android Showcase (Odin 2 Portal &amp; Anbernic RG477M)**
+
 <table>
-<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/cefd03080a3f3d147a67cb179a2933f9e8ef006b/docs/images/1.0.63/android-home.jpg" width="340"><br><sub>Android 1.0.63 home</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/cefd03080a3f3d147a67cb179a2933f9e8ef006b/docs/images/1.0.63/android-60fps.jpg" width="340"><br><sub>Android 1.0.63 · 60 fps</sub></td></tr>
-<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/ac7c58845bf15ee89bc6dcb933a6a6ffc6039630/docs/images/1.0.61/opcoes-tela.jpg" width="340"><br><sub>Windows · In-game options</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/ac7c58845bf15ee89bc6dcb933a6a6ffc6039630/docs/images/1.0.61/launcher-trofeus.png" width="340"><br><sub>Windows · Trophies tab</sub></td></tr>
-<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/03146694be21e4c2a3b1980aa553e72b33c69688/docs/images/jogo-batalha-ataque.jpg" width="340"><br><sub>Windows · Battle</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/1456f655531939874957a5b19a9d829df404b30d/docs/images/launcher-inicio.png" width="340"><br><sub>Windows · Dark launcher</sub></td></tr>
+<tr>
+<td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/8f27692cedec62501bd9287abcdcf41049da9325/docs/images/1.0.66/android-launcher-home.jpg" width="300"><br><sub>Android Home · trophy strip &amp; gold focus</sub></td>
+<td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/8f27692cedec62501bd9287abcdcf41049da9325/docs/images/1.0.66/android-rg477m-60fps.jpg" width="300"><br><sub>RG477M (Mali-G615) · 60 FPS with SW BC decode</sub></td>
+<td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/8f27692cedec62501bd9287abcdcf41049da9325/docs/images/1.0.66/android-hall-60fps.jpg" width="300"><br><sub>Odin 2 Portal · Main Hall locked at 60 FPS</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/8f27692cedec62501bd9287abcdcf41049da9325/docs/images/1.0.66/android-native-video.jpg" width="300"><br><sub>Native Video tab (Pixel Perfect, Fit, FPS cap)</sub></td>
+<td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/8f27692cedec62501bd9287abcdcf41049da9325/docs/images/1.0.66/android-native-controls.jpg" width="300"><br><sub>Native Controls tab (touch buttons)</sub></td>
+<td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/8f27692cedec62501bd9287abcdcf41049da9325/docs/images/1.0.66/android-native-system.jpg" width="300"><br><sub>Native System tab (Saves, Launcher, Quit)</sub></td>
+</tr>
 </table>
-</details>
 
 ### 🧩 Feature Matrix
 
-| | 🖥️ Windows | 📱 Android 1.0 Stable |
+| | 🖥️ Windows (DX12) | 📱 Android (`v1.0.1` / Vulkan) |
 |---|---|---|
-| Graphics | DirectX 12, Bilinear / **AMD FSR 1.0** / **Pixel Perfect**, **Picture Fit**, filters, HDR | Vulkan, Bilinear / **AMD FSR 1.0** / **Pixel Perfect**, **Picture Fit**, filters |
+| Launcher | **Gothic Obsidian** (matches Android), Light/Dark, player `PIC1.PNG`, trophy strip | **Gothic Obsidian**, player `ICON0`/`PIC1`, trophy strip, **full gamepad nav** |
+| Graphics | DirectX 12, Bilinear / **AMD FSR 1.0** / **Pixel Perfect**, **Picture Fit (16:10 / 21:9)** | Vulkan, Bilinear / **AMD FSR 1.0** / **Pixel Perfect**, **Picture Fit**, **SW BC1/2/3 decode (Mali)** |
 | Frame Pacing | VSync + **Frame Limit (Display / 30 / 60 / 120 FPS)** | Mailbox VSync + **Frame Limit (Display / 30 / 60 / 120 FPS)** |
-| Controls | Keyboard, gamepad, button icon themes, mouse | Gamepad (**incl. full launcher nav**) + customizable touch controls |
+| Controls | Keyboard, gamepad, button icon themes, mouse | Gamepad (**incl. launcher**) + customizable touch controls |
 | Saves | Multi-slot backup &amp; restore | Multi-slot backup/restore/import + Disgaea D2-styled native save dialog |
 | In-Game Menu | `Settings → □` or **F1** | Unified native `Settings → □` (7 tabs); `Back`/`L3+R3` opens launcher |
-| Cheats | Cheats &amp; Character pages (`Settings → □` or **F1**) | Cheats &amp; Character pages (`Settings → □`) |
 | Trophies | Pop-up, gallery with icons, platinum progress, lock | Pop-up, gallery with icons, filters, **live preview card**, lock |
 | Languages | English · Português · Español | English · Português · 日本語 · Español |
 
@@ -152,14 +155,14 @@ Built on [Sean13128/disgaea-d2-recomp](https://github.com/Sean13128/disgaea-d2-r
 
 > **Nenhum arquivo do jogo, atualização, firmware, chave, save ou binário compilado é distribuído.** Você precisa da sua própria cópia legal.
 
-### ✨ Novidades da v1.0.64 (Android 1.0 Stable)
-- **Windows (DirectX 12):** novo modo **Pixel Perfeito (Nearest)** junto de Bilinear e AMD FSR 1.0, **Trava de FPS (Tela / 30 / 60 / 120)** no menu F1 e no menu nativo, e leitura rápida de `TROPHY.TRP`.
-- **Android 1.0 Stable (Vulkan):**
-  - **Hall cravado em 60 FPS** no Odin 2 Portal (VM inline + SPU float round-toward-zero em ARM64 NEON); golpe de pólen do Mothman subiu de **23 → 49 FPS**.
-  - **Novo launcher temático Disgaea D2** carregando `ICON0.PNG` e `PIC1.PNG` do seu próprio disco, com vitrine de troféus no Início.
-  - **Navegação completa por controle no launcher** (`D-pad`, `HAT`, analógico esquerdo, `L1`/`R1`, `A`, `B`, `START`) com destaque dourado.
-  - **Menu nativo unificado** (`Settings → □`, 7 abas), sem menu Android duplicado ingame: Resolução Externa, Pixel Perfeito, Picture Fit (`Ajustar / Esticar / Preencher`), Trava de Frames, aba Controles (toque), Tradução, Gerenciar Saves, Voltar ao Launcher e Sair.
-  - **Galeria de troféus** com progresso de platina, contadores `P/G/S/B` e filtros + **cartão de prévia com ícone à direita** na aba nativa `Troféus` (**4 → 59 FPS** com leitura rápida e cache de `TROPHY.TRP`).
+### ✨ Novidades (`v1.0.66` + Launcher Gothic Obsidian)
+- **Windows Launcher igual ao Android (`eu-preview`):** visual **Disgaea D2 Gothic Obsidian** com botão `PLAY` carmesim e dourado, botões em aço escuro, cenário gótico padrão (sem assets do jogo), overlay com `PIC1.PNG` do próprio disco, badge de região/ID no canto superior direito, indicador de status e faixa de troféus no rodapé. Tema claro atualizado para combinar.
+- **Windows DirectX 12 (`v1.0.65` / `v1.0.66`):** hotfix do erro de compilação em `d2_d3d12_options.inc`, **`Picture Fit` (`Ajustar 16:9 / Esticar / Preencher`)** com presets **16:10 e 21:9**, **Pixel Perfeito (Nearest)**, **AMD FSR 1.0**, **Trava de FPS (Tela / 30 / 60 / 120)**.
+- **Android `v1.0.1` (`versionCode 29`, Vulkan):** decodificador em software **BC1/BC2/BC3 → RGBA8** para GPUs sem compressão BC em hardware (**Mali-G615 MC6** no **Anbernic RG477M**).
+  - Validado ao vivo no **RG477M** (US `BLUS31313 1.40`): abertura em **60 FPS**, tela inicial em **60 FPS**, Hall e batalha 1-1 cravados em **58–60 FPS** (`unsupported=0`, `skipped=0`, zero erros de BC).
+  - Zero impacto no **Odin 2 Portal** (Adreno): Hall cravado em **60 FPS** e pólen do Mothman de **23 → 49 FPS**.
+- **Comparação interativa (sliders arrastáveis):** https://luukasr1.github.io/disgaea-d2-recomp-windows/compare.html
+- Imagens antigas (`1.0.61`–`1.0.64`) removidas; apenas as capturas e comparações novas permanecem.
 
 ### 🤝 Como ajudar
 Abra uma [issue](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/issues) com o log e capturas de tela. Todo apoio é opcional via [Buy Me a Coffee](https://buymeacoffee.com/LUUKASR).
