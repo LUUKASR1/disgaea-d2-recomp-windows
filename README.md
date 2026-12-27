@@ -5,28 +5,28 @@
 <a href="#-english">English</a> · <a href="#-português">Português</a></p>
 
 <p align="center">
-<a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/LUUKASR1/disgaea-d2-recomp-windows?style=for-the-badge&color=b92338&label=release"></a>
-<img alt="Windows" src="https://img.shields.io/badge/Windows-x64%20%C2%B7%20DirectX%2012-0078D4?style=for-the-badge&logo=windows">
-<img alt="Android" src="https://img.shields.io/badge/Android-v1.0.1%20%C2%B7%20Vulkan-3DDC84?style=for-the-badge&logo=android&logoColor=white">
+<a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest"><img alt="Latest release" src="docs/badges/release.svg"></a>
+<img alt="Windows" src="docs/badges/windows.svg">
+<img alt="Android" src="docs/badges/android.svg">
 <br>
-<img alt="US" src="https://img.shields.io/badge/US-BLUS31313%201.40-2554C7?style=flat-square">
-<img alt="Europe" src="https://img.shields.io/badge/EU-BLES01939%201.00-2554C7?style=flat-square">
-<img alt="Japan" src="https://img.shields.io/badge/JP-BLJS10206%201.30%20(experimental)-b45f00?style=flat-square">
-<img alt="Windows Launcher" src="https://img.shields.io/badge/launcher-EN%20%C2%B7%20PT%20%C2%B7%20ES-6a3fd6?style=flat-square">
-<img alt="Android App" src="https://img.shields.io/badge/Android%20app-EN%20%C2%B7%20PT%20%C2%B7%20JA%20%C2%B7%20ES-6a3fd6?style=flat-square">
-<a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows/issues"><img alt="Contributions welcome" src="https://img.shields.io/badge/help-welcome-e7bc55?style=flat-square"></a>
+<img alt="US" src="docs/badges/us.svg">
+<img alt="Europe" src="docs/badges/eu.svg">
+<img alt="Japan" src="docs/badges/jp.svg">
+<img alt="Windows Launcher" src="docs/badges/win-lang.svg">
+<img alt="Android App" src="docs/badges/and-lang.svg">
+<a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows/issues"><img alt="Contributions welcome" src="docs/badges/help.svg"></a>
 </p>
 
 <p align="center">
-<a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest"><b>⬇️ Download Latest (v1.0.66)</b></a> ·
+<a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest"><b>⬇️ Download Latest (v1.0.67)</b></a> ·
 <a href="https://luukasr1.github.io/disgaea-d2-recomp-windows/compare.html"><b>🎚️ Interactive Comparison Sliders</b></a> ·
-<a href="#-before--after--gallery">🖼️ Gallery</a> ·
+<a href="#before--after--gallery">Gallery</a> ·
 <a href="#-compatibility">🎮 Compatibility</a> ·
 <a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows/issues">🐞 Report an Issue</a>
 </p>
 
 <p align="center">
-<a href="https://buymeacoffee.com/LUUKASR"><img alt="Buy Me a Coffee" src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black"></a>
+<a href="https://buymeacoffee.com/LUUKASR"><img alt="Buy Me a Coffee" src="docs/badges/coffee.svg"></a>
 </p>
 
 ---
@@ -37,9 +37,9 @@
 >
 > **No game files, updates, firmware, keys, saves, or compiled game binaries are distributed.** You must supply your own legal copy. Independent community project, not affiliated with the rights holders.
 
-### ✨ Latest Updates (v1.0.66 &amp; Gothic Obsidian Launcher)
+### ✨ Latest Updates (v1.0.67 — Gothic Obsidian Launcher + Android v1.0.1)
 
-- 🖥️ **Windows Launcher redesigned to match Android (`eu-preview`):** full **Disgaea D2 Gothic Obsidian** theme with crimson/gold `PLAY` button, obsidian steel controls, crescent-moon gothic fallback artwork (zero copyrighted files shipped), player-supplied `PIC1.PNG` overlay, top-right region/title badge (`US • BLUS31313` / `EU • BLES01939` / `JP • BLJS10206` / `DX12 • WINDOWS`), status dot, and bottom trophy preview strip. Light theme updated to match.
+- 🖥️ **Windows Launcher redesigned to match Android (`v1.0.67`):** full **Disgaea D2 Gothic Obsidian** theme with crimson/gold `PLAY` button, obsidian steel controls, crescent-moon gothic fallback artwork (zero copyrighted files shipped), player-supplied `PIC1.PNG` overlay, top-right region/title badge (`US • BLUS31313` / `EU • BLES01939` / `JP • BLJS10206` / `DX12 • WINDOWS`), status dot, and bottom trophy preview strip. Light theme updated to match.
 - 🖥️ **Windows DirectX 12 (`v1.0.65` / `v1.0.66`):** fixed the `d2_d3d12_options.inc` compile error (`case T_SCREEN:`), added **Picture Fit (`Fit 16:9 / Stretch / Fill`)** with **16:10 &amp; 21:9 presets** (`1920×1200`, `2560×1080`, `2560×1600`, `3440×1440`), **Pixel Perfect (Nearest)** + **AMD FSR 1.0** + **Bilinear**, and **Frame Limit (Display / 30 / 60 / 120 FPS)**.
 - 📱 **Android `v1.0.1` (`versionCode 29`, Vulkan):** added a software **BC1/BC2/BC3 → RGBA8** texture decoder fallback for GPUs without hardware BC compression (such as **Mali-G615 MC6** on the **Anbernic RG477M**).
   - Verified live on **RG477M** (US `BLUS31313 1.40`): opening movie **60 FPS** (`AMediaCodec`, `recoveries=0`, `skipped=0`), title **60 FPS**, Main Hall &amp; Battle 1-1 **58–60 FPS** (`uploads=2002`, `unsupported=0`, `skipped=0`, zero BC errors).
@@ -79,7 +79,7 @@
 
 Docs: [controls](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/blob/eu-preview/docs/CONTROLS.md) · [graphics](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/blob/eu-preview/docs/GRAPHICS.md) · [Japanese build](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/blob/eu-preview/docs/JAPANESE.md).
 
-### 🖼️ Before / After &amp; Gallery
+### Before / After &amp; Gallery
 
 <p align="center"><b><a href="https://luukasr1.github.io/disgaea-d2-recomp-windows/compare.html">🎚️ Open Interactive Draggable Sliders (Windows &amp; Android) →</a></b></p>
 
@@ -155,8 +155,8 @@ Built on [Sean13128/disgaea-d2-recomp](https://github.com/Sean13128/disgaea-d2-r
 
 > **Nenhum arquivo do jogo, atualização, firmware, chave, save ou binário compilado é distribuído.** Você precisa da sua própria cópia legal.
 
-### ✨ Novidades (`v1.0.66` + Launcher Gothic Obsidian)
-- **Windows Launcher igual ao Android (`eu-preview`):** visual **Disgaea D2 Gothic Obsidian** com botão `PLAY` carmesim e dourado, botões em aço escuro, cenário gótico padrão (sem assets do jogo), overlay com `PIC1.PNG` do próprio disco, badge de região/ID no canto superior direito, indicador de status e faixa de troféus no rodapé. Tema claro atualizado para combinar.
+### ✨ Novidades (`v1.0.67` — Launcher Gothic Obsidian + Android `v1.0.1`)
+- **Windows Launcher igual ao Android (`v1.0.67`):** visual **Disgaea D2 Gothic Obsidian** com botão `PLAY` carmesim e dourado, botões em aço escuro, cenário gótico padrão (sem assets do jogo), overlay com `PIC1.PNG` do próprio disco, badge de região/ID no canto superior direito, indicador de status e faixa de troféus no rodapé. Tema claro atualizado para combinar.
 - **Windows DirectX 12 (`v1.0.65` / `v1.0.66`):** hotfix do erro de compilação em `d2_d3d12_options.inc`, **`Picture Fit` (`Ajustar 16:9 / Esticar / Preencher`)** com presets **16:10 e 21:9**, **Pixel Perfeito (Nearest)**, **AMD FSR 1.0**, **Trava de FPS (Tela / 30 / 60 / 120)**.
 - **Android `v1.0.1` (`versionCode 29`, Vulkan):** decodificador em software **BC1/BC2/BC3 → RGBA8** para GPUs sem compressão BC em hardware (**Mali-G615 MC6** no **Anbernic RG477M**).
   - Validado ao vivo no **RG477M** (US `BLUS31313 1.40`): abertura em **60 FPS**, tela inicial em **60 FPS**, Hall e batalha 1-1 cravados em **58–60 FPS** (`unsupported=0`, `skipped=0`, zero erros de BC).
