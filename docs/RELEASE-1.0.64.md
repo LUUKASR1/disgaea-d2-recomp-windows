@@ -63,10 +63,11 @@
 |:---:|:---:|:---:|
 | ![Video](https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/v1.0.64/docs/images/1.0.64/native-video.jpg) | ![Controls](https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/v1.0.64/docs/images/1.0.64/native-controls.jpg) | ![System](https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/v1.0.64/docs/images/1.0.64/native-system.jpg) |
 
-### 🔐 Android APK SHA-256
+### 🔐 Release Checksums (SHA-256)
 ```
-DisgaeaD2-Android-arm64.apk  (v1.0.0, versionCode 28)
-SHA-256: 51FE2581A8A40801F5CBC170B2D2482C99F308541F01FDC8F14FA716754E42F6
+DisgaeaD2-Android-arm64.apk           (v1.0.0, code 28)  51FE2581A8A40801F5CBC170B2D2482C99F308541F01FDC8F14FA716754E42F6
+DisgaeaD2Launcher-Setup-Windows-x64.exe  (55.8 MB)       093949097C45ABEF4B89842632E8C8BE162D4D81D2381F985231F37B723C3DFE
+DisgaeaD2Launcher-Windows-x64.zip        (63.9 MB)       5CAFA9A327B3137A8D6A08A92CBFBEF8985F26158792FBC5BC6385C36C859194
 ```
 
 ---
