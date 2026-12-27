@@ -147,7 +147,11 @@ Open an [issue](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/issues) wi
 
 ☕ Optional support: [Buy Me a Coffee](https://buymeacoffee.com/LUUKASR). The project is completely free; support does not unlock games or extra features.
 
-Built on [Sean13128/disgaea-d2-recomp](https://github.com/Sean13128/disgaea-d2-recomp) and [ps3recomp](https://github.com/sp00nznet/ps3recomp); Japanese support contributed by DesertDoggy. Full credits in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [LICENSE](LICENSE).
+Built on [Sean13128/disgaea-d2-recomp](https://github.com/Sean13128/disgaea-d2-recomp) and [ps3recomp](https://github.com/sp00nznet/ps3recomp). Full credits in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [LICENSE](LICENSE).
+
+**Special thanks &amp; community contributors:**
+- **jhonatankiller1987** (Discord &amp; Reddit) — constant testing, feedback, and sending logs.
+- **GitHub Issues &amp; PR contributors** — thank you to everyone reporting bugs, sharing logs, and sending pull requests, including **DesertDoggy** (Japanese `BLJS10206 1.30`, DLC flags, Win32 cheats window) and **sailormoon** (Steam Deck/Proton optimizations &amp; `16:10 Vert+`).
 
 ---
 
@@ -164,5 +168,7 @@ Built on [Sean13128/disgaea-d2-recomp](https://github.com/Sean13128/disgaea-d2-r
 - **Comparação interativa (sliders arrastáveis):** https://luukasr1.github.io/disgaea-d2-recomp-windows/compare.html
 - Imagens antigas (`1.0.61`–`1.0.64`) removidas; apenas as capturas e comparações novas permanecem.
 
-### 🤝 Como ajudar
+### 🤝 Agradecimentos e como ajudar
+Agradecimento especial a **jhonatankiller1987** (Discord e Reddit), que está sempre testando e enviando logs, e a todos os usuários que contribuem pelas **Issues** e **Pull Requests** no GitHub com relatos, testes e melhorias — incluindo **DesertDoggy** (suporte japonês `BLJS10206 1.30`, DLCs e janela Win32 de trapaças) e **sailormoon** (otimizações Steam Deck/Proton e `16:10 Vert+`).
+
 Abra uma [issue](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/issues) com o log e capturas de tela. Todo apoio é opcional via [Buy Me a Coffee](https://buymeacoffee.com/LUUKASR).
