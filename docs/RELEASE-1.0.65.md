@@ -19,6 +19,13 @@
 ### 📱 Android
 - Unchanged from **Android 1.0 Stable** (`DisgaeaD2-Android-arm64.apk`, `v1.0.0`, `versionCode 28`) — re-attached here so `Latest` includes all platforms.
 
+### 🔐 Release Checksums (SHA-256)
+```
+DisgaeaD2Launcher-Setup-Windows-x64.exe              4493B60CEBD35823B48404813847685121C061581364326FCA1FEF3D793AEC29
+DisgaeaD2Launcher-Windows-x64.zip                    C978C5FB2F0EB66D76141804E9CEBF1799FD502A8C565993AFBDF43AE99E08B2
+DisgaeaD2-Android-arm64.apk  (v1.0.0, code 28)       51FE2581A8A40801F5CBC170B2D2482C99F308541F01FDC8F14FA716754E42F6
+```
+
 ---
 
 ## 🇧🇷 Português (resumo)

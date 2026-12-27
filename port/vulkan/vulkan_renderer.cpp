@@ -1221,6 +1221,8 @@ public:
     enabled_features.textureCompressionBC =
         supported_features.textureCompressionBC;
     bc_supported = enabled_features.textureCompressionBC != 0;
+    if (!bc_supported)
+      std::fprintf(stderr, "[vulkan] BC texture compression unavailable -- using software BC1/BC2/BC3 -> RGBA8 decode\n");
     dev.pEnabledFeatures = &enabled_features;
     if (surface) {
       dev.enabledExtensionCount = 1;
@@ -1326,22 +1328,113 @@ public:
       throw std::runtime_error("Invalid fragment texture unit");
     uploadTexture(unit, w, h, rgba);
   }
+  static void decodeBcColor(const uint8_t *blk, bool force4, uint8_t pal[4][4]) {
+    uint16_t c0 = uint16_t(blk[0] | (blk[1] << 8));
+    uint16_t c1 = uint16_t(blk[2] | (blk[3] << 8));
+    auto exp565 = [](uint16_t c, uint8_t out[4]) {
+      uint8_t r = uint8_t((c >> 11) & 31u);
+      uint8_t g = uint8_t((c >> 5) & 63u);
+      uint8_t b = uint8_t(c & 31u);
+      out[0] = uint8_t((r << 3) | (r >> 2));
+      out[1] = uint8_t((g << 2) | (g >> 4));
+      out[2] = uint8_t((b << 3) | (b >> 2));
+      out[3] = 255;
+    };
+    exp565(c0, pal[0]);
+    exp565(c1, pal[1]);
+    if (force4 || c0 > c1) {
+      for (int i = 0; i < 3; ++i) {
+        pal[2][i] = uint8_t((2 * pal[0][i] + pal[1][i] + 1) / 3);
+        pal[3][i] = uint8_t((pal[0][i] + 2 * pal[1][i] + 1) / 3);
+      }
+      pal[2][3] = pal[3][3] = 255;
+    } else {
+      for (int i = 0; i < 3; ++i)
+        pal[2][i] = uint8_t((pal[0][i] + pal[1][i]) >> 1);
+      pal[2][3] = 255;
+      pal[3][0] = pal[3][1] = pal[3][2] = pal[3][3] = 0;
+    }
+  }
+  static std::vector<uint8_t> decodeBcToRgba(uint32_t w, uint32_t h,
+                                             uint32_t bc_format,
+                                             std::span<const uint8_t> src) {
+    std::vector<uint8_t> out(size_t(w) * h * 4, 0);
+    const uint32_t bx_count = (w + 3u) / 4u;
+    const uint32_t by_count = (h + 3u) / 4u;
+    const size_t blk_sz = bc_format == 1 ? 8u : 16u;
+    for (uint32_t by = 0; by < by_count; ++by) {
+      for (uint32_t bx = 0; bx < bx_count; ++bx) {
+        const uint8_t *blk = src.data() + (size_t(by) * bx_count + bx) * blk_sz;
+        uint8_t pal[4][4];
+        const uint8_t *cblk = bc_format == 1 ? blk : (blk + 8);
+        decodeBcColor(cblk, bc_format != 1, pal);
+        uint32_t cidx = uint32_t(cblk[4]) | (uint32_t(cblk[5]) << 8) |
+                        (uint32_t(cblk[6]) << 16) | (uint32_t(cblk[7]) << 24);
+        uint8_t alphas[8]{};
+        uint64_t aidx = 0;
+        if (bc_format == 3) {
+          alphas[0] = blk[0];
+          alphas[1] = blk[1];
+          if (alphas[0] > alphas[1]) {
+            for (int k = 1; k <= 6; ++k)
+              alphas[k + 1] = uint8_t(((7 - k) * alphas[0] + k * alphas[1] + 3) / 7);
+          } else {
+            for (int k = 1; k <= 4; ++k)
+              alphas[k + 1] = uint8_t(((5 - k) * alphas[0] + k * alphas[1] + 2) / 5);
+            alphas[6] = 0;
+            alphas[7] = 255;
+          }
+          for (int k = 0; k < 6; ++k) aidx |= uint64_t(blk[2 + k]) << (8 * k);
+        }
+        for (uint32_t py = 0; py < 4; ++py) {
+          const uint32_t y = by * 4u + py;
+          if (y >= h) continue;
+          uint8_t *row = out.data() + size_t(y) * w * 4;
+          for (uint32_t px = 0; px < 4; ++px) {
+            const uint32_t x = bx * 4u + px;
+            const uint32_t pi = py * 4u + px;
+            const uint32_t ci = (cidx >> (2u * pi)) & 3u;
+            if (x >= w) continue;
+            uint8_t *dst = row + size_t(x) * 4;
+            dst[0] = pal[ci][0];
+            dst[1] = pal[ci][1];
+            dst[2] = pal[ci][2];
+            if (bc_format == 1) {
+              dst[3] = pal[ci][3];
+            } else if (bc_format == 2) {
+              uint8_t nib = uint8_t((blk[pi >> 1] >> ((pi & 1u) * 4u)) & 0x0fu);
+              dst[3] = uint8_t(nib * 17u);
+            } else {
+              dst[3] = alphas[(aidx >> (3u * pi)) & 7u];
+            }
+          }
+        }
+      }
+    }
+    return out;
+  }
   void uploadTexture(uint32_t unit, uint32_t w, uint32_t h,
                      std::span<const uint8_t> rgba, uint32_t bc_format = 0,
                      uint32_t mapping = 0x688) {
     size_t expected = bc_format ? size_t((w + 3) / 4) * ((h + 3) / 4) *
                                       (bc_format == 1 ? 8 : 16)
                                 : size_t(w) * h * 4;
-    if (bc_format > 3 || (bc_format && !bc_supported))
-      throw std::runtime_error("BC texture compression unavailable");
+    if (bc_format > 3)
+      throw std::runtime_error("Unsupported BC texture format");
+    if (!device || !texture_set || !w || !h || w > 4096 || h > 4096 ||
+        rgba.size() != expected)
+      throw std::runtime_error("Invalid or oversized texture payload");
+    std::vector<uint8_t> decoded_bc;
+    if (bc_format && !bc_supported) {
+      decoded_bc = decodeBcToRgba(w, h, bc_format, rgba);
+      rgba = decoded_bc;
+      bc_format = 0;
+    }
     for (unsigned c = 0; c < 4; ++c)
       if (((mapping >> (3 * c)) & 7) > 5)
         throw std::runtime_error("Invalid texture component mapping");
     if (mapping & ~0xfffu)
       throw std::runtime_error("Unknown texture mapping bits");
-    if (!device || !texture_set || !w || !h || w > 4096 || h > 4096 ||
-        rgba.size() != expected)
-      throw std::runtime_error("Invalid or oversized texture payload");
     OK(vkWaitForFences(device, 1, &fence, VK_TRUE, 5000000000ull));
     texture_ready = false;
     auto &t = textures.at(unit);
@@ -1694,15 +1787,21 @@ public:
     size_t expected = bc_format ? size_t((w + 3) / 4) * ((h + 3) / 4) *
                                       (bc_format == 1 ? 8 : 16)
                                 : size_t(w) * h * 4;
-    if (bc_format > 3 || (bc_format && !bc_supported))
-      throw std::runtime_error("BC texture compression unavailable");
+    if (bc_format > 3)
+      throw std::runtime_error("Unsupported BC texture format");
+    if (!w || !h || w > 4096 || h > 4096 || data.size() != expected)
+      throw std::runtime_error("Invalid or oversized texture payload");
+    std::vector<uint8_t> decoded_bc;
+    if (bc_format && !bc_supported) {
+      decoded_bc = decodeBcToRgba(w, h, bc_format, data);
+      data = decoded_bc;
+      bc_format = 0;
+    }
     for (unsigned k = 0; k < 4; ++k)
       if (((mapping >> (3 * k)) & 7) > 5)
         throw std::runtime_error("Invalid texture component mapping");
     if (mapping & ~0xfffu)
       throw std::runtime_error("Unknown texture mapping bits");
-    if (!w || !h || w > 4096 || h > 4096 || data.size() != expected)
-      throw std::runtime_error("Invalid or oversized texture payload");
     beginFrameResources();
     VkDeviceSize offset = (upload_used + 15) & ~VkDeviceSize(15);
     if (offset + data.size() > kUploadSize)

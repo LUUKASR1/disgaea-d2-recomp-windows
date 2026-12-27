@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -97,11 +98,16 @@ def main() -> None:
 
     run([str(aapt2), "compile", "--dir", str(apk_work / "res"), "-o", str(flat_zip)])
     base_apk = apk_work / "base.apk"
+    gradle_text = (ROOT / "android" / "app" / "build.gradle").read_text(encoding="utf-8")
+    vc_match = re.search(r"\bversionCode\s+(\d+)", gradle_text)
+    vn_match = re.search(r"\bversionName\s+['\"]([^'\"]+)['\"]", gradle_text)
+    version_code = vc_match.group(1) if vc_match else "29"
+    version_name = vn_match.group(1) if vn_match else "1.0.1"
     run([
         str(aapt2), "link", "-I", str(plat_jar),
         "--manifest", str(apk_work / "AndroidManifest.xml"),
         "--min-sdk-version", "29", "--target-sdk-version", "35",
-        "--version-code", "28", "--version-name", "1.0.0",
+        "--version-code", version_code, "--version-name", version_name,
         "--rename-manifest-package", "org.disgaead2.port",
         "--java", str(apk_work / "gen"),
         "-o", str(base_apk), str(flat_zip),

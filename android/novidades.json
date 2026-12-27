@@ -1,6 +1,31 @@
 {
   "versoes": [
     {
+      "versao": "1.0.1",
+      "codigo": 29,
+      "data": "2026-12-27",
+      "notas": {
+        "en": [
+          "Added software BC1/BC2/BC3 (DXT1/DXT3/DXT5) -> RGBA8 texture decoder fallback for GPUs without hardware BC compression (such as Mali-G615 on Anbernic RG477M).",
+          "Fixes missing/corrupted textures and ~20 FPS drop in the Main Hall on Mali GPUs (verified locked 58-60 FPS on RG477M with zero skipped BC draws).",
+          "Zero overhead on GPUs with native hardware BC support (such as Adreno on Odin 2 Portal)."
+        ],
+        "pt-BR": [
+          "Adicionado decodificador em software BC1/BC2/BC3 (DXT1/DXT3/DXT5) -> RGBA8 para GPUs sem suporte a compressao BC em hardware (como Mali-G615 no Anbernic RG477M).",
+          "Corrige texturas corrompidas/ausentes e queda para ~20 FPS no Hall do Castelo em GPUs Mali (validado a 58-60 FPS cravados no RG477M com zero draws BC pulados).",
+          "Zero impacto em GPUs com BC nativo em hardware (como Adreno no Odin 2 Portal)."
+        ],
+        "es": [
+          "Se anadio decodificador por software BC1/BC2/BC3 (DXT1/DXT3/DXT5) -> RGBA8 para GPUs sin compresion BC por hardware (como Mali-G615 en Anbernic RG477M).",
+          "Corrige texturas corruptas y la caida a ~20 FPS en el Salon Principal en GPUs Mali (verificado a 58-60 FPS en RG477M)."
+        ],
+        "ja": [
+          "ハードウェア BC 圧縮に非対応の GPU (RG477M の Mali-G615 など) 向けに BC1/BC2/BC3 -> RGBA8 ソフトウェアデコーダーを追加しました。",
+          "Mali GPU 環境でのテクスチャ欠損・破損と拠点での約 20 FPS への低下を修正 (RG477M で 58-60 FPS を確認)。"
+        ]
+      }
+    },
+    {
       "versao": "1.0.0",
       "codigo": 28,
       "data": "2026-12-27",
