@@ -1,0 +1,158 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Disgaea D2: A Brighter Darkness",
+  "repo": "LUUKASR1/disgaea-d2-recomp-windows",
+  "start": {
+    "program": ["DisgaeaD2Launcher.exe"],
+    "opens": "launcher"
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "json",
+      "file": [
+        { "path": "{data}/launcher-settings.json" }
+      ]
+    }
+  ],
+  "folders": {
+    "logs": [
+      { "path": "{data}/logs" }
+    ]
+  },
+  "saves": [
+    "{data}/hdd0/home/00000001/savedata"
+  ],
+  "settings": [
+    {
+      "id": "resolution",
+      "group": "Display",
+      "label": "Window Resolution",
+      "help": "Output resolution when running in windowed mode.",
+      "in": "main",
+      "defaults": { "resolution": "\"1280x720\"" },
+      "choices": [
+        { "label": "1280 x 720 (720p)", "set": { "resolution": "\"1280x720\"" } },
+        { "label": "1600 x 900 (900p)", "set": { "resolution": "\"1600x900\"" } },
+        { "label": "1920 x 1080 (1080p)", "set": { "resolution": "\"1920x1080\"" } },
+        { "label": "2560 x 1440 (1440p)", "set": { "resolution": "\"2560x1440\"" } },
+        { "label": "3840 x 2160 (4K)", "set": { "resolution": "\"3840x2160\"" } }
+      ]
+    },
+    {
+      "id": "mode",
+      "group": "Display",
+      "label": "Display Mode",
+      "in": "main",
+      "defaults": { "mode": "\"windowed\"" },
+      "choices": [
+        { "label": "Windowed", "set": { "mode": "\"windowed\"" } },
+        { "label": "Borderless Fullscreen", "set": { "mode": "\"borderless\"" } }
+      ]
+    },
+    {
+      "id": "vsync",
+      "group": "Display",
+      "label": "VSync",
+      "in": "main",
+      "defaults": { "vsync": "false" },
+      "choices": [
+        { "label": "Off", "set": { "vsync": "false" } },
+        { "label": "On", "set": { "vsync": "true" } }
+      ]
+    },
+    {
+      "id": "refresh_rate",
+      "group": "Display",
+      "label": "Refresh Rate",
+      "in": "main",
+      "defaults": { "refresh_rate": "\"native\"" },
+      "choices": [
+        { "label": "Native", "set": { "refresh_rate": "\"native\"" } },
+        { "label": "60 Hz", "set": { "refresh_rate": "\"60\"" } },
+        { "label": "75 Hz", "set": { "refresh_rate": "\"75\"" } },
+        { "label": "120 Hz", "set": { "refresh_rate": "\"120\"" } },
+        { "label": "144 Hz", "set": { "refresh_rate": "\"144\"" } },
+        { "label": "165 Hz", "set": { "refresh_rate": "\"165\"" } },
+        { "label": "180 Hz", "set": { "refresh_rate": "\"180\"" } }
+      ]
+    },
+    {
+      "id": "vrr",
+      "group": "Display",
+      "label": "VRR / G-SYNC / FreeSync",
+      "help": "Requires VSync off.",
+      "in": "main",
+      "defaults": { "vrr": "false" },
+      "choices": [
+        { "label": "Off", "set": { "vrr": "false" } },
+        { "label": "On", "set": { "vrr": "true" } }
+      ]
+    },
+    {
+      "id": "quality_preset",
+      "group": "Graphics",
+      "label": "Quality Preset",
+      "help": "Selects internal render resolution and AMD FSR 1.0 automatically.",
+      "in": "main",
+      "defaults": { "quality_preset": "\"custom\"" },
+      "choices": [
+        { "label": "Custom", "set": { "quality_preset": "\"custom\"" } },
+        { "label": "Native (720p)", "set": { "quality_preset": "\"native\"" } },
+        { "label": "Sharp (2x SSAA)", "set": { "quality_preset": "\"ssaa2\"" } },
+        { "label": "FSR 1 Quality", "set": { "quality_preset": "\"fsr_quality\"" } },
+        { "label": "FSR 1 Balanced", "set": { "quality_preset": "\"fsr_balanced\"" } },
+        { "label": "FSR 1 Performance", "set": { "quality_preset": "\"fsr_performance\"" } }
+      ]
+    },
+    {
+      "id": "upscaler",
+      "group": "Graphics",
+      "label": "Upscaler",
+      "in": "main",
+      "defaults": { "upscaler": "\"native\"" },
+      "choices": [
+        { "label": "Off", "set": { "upscaler": "\"native\"" } },
+        { "label": "AMD FSR 1.0", "set": { "upscaler": "\"fsr1\"" } }
+      ]
+    },
+    {
+      "id": "intro_movie",
+      "group": "Gameplay",
+      "label": "Opening Movie",
+      "help": "Play the H.264 opening movie at startup (START skips it).",
+      "in": "main",
+      "defaults": { "intro_movie": "true" },
+      "choices": [
+        { "label": "On", "set": { "intro_movie": "true" } },
+        { "label": "Skip", "set": { "intro_movie": "false" } }
+      ]
+    },
+    {
+      "id": "game_language",
+      "group": "Gameplay",
+      "label": "Game Text Language",
+      "help": "Applies the PT-BR overlay to your own US/EU copy without modifying it.",
+      "in": "main",
+      "defaults": { "game_language": "\"original\"" },
+      "choices": [
+        { "label": "Original (English)", "set": { "game_language": "\"original\"" } },
+        { "label": "Portugues (Brasil)", "set": { "game_language": "\"pt-BR\"" } }
+      ]
+    },
+    {
+      "id": "frame_log",
+      "group": "Diagnostics",
+      "label": "Frame Time Log",
+      "help": "Writes frame-times.log for stutter diagnostics.",
+      "advanced": true,
+      "in": "main",
+      "defaults": { "frame_log": "false" },
+      "choices": [
+        { "label": "Off", "set": { "frame_log": "false" } },
+        { "label": "On", "set": { "frame_log": "true" } }
+      ]
+    }
+  ]
+}
