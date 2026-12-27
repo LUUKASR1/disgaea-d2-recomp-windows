@@ -41,6 +41,7 @@
 #include "rsx_commands.h"
 #include "compiler.h"
 #include "fixtures.h"
+#include "rsx_fragment_text.h"
 #include "rsx_fp_decompiler.h"
 #include "rsx_texture_layout.h"
 #include "rsx_vertex_fetch.h"

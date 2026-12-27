@@ -283,7 +283,10 @@ int d2_core_run(const char* eboot_path, const char* vfs_root, const char* log_pa
 {
     /* One diagnostic report per test: everything the game prints goes to log_path. */
     if (log_path && *log_path) {
-        FILE* out = freopen(log_path, "w", stdout);
+        /* Both streams append: with two write positions stdout overwrote what stderr had written, and the reason the
+         * graphics did not start was lost. */
+        if (FILE* empty = fopen(log_path, "w")) fclose(empty);
+        FILE* out = freopen(log_path, "a", stdout);
         if (out) { setvbuf(stdout, nullptr, _IONBF, 0); }
         FILE* err = freopen(log_path, "a", stderr);
         if (err) { setvbuf(stderr, nullptr, _IONBF, 0); }

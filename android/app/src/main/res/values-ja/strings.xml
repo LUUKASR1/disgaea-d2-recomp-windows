@@ -1,8 +1,5 @@
 <resources>
     <string name="app_name">Disgaea D2 (Android)</string>
-    <string name="choose_iso">ISOを選択</string>
-    <string name="no_iso">ISOが選択されていません</string>
-    <string name="iso_selected">ISO: %1$s</string>
     <string name="second_title">操作マップ</string>
     <string name="second_commands">方向キー / 左スティック: 移動\nA (×): 決定\nB (○): 戻る\nX (□) / Y (△)\nL1 / R1、L2 / R2\nStart / Select</string>
     <string name="status_input">入力: %1$s</string>
@@ -146,4 +143,18 @@
     <string name="gpu_driver_none_selected">カスタムドライバーが選択されていません。</string>
     <string name="perf_on">最大パフォーマンス：オン</string>
     <string name="perf_off">最大パフォーマンス：オフ</string>
+    <string name="choose_game">ゲームフォルダを選択</string>
+    <string name="no_game">ゲーム: 未コピー</string>
+    <string name="game_ready">ゲーム: 準備完了</string>
+    <string name="game_copying">ゲームをコピー中: %1$d%%（%2$d / %3$d MB）</string>
+    <string name="game_copying_wait">ゲームをコピー中…</string>
+    <string name="game_copied">ゲームをコピーしました。元のフォルダは削除できます。</string>
+    <string name="game_not_there">PS3_GAME が見つかりません。PS3_GAME を含むゲームフォルダを選択してください。</string>
+    <string name="game_no_space">ゲームをコピーする空き容量がありません。</string>
+    <string name="game_copy_failed">ゲームをコピーできませんでした: %1$s</string>
+    <string name="game_locked">USB で Android/data にコピーしたフォルダは、Android の制限によりアプリから読めません。ゲームを Download にコピーして「ゲームフォルダを選択」を使ってください。</string>
+    <string name="choose_game_iso">ディスクイメージ (ISO)</string>
+    <string name="choose_game_folder">ゲームフォルダ</string>
+    <string name="game_needs_package">ゲームをコピーしました。次にランチャーが作成した .zip をコアとして選択してください</string>
+    <string name="game_unreadable">このゲームデータは読み込めません。ISO の場合は暗号化されている可能性があります。復号済みの ISO かゲームフォルダを使ってください。</string>
 </resources>

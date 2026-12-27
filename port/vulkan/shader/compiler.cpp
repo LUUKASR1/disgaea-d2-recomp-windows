@@ -66,7 +66,20 @@ void checked(HRESULT result, const char *message) {
 }
 } // namespace
 #endif
-std::string prepare_rsx_hlsl(const std::string &source, Stage stage) {
+// Parts of the SDK's shaders for a renderer that asks for them (point size since v0.20, written with vk::builtin). This
+// one does not, and they would trip the check below, so they are taken out: "#ifdef NAME" ... "#endif", never nested.
+static std::string without_optional_parts(std::string source) {
+  static const std::string open = "#ifdef RSX_POINT_SIZE_BUILTIN\n", close = "#endif\n";
+  for (size_t at; (at = source.find(open)) != std::string::npos;) {
+    const size_t end = source.find(close, at);
+    if (end == std::string::npos || source.find("#if", at + 1) < end || source.find("#else", at) < end)
+      throw std::runtime_error("Unexpected optional part in RSX HLSL");
+    source.erase(at, end + close.size() - at);
+  }
+  return source;
+}
+std::string prepare_rsx_hlsl(const std::string &original, Stage stage) {
+  const std::string source = without_optional_parts(original);
   if (source.empty() || source.size() > 2 * 1024 * 1024 ||
       source.find('\0') != std::string::npos ||
       source.find("#include") != std::string::npos ||
@@ -93,7 +106,7 @@ std::string prepare_rsx_hlsl(const std::string &source, Stage stage) {
   }
   mapped.append(source, cursor, std::string::npos);
   const std::regex fields(
-      R"((float4\s+[A-Za-z_][A-Za-z_0-9]*\s*:\s*)(ATTR([0-9]+)|COLOR([01])|FOG|TEXCOORD([0-7]))\s*;)");
+      R"((float4\s+[A-Za-z_][A-Za-z_0-9]*\s*:\s*)(ATTR([0-9]+)|COLOR([01])|FOG|TEXCOORD([0-9]))\s*;)");
   std::string output;
   cursor = 0;
   for (std::sregex_iterator i(mapped.begin(), mapped.end(), fields), end;
@@ -115,6 +128,11 @@ std::string prepare_rsx_hlsl(const std::string &source, Stage stage) {
     cursor = m.position() + m.length();
   }
   output.append(mapped, cursor, std::string::npos);
+#ifdef D2_SHADER_GLSLANG
+  // glslang hands over FragCoord.w as it is, already 1/w; DirectX's SV_Position.w is w.
+  if (output.find("RSX_FRAGCOORD_W_IS_RCP") != std::string::npos)
+    output.insert(0, "#define RSX_FRAGCOORD_W_IS_RCP 1\n");
+#endif
   return output;
 }
 Interface inspect(const std::vector<uint32_t> &words) {

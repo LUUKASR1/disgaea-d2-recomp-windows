@@ -47,6 +47,7 @@
 #include <string>
 #include "compiler.h"
 #include "fixtures.h"
+#include "rsx_fragment_text.h"
 #include "rsx_fp_decompiler.h"
 #include "rsx_texture_layout.h"
 #include "../graphics/graphics.h"

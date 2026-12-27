@@ -2,7 +2,7 @@
 
 Resumo para retomar o trabalho sem refazer nada. Atualize ao publicar uma versão. Última atualização: 26/12/2026.
 
-**Versão oficial:** 1.0.62. **Desenvolvimento:** branch `eu-preview`. **Página inicial:** README da branch `main`.
+**Versão oficial:** 1.0.63. **Desenvolvimento:** branch `eu-preview`. **Página inicial:** README da branch `main`.
 
 `docs/RETOMADA.md` é o registro de uma pausa de outubro de 2026, só histórico.
 
@@ -24,7 +24,7 @@ Resumo para retomar o trabalho sem refazer nada. Atualize ao publicar uma versã
 - **EUA (BLUS31313 1.40):** na 1.0.62, a lista de personagens seguindo o mouse e o clique com um inimigo atrás do outro; golpes especiais com o mouse.
 - **Platina** para quem já tinha os 55 troféus: testada só com o módulo de troféus.
 - **Japão (BLJS10206 1.30):** menus novos. Depende de um jogador com essa versão.
-- **Núcleo Android:** a correção da 1.0.62 não foi confirmada no Windows, e o núcleo com o SDK v0.20 não foi testado num aparelho.
+- **Android:** a europeia roda com imagem no AYN Odin 2 Portal (núcleo da 1.0.63, SDK v0.20). Os núcleos das versões 1.0.56 a 1.0.62 rodam sem imagem. Falta num aparelho: jogo por ISO, versão americana e japonesa.
 - **PT-BR:** lojas, Assembleia, fim de batalha, ao salvar e na versão europeia.
 
 ## Próximos passos
@@ -49,11 +49,13 @@ Pendente de avaliação: pull request #7 (Steam Deck/Proton, 16:10 e desempenho)
 | Janela, entrada e painel F1 | `port/d2_d3d12_options.inc` |
 | Troféus e platina | `port/src/d2_trophy_lock.cpp` |
 | Núcleo Android | `tools/build_android_core.py` |
+| Cópia do jogo no app Android | `android/app/src/main/java/org/disgaead2/port/GameImport.java` |
 | Tradução | `windows/translations/pt-BR/` |
 
 ## Testar
 
 - Testes do launcher e nativos: `python -m unittest discover -s windows -p "test_*.py"` (no Linux, com `xvfb-run -a`).
+- Shaders do Android: `python tools/check_android_shaders.py --sdk <ps3recomp> --work <pasta>`; rode a cada atualização do SDK (o CI também roda).
 - Launcher de teste: `gh workflow run sdk-windows.yml --ref <branch>` e baixar o artefato `DisgaeaD2Launcher-Teste-SDK`. O primeiro **Jogar** compila por uns 4 minutos.
 - Antes de testar, feche os jogos já abertos: um jogo antigo aberto por trás já causou um diagnóstico errado.
 - O jogo pausa quando a janela perde o foco. 0 FPS nesse caso não é travamento.

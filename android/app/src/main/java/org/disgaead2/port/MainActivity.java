@@ -33,8 +33,8 @@ import android.widget.TextView;
 
 /** Milestone 0: Vulkan surface + gamepad + ISO document picker + secondary display (Thor). */
 public final class MainActivity extends Activity implements DisplayManager.DisplayListener {
-    private static final int PICK_ISO = 1, PICK_CORE = 2, PICK_SAVE_TREE = 3, PICK_SAVE_ZIP = 4, EXPORT_SAVE = 5, PICK_TRP = 6, PICK_GPU_DRIVER = 7;
-    private static final String PREFS = "d2", KEY_ISO = "iso_uri";
+    private static final int PICK_GAME = 1, PICK_CORE = 2, PICK_SAVE_TREE = 3, PICK_SAVE_ZIP = 4, EXPORT_SAVE = 5, PICK_TRP = 6, PICK_GPU_DRIVER = 7, PICK_ISO = 8;
+    private static final String PREFS = "d2";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private TextView info, iso, coreInfo, logView;
@@ -43,6 +43,7 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
     // The game core lives as long as the process, but Android may destroy and recreate the Activity while the app is in the
     // background; a new Activity must not offer "Play" again, it must pick the running game back up.
     private static boolean coreRunning;
+    private static volatile boolean importing;   // the game folder is being copied
     private SecondScreen second;
     private DisplayManager displays;
     private int buttons;
@@ -158,11 +159,15 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
 
         Button play = chunkyButton(getString(R.string.home_play), 0xFFFF5E73, 0xFFD12A3F, 26);
         play.setOnClickListener(v -> startCore());
-        Button choose = chunkyButton(getString(R.string.choose_iso), 0xFF5B9BFF, 0xFF2554C7, 18);
+        Button choose = chunkyButton(getString(R.string.choose_game), 0xFF5B9BFF, 0xFF2554C7, 18);
         choose.setOnClickListener(v -> {
-            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-            startActivityForResult(intent, PICK_ISO);
+            if (importing) return;
+            new android.app.AlertDialog.Builder(this).setTitle(R.string.choose_game)
+                    .setItems(new CharSequence[]{getString(R.string.choose_game_iso), getString(R.string.choose_game_folder)}, (dialog, which) -> {
+                        if (which == 0) startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_ISO);
+                        else startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_GAME);
+                    }).show();
         });
         Button settings = chunkyButton(getString(R.string.home_settings), 0xFF5B9BFF, 0xFF2554C7, 18);
         settings.setOnClickListener(v -> showGameMenu(false));
@@ -254,7 +259,7 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
                 FrameLayout.LayoutParams.MATCH_PARENT));
         applyTouchSettings();
         setContentView(root);
-        showIso(getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_ISO, null));
+        showGame();
         showCore();
         if (coreRunning) {   // recreated while the game was already running: back to the game, not to the home screen
             coreStarted = true;
@@ -376,23 +381,60 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
         return String.format("0x%X  L(%.2f, %.2f)", buttons, lx, ly);
     }
 
-    private void showIso(String uriText) {
-        if (uriText == null) { iso.setText(R.string.no_iso); return; }
-        String name = uriText;
-        try (Cursor c = getContentResolver().query(Uri.parse(uriText), null, null, null, null)) {
-            if (c != null && c.moveToFirst()) {
-                int column = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                if (column >= 0) name = c.getString(column);
+    private void showGame() {
+        if (importing) iso.setText(R.string.game_copying_wait);
+        else iso.setText(findGameRoot(gameRoot(), 3) == null ? R.string.no_game : eboot() == null ? R.string.game_needs_package : R.string.game_ready);
+    }
+
+    private void importGame(Uri picked, boolean image) {
+        if (importing || coreStarted) return;
+        importing = true;
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        logView.setText("");
+        showGame();
+        final File files = getExternalFilesDir(null);
+        new Thread(() -> {
+            String problem = "";
+            GameImport.Result outcome = GameImport.Result.FAILED;
+            try (android.os.ParcelFileDescriptor pfd = image ? getContentResolver().openFileDescriptor(picked, "r") : null;
+                 java.io.FileInputStream in = pfd == null ? null : new java.io.FileInputStream(pfd.getFileDescriptor())) {
+                GameImport job = new GameImport(image ? new IsoSource(in.getChannel()) : new TreeSource(getContentResolver(), picked));
+                outcome = job.run(new File(files, "game-app.part"), importedGame(files), (done, total) -> handler.post(() -> {
+                        if (importing) iso.setText(getString(R.string.game_copying, total > 0 ? (int) (done * 100 / total) : 0, done >> 20, total >> 20));
+                    }));
+                problem = job.error;
+            } catch (java.io.IOException | RuntimeException e) {
+                problem = String.valueOf(e.getMessage());
             }
-        } catch (RuntimeException ignored) {
-            // Permission may have been revoked; the name just stays as the URI.
-        }
-        iso.setText(getString(R.string.iso_selected, name));
+            final GameImport.Result result = outcome;
+            final String error = problem;
+            handler.post(() -> {
+                importing = false;
+                getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                trophyInfo.reset();
+                showGame();
+                showCore();
+                switch (result) {
+                    case OK: logView.setText(R.string.game_copied); break;
+                    case NO_GAME: logView.setText(R.string.game_not_there); break;
+                    case UNREADABLE: logView.setText(R.string.game_unreadable); break;
+                    case NO_SPACE: logView.setText(R.string.game_no_space); break;
+                    default: logView.setText(getString(R.string.game_copy_failed, error));
+                }
+            });
+        }, "game-import").start();
     }
 
     private File coreFile() { return new File(getFilesDir(), "libd2core.so"); }
+    private File coreElf() { return new File(getFilesDir(), "EBOOT.elf"); }
 
-    private File gameRoot() { return new File(getExternalFilesDir(null), "game"); }
+    /** The copy made by "Choose game folder" when there is one; otherwise the folder the player filled by hand. */
+    private static File importedGame(File files) { return new File(files, "game-app"); }
+    private static File gameRoot(File files) {
+        File own = importedGame(files);
+        return findGameRoot(own, 0) != null ? own : new File(files, "game");
+    }
+    private File gameRoot() { return gameRoot(getExternalFilesDir(null)); }
 
     private static final String KEY_SCALE = "scale_pct", KEY_FPS = "show_fps", KEY_EARLY = "early_flip", KEY_TROPHY_LOCK = "trophy_lock", KEY_GPU_DRIVER = "gpu_driver", KEY_PERF = "perf_mode";
     private static final int[] SCALES = {50, 60, 75, 100};
@@ -640,18 +682,22 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
         f.delete();
     }
 
+    /** EBOOT.elf the core was made from: the one in the launcher's package, or the one in the game folder. */
+    private File eboot() {
+        if (coreElf().isFile()) return coreElf();
+        File root = findGameRoot(gameRoot(), 3), game = root == null ? null : child(root, "PS3_GAME");
+        File usr = game == null ? null : child(game, "USRDIR");
+        return usr == null ? null : child(usr, "EBOOT.elf");
+    }
+
     private void startCore() {
-        if (coreStarted) return;
+        if (coreStarted || importing) return;
         if (!coreFile().exists()) { logView.setText(R.string.core_missing); return; }
         File root = findGameRoot(gameRoot(), 3);
-        File usr = null, eboot = null;
-        if (root != null) {
-            File game = child(root, "PS3_GAME");
-            usr = game == null ? null : child(game, "USRDIR");
-            eboot = usr == null ? null : child(usr, "EBOOT.elf");
-        }
-        if (eboot == null) {
-            logView.setText(getString(R.string.game_missing) + "\n" + gameRoot() + "\n" + listing(gameRoot(), "  ", 2));
+        File eboot = eboot();
+        if (root == null || eboot == null) {
+            boolean locked = gameRoot().isDirectory() && gameRoot().listFiles() == null;   // made over USB: Android keeps it from the app
+            logView.setText(getString(locked ? R.string.game_locked : R.string.game_missing) + "\n" + gameRoot() + "\n" + listing(gameRoot(), "  ", 2));
             return;
         }
         writeSettings();
@@ -668,16 +714,13 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
     private void importCore(Uri uri) {
         new Thread(() -> {
             String message = null;
-            try (InputStream in = getContentResolver().openInputStream(uri);
-                 OutputStream out = new FileOutputStream(coreFile())) {
-                byte[] buffer = new byte[1 << 20];
-                int n;
-                while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                GameImport.core(in, coreFile(), coreElf(), getExternalFilesDir(null));
             } catch (java.io.IOException | RuntimeException e) {
                 message = "import: " + e;
             }
             final String shown = message;
-            handler.post(() -> { showCore(); if (shown != null) logView.setText(shown); });
+            handler.post(() -> { showCore(); showGame(); if (shown != null) logView.setText(shown); });
         }).start();
     }
 
@@ -723,18 +766,8 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
             exportSave(data.getData());
             return;
         }
-        if (request != PICK_ISO || result != RESULT_OK || data == null || data.getData() == null) return;
-        Uri uri = data.getData();
-        try {
-            getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        } catch (RuntimeException ignored) {
-            // Some providers do not offer persistable grants; the choice still works for this session.
-        }
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_ISO, uri.toString()).apply();
-        showIso(uri.toString());
-        if (!trpExtra().isFile()) new Thread(() -> {   // trophy names and icons come from the disc image when it is plain ISO
-            if (TrophyInfo.extractFromIso(getContentResolver(), uri, trpExtra())) trophyInfo.reset();
-        }).start();
+        if (request == PICK_GAME && result == RESULT_OK && data != null && data.getData() != null) importGame(data.getData(), false);
+        if (request == PICK_ISO && result == RESULT_OK && data != null && data.getData() != null) importGame(data.getData(), true);
     }
 
     private static int mask(int keyCode) {
@@ -877,7 +910,7 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
             // The player's own title picture (game/PS3_GAME/PIC1.PNG) when the game is installed; otherwise the app's original art.
             try {
                 java.io.File base = c.getExternalFilesDir(null);
-                java.io.File pic = base == null ? null : new java.io.File(base, "game/PS3_GAME/PIC1.PNG");
+                java.io.File pic = base == null ? null : new java.io.File(gameRoot(base), "PS3_GAME/PIC1.PNG");
                 if (pic != null && pic.isFile()) {
                     android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
                     o.inSampleSize = 2;   // 1920x1080 -> 960x540 is plenty for this panel

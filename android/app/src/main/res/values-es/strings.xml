@@ -1,8 +1,5 @@
 <resources>
     <string name="app_name">Disgaea D2 (Android)</string>
-    <string name="choose_iso">Elegir ISO</string>
-    <string name="no_iso">Ninguna ISO seleccionada</string>
-    <string name="iso_selected">ISO: %1$s</string>
     <string name="second_title">Mapa de comandos</string>
     <string name="second_commands">Cruceta / palanca izquierda: mover\nA (cruz): confirmar\nB (círculo): volver\nX (cuadrado) / Y (triángulo)\nL1 / R1, L2 / R2\nStart / Select</string>
     <string name="status_input">Entrada: %1$s</string>
@@ -146,4 +143,18 @@
     <string name="gpu_driver_none_selected">No hay ningún controlador personalizado seleccionado.</string>
     <string name="perf_on">Rendimiento máximo: activado</string>
     <string name="perf_off">Rendimiento máximo: desactivado</string>
+    <string name="choose_game">Elegir juego</string>
+    <string name="no_game">Juego: aún no copiado</string>
+    <string name="game_ready">Juego: listo</string>
+    <string name="game_copying">Copiando el juego: %1$d%% (%2$d de %3$d MB)</string>
+    <string name="game_copying_wait">Copiando el juego…</string>
+    <string name="game_copied">Juego copiado. Ya puedes borrar la carpeta original del dispositivo.</string>
+    <string name="game_not_there">No se encontró PS3_GAME en esa carpeta. Elige la carpeta del juego (la que tiene PS3_GAME).</string>
+    <string name="game_no_space">No hay espacio libre para copiar el juego.</string>
+    <string name="game_copy_failed">No se pudo copiar el juego: %1$s</string>
+    <string name="game_locked">Android no permite que la app lea una carpeta copiada por USB a Android/data. Copia el juego a Download y usa Elegir juego.</string>
+    <string name="choose_game_iso">Imagen del disco (ISO)</string>
+    <string name="choose_game_folder">Carpeta del juego</string>
+    <string name="game_needs_package">Juego copiado. Ahora usa Elegir núcleo con el .zip creado por el launcher</string>
+    <string name="game_unreadable">No se puede leer esta copia del juego. Si es una ISO, puede estar cifrada: usa una descifrada o la carpeta del juego.</string>
 </resources>
