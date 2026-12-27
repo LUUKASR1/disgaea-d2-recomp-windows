@@ -1917,8 +1917,10 @@ static void native_fill(D2NativePage& p)
             N("Tamanho da janela do jogo．", "Size of the game window．"), !cfg.fullscreen);
         add(A_OUTRES, N("Resolução", "Resolution"), size(effective_out_w(), effective_out_h()), later);
         add(A_SCALE, N("Resolução Interna", "Internal Resolution"), std::to_string(effective_pct()) + "％", later);
-        const int up = effective_upscaler();
-        add(A_UPSCALER, N("Ampliação", "Upscaler"), up == 1 ? "FSR 1" : up == 2 ? N("Pixel Perfeito", "Pixel Perfect") : "Normal", later);
+        {
+            const int up = effective_upscaler();
+            add(A_UPSCALER, N("Ampliação", "Upscaler"), up == 1 ? "FSR 1" : up == 2 ? N("Pixel Perfeito", "Pixel Perfect") : "Normal", later);
+        }
         {
             const char* const fits[3] = {N("Ajustar", "Fit"), N("Esticar", "Stretch"), N("Preencher", "Fill")};
             add(A_FIT, "Picture Fit", fits[cfg.picture_fit % 3u],
