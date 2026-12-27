@@ -22,7 +22,7 @@
 |:---:|:---:|
 | ![Trophies Before](https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/v1.0.64/docs/images/1.0.64/native-trophies-before.jpg) | ![Trophies After](https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/v1.0.64/docs/images/1.0.64/native-trophies-after.jpg) |
 
-*(Interactive draggable comparison slider page: `docs/compare.html`.)*
+*(Interactive draggable comparison slider: [luukasr1.github.io/disgaea-d2-recomp-windows/compare.html](https://luukasr1.github.io/disgaea-d2-recomp-windows/compare.html))*
 
 ### 🚀 Android 1.0 Stable Highlights (versionCode 28)
 - **Performance (AYN Odin 2 Portal, US BLUS31313 1.40):**

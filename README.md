@@ -82,7 +82,7 @@ Windows saves and settings live in `%LOCALAPPDATA%\DisgaeaD2Recomp-Graphics-Prev
 
 **Animated Comparison 1 — Android Launcher (v1.0.63 → Android 1.0 Stable)**
 
-<p align="center"><img alt="Launcher Before vs After animated comparison" src="docs/images/1.0.64/compare-launcher.gif" width="760"><br><sub>Auto-playing wipe comparison · <a href="docs/compare.html">Interactive draggable slider (<code>docs/compare.html</code>)</a></sub></p>
+<p align="center"><img alt="Launcher Before vs After animated comparison" src="docs/images/1.0.64/compare-launcher.gif" width="760"><br><sub>Auto-playing wipe comparison · <a href="https://luukasr1.github.io/disgaea-d2-recomp-windows/compare.html">Open interactive draggable slider →</a></sub></p>
 
 | Before (v1.0.63) | After (Android 1.0 Stable) |
 |:---:|:---:|
