@@ -49,6 +49,9 @@ jobs:
           if-no-files-found: error
       - name: Build source-only launcher
         run: python tools/package_launcher.py
+      - name: Include RecompLauncher manifest next to executable
+        shell: pwsh
+        run: Copy-Item recomplauncher.json dist/DisgaeaD2Launcher/recomplauncher.json -Force
       - name: Test bundled interpreter and dependencies
         timeout-minutes: 12
         shell: pwsh

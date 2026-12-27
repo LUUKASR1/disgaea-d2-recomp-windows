@@ -62,6 +62,7 @@ english.OpenLauncher=Open DisgaeaD2Launcher
 Name: "desktopicon"; Description: "{cm:DesktopShortcut}"; GroupDescription: "{cm:Shortcuts}"; Flags: unchecked
 
 [Files]
+Source: "..\recomplauncher.json"; DestDir: "{app}"; Flags: ignoreversion
 #ifdef OfficialRelease
 Source: "..\dist\DisgaeaD2Launcher.exe"; DestDir: "{app}"; Flags: ignoreversion
 #else
