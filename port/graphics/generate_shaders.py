@@ -31,7 +31,14 @@ void FsrRcasInputF(inout AF1 r,inout AF1 g,inout AF1 b) {}
 if(any(p.xy>=outputSize))return; AF1 r,g,b; FsrRcasF(r,g,b,p.xy,con0); dst[p.xy]=float4(r,g,b,1);
 }''')
 bilinear = common+'''[numthreads(8,8,1)] void main(uint3 p:SV_DispatchThreadID) {
-if(any(p.xy>=outputSize))return; dst[p.xy]=src.SampleLevel(clampSampler,(float2(p.xy)+0.5)/float2(outputSize),0);
+if(any(p.xy>=outputSize))return;
+float2 uv=(float2(p.xy)+0.5)/float2(outputSize);
+if(unused.x!=0){
+float4 r=asfloat(con0);
+uv=uv*r.xy+r.zw;
+if(any(uv<0.0)||any(uv>1.0)){dst[p.xy]=float4(0,0,0,1);return;}
+}
+dst[p.xy]=src.SampleLevel(clampSampler,uv,0);
 }'''
 output.write_text('#pragma once\n'+''.join('static const char '+name+'[]=R"D2SHADER('+text+')D2SHADER";\n'
     for name,text in [('d2_easu',easu),('d2_rcas',rcas),('d2_bilinear',bilinear)]), encoding='utf-8')

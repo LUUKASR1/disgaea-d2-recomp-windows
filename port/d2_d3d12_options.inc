@@ -14,6 +14,7 @@ extern "C" void ps3_pad_set_aux(unsigned buttons, unsigned sticks); /* CELL_PAD_
 extern "C" void d2_restart_with_api(int api);
 extern "C" void d2_graphics_set_post(const float* values, int enabled);
 extern "C" void d2_graphics_set_fps_cap(unsigned cap);
+extern "C" void d2_graphics_set_picture_fit(unsigned mode);
 extern "C" void d2_texture_set_dump(int on);
 extern "C" void d2_graphics_set_outline(int level);
 extern "C" void d2_graphics_set_hdr(int level);
@@ -63,7 +64,7 @@ constexpr int kShotKey = 14;
 constexpr int kRows = 10;
 constexpr int kMaxHits = 48;
 constexpr int A_KEY0 = 200;
-enum Act { A_NONE = -1, A_MODE, A_WINSIZE, A_VSYNC, A_FPSCAP, A_LANG, A_API, A_RESET, A_CLOSE, A_KEYS_RESET, A_FPS, A_SHARPEN, A_SCAN, A_MASK, A_VIGNETTE, A_VIVID, A_AA, A_OUTRES, A_SCALE, A_UPSCALER, A_RESTART, A_TEXDUMP, A_OUTLINE, A_HDR, A_PAUSE, A_MOUSE, A_FPS_POS, A_BUTTONS, A_TAB0 = 100 };
+enum Act { A_NONE = -1, A_MODE, A_WINSIZE, A_VSYNC, A_FPSCAP, A_FIT, A_LANG, A_API, A_RESET, A_CLOSE, A_KEYS_RESET, A_FPS, A_SHARPEN, A_SCAN, A_MASK, A_VIGNETTE, A_VIVID, A_AA, A_OUTRES, A_SCALE, A_UPSCALER, A_RESTART, A_TEXDUMP, A_OUTLINE, A_HDR, A_PAUSE, A_MOUSE, A_FPS_POS, A_BUTTONS, A_TAB0 = 100 };
 constexpr int kTabs = 6; // 0 video, 1 filters, 2 controls, 3 system, 4 cheats, 5 characters
 /* Cheats / characters tab actions (>= 300 so they never clash with the key-listening range 200..214). */
 constexpr int A_CH_TOG0 = 300, A_CH_EXP = 304, A_CH_OFF = 305, A_CH_PRESET = 306, A_CH_LOCK = 307, A_CH_UNIT = 308, A_CH_PAGE = 309, A_TR_TEST_OK = 310, A_TR_TEST_BLK = 311,
@@ -75,9 +76,9 @@ constexpr int kResH[] = {540, 720, 900, 1080, 1440};
 constexpr int kResCount = 5;
 // Output (swap chain) sizes and internal resolution percentages: they apply when the game starts (the swap chain and the
 // scene textures are created once), so changing them marks a restart as pending.
-constexpr int kOutW[] = {1280, 1600, 1920, 2560, 3840};
-constexpr int kOutH[] = {720, 900, 1080, 1440, 2160};
-constexpr int kOutCount = 5;
+constexpr int kOutW[] = {1280, 1600, 1920, 1920, 2560, 2560, 2560, 3440, 3840};
+constexpr int kOutH[] = {720, 900, 1080, 1200, 1080, 1440, 1600, 1440, 2160};
+constexpr int kOutCount = 9;
 constexpr int kScalePct[] = {50, 75, 100, 150, 200};
 constexpr int kScaleCount = 5;
 
@@ -90,6 +91,7 @@ struct Config {
     bool texdump = false; // save every texture the game loads as PNG (texture pack)
     int out_idx = -1, scale_pct = -1, fsr = -1; // -1: not chosen in the game (fsr: 0 bilinear, 1 FSR1, 2 pixel perfect)
     unsigned fps_cap = 0; // 0: display/uncapped, 30, 60, 120
+    unsigned picture_fit = 0; // 0: fit 16:9, 1: stretch, 2: fill (crop)
     unsigned menu_page = 0; // last tab open in F1
     bool mouse = true; // the mouse plays the game (d2_mouse.h)
     unsigned pause_focus = 1; // pause the game while its window is not in front
@@ -130,7 +132,7 @@ static bool is_known_key(const std::string& key)
 {
     if (key == "fullscreen" || key == "vsync" || key == "width" || key == "height" || key == "lang" || key == "showfps" || key == "fpspos" || key == "buttons" || key == "texdump" || key == "outline" || key == "hdr" || key == "pause_focus" || key == "mouse" || key == "trophy_lock" || key == "menu_page" || key == "sharpen" ||
         key == "scanlines" || key == "crtmask" || key == "vignette" || key == "vivid" || key == "aa" || key == "d3_out" || key == "d3_scale" ||
-        key == "d3_fsr" || key == "fpscap")
+        key == "d3_fsr" || key == "fpscap" || key == "fit")
         return true;
     if (key.rfind("key", 0) == 0 && key.size() > 3) {
         for (size_t i = 3; i < key.size(); i++)
@@ -169,6 +171,7 @@ static void load_config()
             else if (key == "d3_scale" && value >= 25 && value <= 400) cfg.scale_pct = (int)value;
             else if (key == "d3_fsr" && value >= 0 && value <= 2) cfg.fsr = (int)value;
             else if (key == "fpscap" && (value == 0 || value == 30 || value == 60 || value == 120)) cfg.fps_cap = (unsigned)value;
+            else if (key == "fit" && value >= 0 && value <= 2) cfg.picture_fit = (unsigned)value;
             else if (key == "sharpen" && value >= 0 && value <= 3) cfg.sharpen = (unsigned)value;
             else if (key == "scanlines" && value >= 0 && value <= 3) cfg.scanlines = (unsigned)value;
             else if (key == "crtmask" && value >= 0 && value <= 3) cfg.crt_mask = (unsigned)value;
@@ -217,6 +220,7 @@ static void save_config()
     if (cfg.scale_pct >= 0) text += "d3_scale=" + std::to_string(cfg.scale_pct) + "\n";
     if (cfg.fsr >= 0) text += "d3_fsr=" + std::to_string(cfg.fsr) + "\n";
     text += "fpscap=" + std::to_string(cfg.fps_cap) + "\n";
+    text += "fit=" + std::to_string(cfg.picture_fit) + "\n";
     text += "sharpen=" + std::to_string(cfg.sharpen) + "\nscanlines=" + std::to_string(cfg.scanlines) + "\ncrtmask=" + std::to_string(cfg.crt_mask) +
             "\nvignette=" + std::to_string(cfg.vignette) + "\nvivid=" + std::to_string(cfg.vivid) + "\naa=" + std::to_string(cfg.aa) + "\n";
     for (int i = 0; i < kKeys; i++) text += "key" + std::to_string(i) + "=" + std::to_string(cfg.keys[i]) + "\n";
@@ -277,6 +281,7 @@ static void prepare()
         fprintf(stderr, "[d3d12][ui] start options: output %ux%u, internal %d%%, upscaler %s\n", ow, oh, pct, up_env);
     }
     d2_graphics_set_fps_cap(cfg.fps_cap);
+    d2_graphics_set_picture_fit(cfg.picture_fit);
     d2_trophy_lock_set(cfg.trophy_lock ? 1 : 0);
     if (!getenv("D2_POST_FILTERS")) _putenv_s("D2_POST_FILTERS", "1");
     if (cfg.hdr && !getenv("D2_HDR")) _putenv_s("D2_HDR", "1");
@@ -745,10 +750,17 @@ static void activate(int act, int dir)
         d2_graphics_set_fps_cap(cfg.fps_cap);
         break;
     }
+    case A_FIT:
+        cfg.picture_fit = (cfg.picture_fit + 3u + (dir < 0 ? 2u : 1u)) % 3u;
+        d2_graphics_set_picture_fit(cfg.picture_fit);
+        break;
     case A_OUTRES: {
-        int cur = 1;
-        for (int i = 0; i < kOutCount; i++)
-            if ((unsigned)kOutH[i] <= effective_out_h()) cur = i;
+        int cur = cfg.out_idx >= 0 ? cfg.out_idx : 0;
+        if (cfg.out_idx < 0) {
+            const unsigned ow = effective_out_w(), oh = effective_out_h();
+            for (int i = 0; i < kOutCount; i++)
+                if ((unsigned)kOutW[i] == ow && (unsigned)kOutH[i] == oh) cur = i;
+        }
         cfg.out_idx = (cur + dir + kOutCount) % kOutCount;
         restart_pending = true;
         break;
@@ -972,6 +984,10 @@ static void layout_rows(Row* rows, std::string& hint)
             if (cfg.fps_cap == 0) snprintf(cap_txt, sizeof cap_txt, "« %s »", L("Tela", "Display"));
             else snprintf(cap_txt, sizeof cap_txt, "« %u FPS »", cfg.fps_cap);
             rows[5] = Row{A_FPSCAP, L("Trava de FPS", "Frame limit"), cap_txt, true, false};
+        }
+        {
+            const char* const fits[3] = {L("« Ajustar (16:9) »", "« Fit (16:9) »"), L("« Esticar »", "« Stretch »"), L("« Preencher »", "« Fill (Crop) »")};
+            rows[6] = Row{A_FIT, "Picture Fit", fits[cfg.picture_fit % 3u], true, false};
         }
         rows[2] = Row{A_TR_TEST_OK, L("Testar aviso: troféu conquistado", "Test pop-up: trophy earned"), "", true, true};
         rows[3] = Row{A_TR_TEST_BLK, L("Testar aviso: troféu bloqueado", "Test pop-up: trophy blocked"), "", true, true};
@@ -1903,6 +1919,11 @@ static void native_fill(D2NativePage& p)
         add(A_SCALE, N("Resolução Interna", "Internal Resolution"), std::to_string(effective_pct()) + "％", later);
         const int up = effective_upscaler();
         add(A_UPSCALER, N("Ampliação", "Upscaler"), up == 1 ? "FSR 1" : up == 2 ? N("Pixel Perfeito", "Pixel Perfect") : "Normal", later);
+        {
+            const char* const fits[3] = {N("Ajustar", "Fit"), N("Esticar", "Stretch"), N("Preencher", "Fill")};
+            add(A_FIT, "Picture Fit", fits[cfg.picture_fit % 3u],
+                N("Ajustar proporção 16：9， esticar ou preencher (16：10 ／ 21：9)．", "Fit 16：9， stretch or fill (great for 16：10 ／ 21：9)．"));
+        }
         add(A_VSYNC, "VSync", on(cfg.vsync), later);
         {
             char cap_txt[24];

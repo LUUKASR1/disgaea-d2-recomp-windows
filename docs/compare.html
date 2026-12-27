@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Disgaea D2 Recomp v1.0.64 — Android 1.0 Stable Comparison</title>
+<title>Disgaea D2 Recomp — Interactive Comparison (Windows &amp; Android)</title>
 <style>
   :root {
     --bg: #0b0d14;
@@ -25,7 +25,28 @@
   }
   .wrap { max-width: 1040px; margin: 0 auto; }
   h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: 0.3px; }
-  p.sub { margin: 0 0 28px; color: var(--muted); font-size: 14px; }
+  p.sub { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
+  .filters {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+  }
+  .filters button {
+    background: #1a1e2b;
+    color: var(--text);
+    border: 1px solid #596173;
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .filters button.active {
+    background: linear-gradient(#c83246, #7c1828);
+    border-color: var(--gold-bright);
+  }
   .card {
     background: var(--panel);
     border: 1.5px solid #6c7484;
@@ -34,12 +55,25 @@
     margin-bottom: 28px;
     box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
   }
+  .card.hidden { display: none; }
   .card h2 {
     margin: 0 0 4px;
     font-size: 17px;
     color: var(--gold-bright);
   }
-  .card .desc { margin: 0 0 14px; font-size: 13px; color: var(--muted); }
+  .tag {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 99px;
+    margin-right: 8px;
+    vertical-align: middle;
+    letter-spacing: 0.4px;
+  }
+  .tag.win { background: rgba(0, 120, 212, 0.25); color: #7cc4ff; border: 1px solid #2b88d8; }
+  .tag.and { background: rgba(61, 220, 132, 0.2); color: #7ee8ab; border: 1px solid #3ddc84; }
+  .card .desc { margin: 4px 0 14px; font-size: 13px; color: var(--muted); }
   .compare {
     position: relative;
     width: 100%;
@@ -52,6 +86,8 @@
     cursor: ew-resize;
     background: #000;
   }
+  .compare.win-l { aspect-ratio: 1040 / 640; }
+  .compare.win-t { aspect-ratio: 1040 / 680; }
   .compare img {
     position: absolute;
     inset: 0;
@@ -61,9 +97,7 @@
     pointer-events: none;
     display: block;
   }
-  .compare .after {
-    clip-path: inset(0 50% 0 0);
-  }
+  .compare .after { clip-path: inset(0 50% 0 0); }
   .handle {
     position: absolute;
     top: 0;
@@ -124,11 +158,17 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Disgaea D2 Recomp v1.0.64 — Android 1.0 Stable Comparison</h1>
-  <p class="sub">Drag each gold divider left or right to compare before and after (mouse &amp; touch). <a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows">Back to GitHub →</a></p>
+  <h1>Disgaea D2 Recomp — Interactive Comparison</h1>
+  <p class="sub">Drag each gold divider left or right to compare (mouse &amp; touch). <a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows">Back to GitHub →</a></p>
 
-  <section class="card">
-    <h2>1. Android Launcher — Before vs After</h2>
+  <div class="filters">
+    <button class="active" data-filter="all">All</button>
+    <button data-filter="android">Android 1.0 Stable</button>
+    <button data-filter="windows">Windows (DX12)</button>
+  </div>
+
+  <section class="card" data-platform="android">
+    <h2><span class="tag and">ANDROID</span>Launcher — Before vs After</h2>
     <p class="desc">Plain sidebar launcher (v1.0.63) vs Disgaea D2 gothic obsidian theme with user-supplied artwork, external resolution, 3-mode scaling, picture fit, frame limit, and full gamepad navigation (Android 1.0 Stable).</p>
     <div class="compare" data-start="55">
       <img src="images/1.0.64/launcher-settings-before.jpg" alt="Before v1.0.63 launcher">
@@ -139,8 +179,8 @@
     </div>
   </section>
 
-  <section class="card">
-    <h2>2. Native In-Game Trophies Tab — Before vs After</h2>
+  <section class="card" data-platform="android">
+    <h2><span class="tag and">ANDROID</span>Native In-Game Trophies Tab — Before vs After</h2>
     <p class="desc">4 FPS stutter with text-only list vs smooth 59 FPS (fast single-buffer + cached TROPHY.TRP) with a live gothic Trophy Preview Card on the right side.</p>
     <div class="compare" data-start="50">
       <img src="images/1.0.64/native-trophies-before.jpg" alt="Before text-only trophies at 4 FPS">
@@ -151,8 +191,32 @@
     </div>
   </section>
 
-  <section class="card">
-    <h2>More Screenshots (AYN Odin 2 Portal — US BLUS31313 1.40)</h2>
+  <section class="card" data-platform="windows">
+    <h2><span class="tag win">WINDOWS</span>Glass Launcher — Dark vs Light Theme</h2>
+    <p class="desc">Windows DirectX 12 glass launcher with switchable Dark and Light themes, Pixel Perfect / AMD FSR 1.0 / Bilinear scaling, Picture Fit (16:9 / Stretch / Fill for 16:10 &amp; 21:9), and Frame Limit (Display / 30 / 60 / 120 FPS).</p>
+    <div class="compare win-l" data-start="50">
+      <img src="images/1.0.64/win-launcher-light.jpg" alt="Windows launcher light theme">
+      <img class="after" src="images/1.0.64/win-launcher-dark.jpg" alt="Windows launcher dark theme">
+      <div class="handle"></div>
+      <span class="badge after-b">DARK THEME</span>
+      <span class="badge before-b">LIGHT THEME</span>
+    </div>
+  </section>
+
+  <section class="card" data-platform="windows">
+    <h2><span class="tag win">WINDOWS</span>Trophy Gallery — Dark vs Light Theme</h2>
+    <p class="desc">Windows Trophy Gallery tab with original icons, platinum progress bar, grade counts, and instant Dark / Light theme switching.</p>
+    <div class="compare win-t" data-start="50">
+      <img src="images/1.0.64/win-trophies-light.jpg" alt="Windows trophy gallery light theme">
+      <img class="after" src="images/1.0.64/win-trophies-dark.jpg" alt="Windows trophy gallery dark theme">
+      <div class="handle"></div>
+      <span class="badge after-b">DARK THEME</span>
+      <span class="badge before-b">LIGHT THEME</span>
+    </div>
+  </section>
+
+  <section class="card" data-platform="android">
+    <h2><span class="tag and">ANDROID</span>More Screenshots (AYN Odin 2 Portal — US BLUS31313 1.40)</h2>
     <div class="grid">
       <div class="shot"><img src="images/1.0.64/launcher-home.jpg" alt="Home showcase"><span>Android 1.0 Home showcase · trophy strip &amp; gold focus</span></div>
       <div class="shot"><img src="images/1.0.64/launcher-trophies.jpg" alt="Trophy gallery"><span>Trophy gallery · platinum progress, grades &amp; filters</span></div>
@@ -182,6 +246,17 @@ document.querySelectorAll('.compare').forEach(box => {
   box.addEventListener('pointermove', e => { if (dragging) move(e.clientX); });
   box.addEventListener('pointerup', () => { dragging = false; });
   box.addEventListener('pointercancel', () => { dragging = false; });
+});
+
+document.querySelectorAll('.filters button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.filters button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const f = btn.dataset.filter;
+    document.querySelectorAll('.card[data-platform]').forEach(card => {
+      card.classList.toggle('hidden', f !== 'all' && card.dataset.platform !== f);
+    });
+  });
 });
 </script>
 </body>

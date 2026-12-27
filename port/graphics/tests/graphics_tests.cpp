@@ -29,15 +29,20 @@ int main(){try{
     HWND window=CreateWindowExW(0,L"STATIC",L"D2 graphics test",WS_OVERLAPPEDWINDOW,0,0,1280,720,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
     require(window!=nullptr,"Hidden test window");
     _putenv_s("D2_MAX_REFRESH","0");d2_display_start(window);
-    const struct {const char* rw;const char* rh;const char* ow;const char* oh;const char* mode;} cases[]={
-        {"1280","720","1280","720","native"},
-        {"1600","900","1600","900","native"},
-        {"640","360","1280","720","native"},
-        {"640","360","1280","720","fsr1"}};
+    const struct {const char* rw;const char* rh;const char* ow;const char* oh;const char* mode;int fit;} cases[]={
+        {"1280","720","1280","720","native",0},
+        {"1600","900","1600","900","native",0},
+        {"640","360","1280","720","native",0},
+        {"640","360","1280","720","fsr1",0},
+        {"640","360","1280","720","pixel",0},
+        {"1280","720","1280","800","native",0},
+        {"1280","720","1280","800","native",1},
+        {"1280","720","1280","800","native",2}};
     for(auto c:cases){
         _putenv_s("D2_RENDER_WIDTH",c.rw);_putenv_s("D2_RENDER_HEIGHT",c.rh);
         _putenv_s("D2_OUTPUT_WIDTH",c.ow);_putenv_s("D2_OUTPUT_HEIGHT",c.oh);
-        _putenv_s("D2_UPSCALER",c.mode);require(d2_graphics_configure(1280,720)==0,"Configure graphics");
+        _putenv_s("D2_UPSCALER",c.mode);d2_graphics_set_picture_fit((uint32_t)c.fit);
+        require(d2_graphics_configure(1280,720)==0,"Configure graphics");
         require(d2_graphics_render_width()==(UINT)atoi(c.rw)&&d2_graphics_render_height()==(UINT)atoi(c.rh)&&
                 d2_graphics_output_width()==(UINT)atoi(c.ow)&&d2_graphics_output_height()==(UINT)atoi(c.oh),"Requested dimensions actually active");
         DXGI_SWAP_CHAIN_DESC1 sd{};sd.Width=d2_graphics_output_width();sd.Height=d2_graphics_output_height();sd.Format=DXGI_FORMAT_R8G8B8A8_UNORM;
@@ -77,7 +82,9 @@ int main(){try{
             ok(list->Close());queue->ExecuteCommandLists(1,lists);wait();
             unsigned char* data=nullptr;D3D12_RANGE range{0,static_cast<SIZE_T>(bytes)};ok(readback->Map(0,&range,reinterpret_cast<void**>(&data)));
             for(UINT y:{0u,sd.Height/2,sd.Height-1})for(UINT x:{0u,sd.Width/2,sd.Width-1})for(UINT component=0;component<4;component++){
-                int actual=data[y*footprint.Footprint.RowPitch+x*4+component];int expected=(int)std::round(color[component]*255.0f);
+                int actual=data[y*footprint.Footprint.RowPitch+x*4+component];
+                bool bar=(c.fit==0&&c.oh[0]=='8'&&(y==0u||y==sd.Height-1));
+                int expected=(bar&&component<3)?0:(bar?255:(int)std::round(color[component]*255.0f));
                 require(std::abs(actual-expected)<=3,"GPU color/edge preservation or stale frame");
             }
             readback->Unmap(0,nullptr);
@@ -85,7 +92,7 @@ int main(){try{
         require(d2_display_present(swap.p,0)==0,"VRR-capable presentation");
         require(d2_display_present(swap.p,1)==0,"VSync must suppress tearing flag");
         _putenv_s("D2_VRR","0");require(d2_display_present(swap.p,0)==0,"Disabled VRR presentation");
-        wait();d2_graphics_shutdown();std::printf("PASS raster=%sx%s output=%sx%s mode=%s, 3 GPU frames\n",c.rw,c.rh,c.ow,c.oh,c.mode);
+        wait();d2_graphics_shutdown();std::printf("PASS raster=%sx%s output=%sx%s mode=%s fit=%d, 3 GPU frames\n",c.rw,c.rh,c.ow,c.oh,c.mode,c.fit);
         // A flip-model chain must be destroyed before creating another on this HWND.
         DestroyWindow(window);window=CreateWindowExW(0,L"STATIC",L"D2 graphics test",WS_OVERLAPPEDWINDOW,0,0,1280,720,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
     }

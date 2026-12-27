@@ -37,7 +37,23 @@ template<class T> struct Ref {
 };
 struct Config {UINT gw=1280,gh=720,rw=1280,rh=720,ow=1280,oh=720;bool active=false,fsr=false,pixel=false,post=false,hdr=false;float sharpness=0.2f;} cfg;
 std::atomic<uint32_t> fps_cap{0};
+std::atomic<uint32_t> picture_fit{0}; // 0 = fit 16:9, 1 = stretch, 2 = fill (crop)
 extern "C" void d2_graphics_set_fps_cap(uint32_t cap){fps_cap.store(cap==30||cap==60||cap==120?cap:0u,std::memory_order_release);}
+extern "C" void d2_graphics_set_picture_fit(uint32_t mode){picture_fit.store(mode<=2u?mode:0u,std::memory_order_release);}
+static bool compute_fit_rect(UINT ow,UINT oh,UINT gw,UINT gh,uint32_t mode,float out_rect[4]){
+    if(mode==1u||!ow||!oh||!gw||!gh)return false;
+    const float da=static_cast<float>(ow)/static_cast<float>(oh);
+    const float ga=static_cast<float>(gw)/static_cast<float>(gh);
+    if(std::fabs(da-ga)<0.02f)return false;
+    float sx=1.0f,sy=1.0f;
+    if(mode==0u){
+        if(da>ga)sx=da/ga;else sy=ga/da;
+    }else{
+        if(da>ga)sy=ga/da;else sx=da/ga;
+    }
+    out_rect[0]=sx;out_rect[1]=sy;out_rect[2]=(1.0f-sx)*0.5f;out_rect[3]=(1.0f-sy)*0.5f;
+    return true;
+}
 // Image filters of the in-game options panel (FXAA, sharpen, scanlines, CRT mask, vignette, vivid colours), set from the UI thread.
 float post_values[8]={};std::atomic<int> post_enabled{0};
 // HDR (scRGB FP16 swap chain): level 0..3 = how far highlights are expanded; paper/peak come from the display.
@@ -685,6 +701,7 @@ extern "C" int d2_graphics_configure(UINT w,UINT h){
         cfg.fsr=mode&&std::strcmp(mode,"fsr1")==0;
         cfg.pixel=mode&&std::strcmp(mode,"pixel")==0;
         if(const char* fc=std::getenv("D2_FPS_CAP");fc&&*fc)d2_graphics_set_fps_cap(static_cast<uint32_t>(std::atoi(fc)));
+        if(const char* fm=std::getenv("D2_PICTURE_FIT");fm&&*fm)d2_graphics_set_picture_fit(static_cast<uint32_t>(std::atoi(fm)));
         if(cfg.fsr&&(cfg.rw>cfg.ow||cfg.rh>cfg.oh))throw std::runtime_error("FSR 1 requires render size <= output size");
         const char* sharp=std::getenv("D2_FSR_SHARPNESS");
         if(sharp){char* end=nullptr;cfg.sharpness=std::strtof(sharp,&end);if(*end||!std::isfinite(cfg.sharpness)||cfg.sharpness<0||cfg.sharpness>1)throw std::runtime_error("Invalid FSR sharpness");}
@@ -747,11 +764,12 @@ extern "C" int d2_graphics_start(void* device,void* queue,void* swapchain){
         }
         checked(gpu->device->CreateCommandList(0,D3D12_COMMAND_LIST_TYPE_DIRECT,gpu->allocator[0].p,nullptr,IID_ID3D12GraphicsCommandList,reinterpret_cast<void**>(gpu->commands.put())),"Graphics command list");
         checked(gpu->commands->Close(),"Close graphics command list");
-        const bool scaling=cfg.fsr||cfg.pixel||cfg.rw!=cfg.ow||cfg.rh!=cfg.oh;
+        const bool aspect_diff=std::fabs(static_cast<float>(cfg.ow)/static_cast<float>(cfg.oh)-static_cast<float>(cfg.gw)/static_cast<float>(cfg.gh))>=0.02f;
+        const bool scaling=cfg.fsr||cfg.pixel||cfg.rw!=cfg.ow||cfg.rh!=cfg.oh||aspect_diff;
         if(cfg.hdr){try{hdr_setup(swap);}catch(const std::exception& e){std::fprintf(stderr,"[D2HDR] %s; showing as SDR\n",e.what());hdr_display=false;hdr_paper_scale=1.0f;}}
         if(!scaling&&!cfg.post&&!cfg.hdr)return 0;
         if(scaling)texture(gpu->final.put(),cfg.ow,cfg.oh,D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
-        if(cfg.fsr)texture(gpu->middle.put(),cfg.ow,cfg.oh,D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+        if(cfg.fsr||aspect_diff)texture(gpu->middle.put(),cfg.ow,cfg.oh,D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
         if(cfg.post)texture(gpu->post.put(),cfg.ow,cfg.oh,D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
         if(cfg.hdr)texture(gpu->hdrbuf.put(),cfg.ow,cfg.oh,D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,DXGI_FORMAT_R16G16B16A16_FLOAT);
         D3D12_DESCRIPTOR_HEAP_DESC hd{};hd.Type=D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;hd.NumDescriptors=24;hd.Flags=D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
@@ -767,7 +785,7 @@ extern "C" int d2_graphics_start(void* device,void* queue,void* swapchain){
         D3D12_ROOT_SIGNATURE_DESC rd{};rd.NumParameters=2;rd.pParameters=params;rd.NumStaticSamplers=1;rd.pStaticSamplers=&sampler;
         Ref<ID3DBlob> blob,error;checked(D3D12SerializeRootSignature(&rd,D3D_ROOT_SIGNATURE_VERSION_1,blob.put(),error.put()),"Graphics root signature");
         checked(gpu->device->CreateRootSignature(0,blob->GetBufferPointer(),blob->GetBufferSize(),IID_ID3D12RootSignature,reinterpret_cast<void**>(gpu->root.put())),"Graphics root signature object");
-        if(cfg.fsr){pipeline(d2_easu,gpu->easu);pipeline(d2_rcas,gpu->rcas);}else if(scaling)pipeline(d2_bilinear,gpu->bilinear);
+        if(cfg.fsr){pipeline(d2_easu,gpu->easu);pipeline(d2_rcas,gpu->rcas);if(aspect_diff)pipeline(d2_bilinear,gpu->bilinear);}else if(scaling)pipeline(d2_bilinear,gpu->bilinear);
         if(cfg.post)pipeline(d2_post_cs,gpu->filters);
         if(cfg.hdr)pipeline(d2_hdr_cs,gpu->hdr);
         return 0;
@@ -777,7 +795,7 @@ extern "C" int d2_graphics_scene(UINT frame,void** resource){
     if(!cfg.active)return 0;
     try{if(!gpu||frame>=2||!resource)throw std::runtime_error("Invalid graphics scene");
         auto** out=reinterpret_cast<ID3D12Resource**>(resource);texture(out,cfg.rw,cfg.rh,D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET);
-        if(gpu->heap.p){if(cfg.fsr){descriptors(frame*6,*out,gpu->middle.p);descriptors(frame*6+2,gpu->middle.p,gpu->final.p);}else if(gpu->final.p)descriptors(frame*6+4,*out,gpu->final.p);}
+        if(gpu->heap.p){if(cfg.fsr){descriptors(frame*6,*out,gpu->middle.p);descriptors(frame*6+2,gpu->middle.p,gpu->final.p);if(gpu->bilinear.p)descriptors(12+frame*2,gpu->final.p,gpu->middle.p);}else if(gpu->final.p)descriptors(frame*6+4,*out,gpu->final.p);}
         return 1;
     }catch(const std::exception& e){std::fprintf(stderr,"[D2GRAPHICS] scene: %s\n",e.what());return -1;}
 }
@@ -786,7 +804,9 @@ extern "C" int d2_graphics_present(UINT frame,void* scene){
     try{if(!gpu||frame>=2)throw std::runtime_error("Invalid graphics present");
         auto* input=static_cast<ID3D12Resource*>(scene);auto* output=gpu->output[frame].p;
         if(gpu->heap.p){if(cfg.fsr)descriptors(frame*6,input,gpu->middle.p);else if(gpu->final.p)descriptors(frame*6+4,input,gpu->final.p);}
-        const bool scaling=cfg.fsr||cfg.pixel||cfg.rw!=cfg.ow||cfg.rh!=cfg.oh;
+        float fit_rect[4]{};
+        const bool use_fit=compute_fit_rect(cfg.ow,cfg.oh,cfg.gw,cfg.gh,picture_fit.load(std::memory_order_acquire),fit_rect);
+        const bool scaling=cfg.fsr||cfg.pixel||cfg.rw!=cfg.ow||cfg.rh!=cfg.oh||use_fit;
         const bool filters=cfg.post&&gpu->filters.p&&post_enabled.load()!=0;
         checked(gpu->allocator[frame]->Reset(),"Graphics allocator reset");
         checked(gpu->commands->Reset(gpu->allocator[frame].p,nullptr),"Graphics list reset");
@@ -807,25 +827,38 @@ extern "C" int d2_graphics_present(UINT frame,void* scene){
             ID3D12DescriptorHeap* heaps[]={gpu->heap.p};gpu->commands->SetDescriptorHeaps(1,heaps);gpu->commands->SetComputeRootSignature(gpu->root.p);
             transition(input,D3D12_RESOURCE_STATE_COMMON,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
             transition(gpu->final.p,D3D12_RESOURCE_STATE_COMMON,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            ID3D12Resource* result_res=gpu->final.p;
             if(cfg.fsr){
                 FsrEasuCon(constants,constants+4,constants+8,constants+12,(float)cfg.rw,(float)cfg.rh,(float)cfg.rw,(float)cfg.rh,(float)cfg.ow,(float)cfg.oh);
                 transition(gpu->middle.p,D3D12_RESOURCE_STATE_COMMON,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
                 dispatch(gpu->easu.p,frame*6,constants);
                 transition(gpu->middle.p,D3D12_RESOURCE_STATE_UNORDERED_ACCESS,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                 FsrRcasCon(constants,2.0f*(1.0f-cfg.sharpness));dispatch(gpu->rcas.p,frame*6+2,constants);
-                transition(gpu->middle.p,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,D3D12_RESOURCE_STATE_COMMON);
-            }else dispatch(gpu->bilinear.p,frame*6+4,constants);
+                if(use_fit&&gpu->bilinear.p){
+                    transition(gpu->final.p,D3D12_RESOURCE_STATE_UNORDERED_ACCESS,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+                    transition(gpu->middle.p,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                    std::memcpy(constants,fit_rect,sizeof fit_rect);constants[18]=1u;
+                    dispatch(gpu->bilinear.p,12+frame*2,constants);
+                    transition(gpu->final.p,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,D3D12_RESOURCE_STATE_COMMON);
+                    result_res=gpu->middle.p;
+                }else{
+                    transition(gpu->middle.p,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,D3D12_RESOURCE_STATE_COMMON);
+                }
+            }else{
+                if(use_fit){std::memcpy(constants,fit_rect,sizeof fit_rect);constants[18]=1u;}
+                dispatch(gpu->bilinear.p,frame*6+4,constants);
+            }
             transition(input,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,D3D12_RESOURCE_STATE_COMMON);
             if(filters){
                 // Upscaled image -> filters -> swap buffer.
-                run_filters(frame,gpu->final.p,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-                transition(gpu->final.p,D3D12_RESOURCE_STATE_UNORDERED_ACCESS,D3D12_RESOURCE_STATE_COMMON);
+                run_filters(frame,result_res,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                transition(result_res,D3D12_RESOURCE_STATE_UNORDERED_ACCESS,D3D12_RESOURCE_STATE_COMMON);
                 if(hdr)hdr_pass(frame,gpu->post.p,D3D12_RESOURCE_STATE_COPY_SOURCE,output);else gpu->commands->CopyResource(output,gpu->post.p);
                 transition(gpu->post.p,D3D12_RESOURCE_STATE_COPY_SOURCE,D3D12_RESOURCE_STATE_COMMON);
             }else{
-            transition(gpu->final.p,D3D12_RESOURCE_STATE_UNORDERED_ACCESS,D3D12_RESOURCE_STATE_COPY_SOURCE);
-            if(hdr)hdr_pass(frame,gpu->final.p,D3D12_RESOURCE_STATE_COPY_SOURCE,output);else gpu->commands->CopyResource(output,gpu->final.p);
-            transition(gpu->final.p,D3D12_RESOURCE_STATE_COPY_SOURCE,D3D12_RESOURCE_STATE_COMMON);
+            transition(result_res,D3D12_RESOURCE_STATE_UNORDERED_ACCESS,D3D12_RESOURCE_STATE_COPY_SOURCE);
+            if(hdr)hdr_pass(frame,result_res,D3D12_RESOURCE_STATE_COPY_SOURCE,output);else gpu->commands->CopyResource(output,result_res);
+            transition(result_res,D3D12_RESOURCE_STATE_COPY_SOURCE,D3D12_RESOURCE_STATE_COMMON);
             }
         }
         const bool grab=shot_request.exchange(0)!=0;
