@@ -149,6 +149,7 @@
 # Windows source-only port additions.
 !/docs/
 !/docs/*.md
+!/docs/compare.html
 !/windows/
 /windows/*
 !/windows/*.py
@@ -166,6 +167,10 @@
 !/docs/images/
 !/docs/images/*.jpg
 !/docs/images/*.png
+!/docs/images/*.gif
+!/docs/images/1.0.64/
+!/docs/images/1.0.64/*.jpg
+!/docs/images/1.0.64/*.gif
 !/windows/config.exemplo.json
 !/port/d2_*.h
 /windows/config.local.json
@@ -224,3 +229,25 @@ __pycache__/
 !windows/translations/
 !windows/translations/**/
 !windows/translations/**/*.json
+
+# Android on-device build & Disgaea 3 style launcher sources (generated kit/binaries stay ignored).
+!/port/android/
+!/port/android/*
+!/port/android/split/
+!/port/android/split/ppu_recomp.h
+!/android/
+!/android/novidades.json
+!/android/aparelho/
+!/android/aparelho/montar.py
+!/android/app/
+!/android/app/src/
+!/android/app/src/main/
+!/android/app/src/main/assets/
+/android/app/src/main/assets/*
+!/android/app/src/main/assets/novidades.json
+/android/app/src/main/jniLibs/
+!/android/app/src/main/java/
+!/android/app/src/main/java/org/
+!/android/app/src/main/java/org/disgaead2/
+!/android/app/src/main/java/org/disgaead2/port/
+!/android/app/src/main/java/org/disgaead2/port/*.java

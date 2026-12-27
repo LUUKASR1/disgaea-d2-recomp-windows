@@ -109,6 +109,14 @@ public class TouchControls extends View {
         final int action = e.getActionMasked();
         final int actionIndex = e.getActionIndex();
         if (action == MotionEvent.ACTION_CANCEL) { releaseAll(); return true; }
+        // Let touches outside every virtual control pass straight through to the game surface (touch-as-mouse).
+        if (action == MotionEvent.ACTION_DOWN) {
+            final float x = e.getX(0), y = e.getY(0);
+            final boolean onMenu = dist(x, y, menuX, menuY) <= menuR * 1.4f;
+            final boolean onDpad = dist(x, y, dpadX, dpadY) <= dpadR * (leftStick ? 1.3f : 1.35f);
+            final boolean onRs = rightStick && dist(x, y, rsX, rsY) <= rsR * 1.4f;
+            if (!onMenu && !onDpad && !onRs && buttonsAt(x, y) == 0) return false;
+        }
         int newButtons = 0;
         for (int i = 0; i < e.getPointerCount(); i++) {
             final boolean lifted = (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) && i == actionIndex;

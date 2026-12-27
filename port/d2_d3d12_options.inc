@@ -13,6 +13,7 @@ extern "C" void ps3_pad_set_keyboard_map(const int* vk, int count);
 extern "C" void ps3_pad_set_aux(unsigned buttons, unsigned sticks); /* CELL_PAD_CTRL_* and lx|ly|rx|ry, merged into port 0 */
 extern "C" void d2_restart_with_api(int api);
 extern "C" void d2_graphics_set_post(const float* values, int enabled);
+extern "C" void d2_graphics_set_fps_cap(unsigned cap);
 extern "C" void d2_texture_set_dump(int on);
 extern "C" void d2_graphics_set_outline(int level);
 extern "C" void d2_graphics_set_hdr(int level);
@@ -62,7 +63,7 @@ constexpr int kShotKey = 14;
 constexpr int kRows = 10;
 constexpr int kMaxHits = 48;
 constexpr int A_KEY0 = 200;
-enum Act { A_NONE = -1, A_MODE, A_WINSIZE, A_VSYNC, A_LANG, A_API, A_RESET, A_CLOSE, A_KEYS_RESET, A_FPS, A_SHARPEN, A_SCAN, A_MASK, A_VIGNETTE, A_VIVID, A_AA, A_OUTRES, A_SCALE, A_UPSCALER, A_RESTART, A_TEXDUMP, A_OUTLINE, A_HDR, A_PAUSE, A_MOUSE, A_FPS_POS, A_BUTTONS, A_TAB0 = 100 };
+enum Act { A_NONE = -1, A_MODE, A_WINSIZE, A_VSYNC, A_FPSCAP, A_LANG, A_API, A_RESET, A_CLOSE, A_KEYS_RESET, A_FPS, A_SHARPEN, A_SCAN, A_MASK, A_VIGNETTE, A_VIVID, A_AA, A_OUTRES, A_SCALE, A_UPSCALER, A_RESTART, A_TEXDUMP, A_OUTLINE, A_HDR, A_PAUSE, A_MOUSE, A_FPS_POS, A_BUTTONS, A_TAB0 = 100 };
 constexpr int kTabs = 6; // 0 video, 1 filters, 2 controls, 3 system, 4 cheats, 5 characters
 /* Cheats / characters tab actions (>= 300 so they never clash with the key-listening range 200..214). */
 constexpr int A_CH_TOG0 = 300, A_CH_EXP = 304, A_CH_OFF = 305, A_CH_PRESET = 306, A_CH_LOCK = 307, A_CH_UNIT = 308, A_CH_PAGE = 309, A_TR_TEST_OK = 310, A_TR_TEST_BLK = 311,
@@ -87,7 +88,8 @@ struct Config {
     unsigned fps_pos = 0; // corner: 0 top left, 1 top right, 2 bottom left, 3 bottom right
     unsigned buttons = 0; // button icons in the game: 0 follow the device in use, 1 PlayStation, 2 Xbox, 3 keyboard
     bool texdump = false; // save every texture the game loads as PNG (texture pack)
-    int out_idx = -1, scale_pct = -1, fsr = -1; // -1: not chosen in the game (the launcher's values stay)
+    int out_idx = -1, scale_pct = -1, fsr = -1; // -1: not chosen in the game (fsr: 0 bilinear, 1 FSR1, 2 pixel perfect)
+    unsigned fps_cap = 0; // 0: display/uncapped, 30, 60, 120
     unsigned menu_page = 0; // last tab open in F1
     bool mouse = true; // the mouse plays the game (d2_mouse.h)
     unsigned pause_focus = 1; // pause the game while its window is not in front
@@ -128,7 +130,7 @@ static bool is_known_key(const std::string& key)
 {
     if (key == "fullscreen" || key == "vsync" || key == "width" || key == "height" || key == "lang" || key == "showfps" || key == "fpspos" || key == "buttons" || key == "texdump" || key == "outline" || key == "hdr" || key == "pause_focus" || key == "mouse" || key == "trophy_lock" || key == "menu_page" || key == "sharpen" ||
         key == "scanlines" || key == "crtmask" || key == "vignette" || key == "vivid" || key == "aa" || key == "d3_out" || key == "d3_scale" ||
-        key == "d3_fsr")
+        key == "d3_fsr" || key == "fpscap")
         return true;
     if (key.rfind("key", 0) == 0 && key.size() > 3) {
         for (size_t i = 3; i < key.size(); i++)
@@ -165,7 +167,8 @@ static void load_config()
             else if (key == "outline" && value >= 0 && value <= 3) cfg.outline = (unsigned)value;
             else if (key == "d3_out" && value >= 0 && value < kOutCount) cfg.out_idx = (int)value;
             else if (key == "d3_scale" && value >= 25 && value <= 400) cfg.scale_pct = (int)value;
-            else if (key == "d3_fsr" && value >= 0 && value <= 1) cfg.fsr = (int)value;
+            else if (key == "d3_fsr" && value >= 0 && value <= 2) cfg.fsr = (int)value;
+            else if (key == "fpscap" && (value == 0 || value == 30 || value == 60 || value == 120)) cfg.fps_cap = (unsigned)value;
             else if (key == "sharpen" && value >= 0 && value <= 3) cfg.sharpen = (unsigned)value;
             else if (key == "scanlines" && value >= 0 && value <= 3) cfg.scanlines = (unsigned)value;
             else if (key == "crtmask" && value >= 0 && value <= 3) cfg.crt_mask = (unsigned)value;
@@ -213,6 +216,7 @@ static void save_config()
     if (cfg.out_idx >= 0) text += "d3_out=" + std::to_string(cfg.out_idx) + "\n";
     if (cfg.scale_pct >= 0) text += "d3_scale=" + std::to_string(cfg.scale_pct) + "\n";
     if (cfg.fsr >= 0) text += "d3_fsr=" + std::to_string(cfg.fsr) + "\n";
+    text += "fpscap=" + std::to_string(cfg.fps_cap) + "\n";
     text += "sharpen=" + std::to_string(cfg.sharpen) + "\nscanlines=" + std::to_string(cfg.scanlines) + "\ncrtmask=" + std::to_string(cfg.crt_mask) +
             "\nvignette=" + std::to_string(cfg.vignette) + "\nvivid=" + std::to_string(cfg.vivid) + "\naa=" + std::to_string(cfg.aa) + "\n";
     for (int i = 0; i < kKeys; i++) text += "key" + std::to_string(i) + "=" + std::to_string(cfg.keys[i]) + "\n";
@@ -229,12 +233,15 @@ static unsigned env_number(const char* name, unsigned fallback)
 }
 static unsigned effective_out_w() { return cfg.out_idx >= 0 ? (unsigned)kOutW[cfg.out_idx] : env_number("D2_OUTPUT_WIDTH", 1280); }
 static unsigned effective_out_h() { return cfg.out_idx >= 0 ? (unsigned)kOutH[cfg.out_idx] : env_number("D2_OUTPUT_HEIGHT", 720); }
-static bool effective_fsr()
+static int effective_upscaler()
 {
-    if (cfg.fsr >= 0) return cfg.fsr != 0;
+    if (cfg.fsr >= 0) return cfg.fsr <= 2 ? cfg.fsr : 0;
     const char* e = getenv("D2_UPSCALER");
-    return e && strcmp(e, "fsr1") == 0;
+    if (e && strcmp(e, "fsr1") == 0) return 1;
+    if (e && strcmp(e, "pixel") == 0) return 2;
+    return 0;
 }
+static bool effective_fsr() { return effective_upscaler() == 1; }
 static int effective_pct()
 {
     if (cfg.scale_pct >= 0) return cfg.scale_pct;
@@ -257,16 +264,19 @@ static void prepare()
     load_config();
     if (cfg.out_idx >= 0 || cfg.scale_pct >= 0 || cfg.fsr >= 0) {
         const unsigned ow = effective_out_w(), oh = effective_out_h();
-        const bool fsr = effective_fsr();
+        const int up = effective_upscaler();
+        const bool fsr = up == 1;
         int pct = effective_pct();
         if (fsr && pct > 100) pct = 100; // FSR 1 needs the render size to be at most the output size
         _putenv_s("D2_OUTPUT_WIDTH", std::to_string(ow).c_str());
         _putenv_s("D2_OUTPUT_HEIGHT", std::to_string(oh).c_str());
         _putenv_s("D2_RENDER_WIDTH", std::to_string(render_dim(ow, pct)).c_str());
         _putenv_s("D2_RENDER_HEIGHT", std::to_string(render_dim(oh, pct)).c_str());
-        _putenv_s("D2_UPSCALER", fsr ? "fsr1" : "native");
-        fprintf(stderr, "[d3d12][ui] start options: output %ux%u, internal %d%%, upscaler %s\n", ow, oh, pct, fsr ? "FSR1" : "native");
+        const char* up_env = up == 1 ? "fsr1" : up == 2 ? "pixel" : "native";
+        _putenv_s("D2_UPSCALER", up_env);
+        fprintf(stderr, "[d3d12][ui] start options: output %ux%u, internal %d%%, upscaler %s\n", ow, oh, pct, up_env);
     }
+    d2_graphics_set_fps_cap(cfg.fps_cap);
     d2_trophy_lock_set(cfg.trophy_lock ? 1 : 0);
     if (!getenv("D2_POST_FILTERS")) _putenv_s("D2_POST_FILTERS", "1");
     if (cfg.hdr && !getenv("D2_HDR")) _putenv_s("D2_HDR", "1");
@@ -727,6 +737,14 @@ static void activate(int act, int dir)
         break;
     }
     case A_VSYNC: cfg.vsync = !cfg.vsync; restart_pending = true; break;
+    case A_FPSCAP: {
+        static const unsigned kCaps[4] = {0u, 30u, 60u, 120u};
+        int cur = 0;
+        for (int i = 0; i < 4; i++) if (kCaps[i] == cfg.fps_cap) cur = i;
+        cfg.fps_cap = kCaps[(cur + 4 + dir) % 4];
+        d2_graphics_set_fps_cap(cfg.fps_cap);
+        break;
+    }
     case A_OUTRES: {
         int cur = 1;
         for (int i = 0; i < kOutCount; i++)
@@ -746,8 +764,8 @@ static void activate(int act, int dir)
         break;
     }
     case A_UPSCALER:
-        cfg.fsr = effective_fsr() ? 0 : 1;
-        if (cfg.fsr && effective_pct() > 100) cfg.scale_pct = 100;
+        cfg.fsr = (effective_upscaler() + 3 + (dir < 0 ? -1 : 1)) % 3;
+        if (cfg.fsr == 1 && effective_pct() > 100) cfg.scale_pct = 100;
         restart_pending = true;
         break;
     case A_RESTART:
@@ -900,7 +918,9 @@ static void layout_rows(Row* rows, std::string& hint)
                  render_dim(effective_out_h(), effective_pct()));
         rows[2] = Row{A_OUTRES, L("Resolução de saída", "Output resolution"), out_text, true, false};
         rows[3] = Row{A_SCALE, L("Resolução interna", "Internal resolution"), scale_text, true, false};
-        rows[4] = Row{A_UPSCALER, "Upscaler", effective_fsr() ? "« AMD FSR 1.0 »" : "« Bilinear »", true, false};
+        const int up = effective_upscaler();
+        const char* up_txt = up == 1 ? "« AMD FSR 1.0 »" : up == 2 ? L("« Pixel Perfeito »", "« Pixel Perfect »") : "« Bilinear »";
+        rows[4] = Row{A_UPSCALER, "Upscaler", up_txt, true, false};
         rows[5] = Row{A_VSYNC, "V-Sync", on_off[cfg.vsync ? 1 : 0], true, false};
         rows[6] = Row{A_FPS, L("Mostrar FPS", "Show FPS"), cfg.show_fps == 2 ? std::string("« ") + L("Detalhado", "Detailed") + " »" : on_off[cfg.show_fps ? 1 : 0], true, false};
         if (restart_pending)
@@ -947,6 +967,12 @@ static void layout_rows(Row* rows, std::string& hint)
         rows[0] = Row{A_LANG, L("Idioma", "Language"), cfg.lang ? "« English »" : "« Português »", true, false};
         rows[1] = Row{A_PAUSE, L("Pausar ao perder o foco", "Pause when unfocused"), on_off[cfg.pause_focus ? 1 : 0], true, false};
         rows[4] = Row{A_MOUSE, L("Jogar com o mouse", "Play with the mouse"), on_off[cfg.mouse ? 1 : 0], true, false};
+        {
+            char cap_txt[32];
+            if (cfg.fps_cap == 0) snprintf(cap_txt, sizeof cap_txt, "« %s »", L("Tela", "Display"));
+            else snprintf(cap_txt, sizeof cap_txt, "« %u FPS »", cfg.fps_cap);
+            rows[5] = Row{A_FPSCAP, L("Trava de FPS", "Frame limit"), cap_txt, true, false};
+        }
         rows[2] = Row{A_TR_TEST_OK, L("Testar aviso: troféu conquistado", "Test pop-up: trophy earned"), "", true, true};
         rows[3] = Row{A_TR_TEST_BLK, L("Testar aviso: troféu bloqueado", "Test pop-up: trophy blocked"), "", true, true};
         rows[9] = Row{A_CLOSE, L("Voltar ao jogo", "Back to game"), "", true, true};
@@ -1875,8 +1901,16 @@ static void native_fill(D2NativePage& p)
             N("Tamanho da janela do jogo．", "Size of the game window．"), !cfg.fullscreen);
         add(A_OUTRES, N("Resolução", "Resolution"), size(effective_out_w(), effective_out_h()), later);
         add(A_SCALE, N("Resolução Interna", "Internal Resolution"), std::to_string(effective_pct()) + "％", later);
-        add(A_UPSCALER, N("Ampliação", "Upscaler"), effective_fsr() ? "FSR 1" : "Normal", later);
+        const int up = effective_upscaler();
+        add(A_UPSCALER, N("Ampliação", "Upscaler"), up == 1 ? "FSR 1" : up == 2 ? N("Pixel Perfeito", "Pixel Perfect") : "Normal", later);
         add(A_VSYNC, "VSync", on(cfg.vsync), later);
+        {
+            char cap_txt[24];
+            if (cfg.fps_cap == 0) snprintf(cap_txt, sizeof cap_txt, "%s", N("Tela", "Display"));
+            else snprintf(cap_txt, sizeof cap_txt, "%u FPS", cfg.fps_cap);
+            add(A_FPSCAP, N("Trava de FPS", "Frame Limit"), cap_txt,
+                N("Limita FPS em 30， 60， 120 ou taxa da tela．", "Caps FPS at 30， 60， 120 or display rate．"));
+        }
         add(A_HDR, "HDR", levels[cfg.hdr],
             cfg.hdr && d2_graphics_hdr_enabled() && !d2_graphics_hdr_display()
                 ? N("O HDR está desligado no Windows para este monitor．", "HDR is off in Windows for this monitor．")

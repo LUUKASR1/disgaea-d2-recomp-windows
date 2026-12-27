@@ -119,7 +119,7 @@ def prepare_sdk(source, destination):
         raise SystemExit('SDK mudou: opcao -msse4.1 nao encontrada.')   # the project patch already tests for it
     text += ('\nif(ANDROID)\n'
              '    target_sources(ps3recomp_runtime PRIVATE libs/spurs/d2_android_ucontext.c libs/input/d2_android_pad.c)\n'
-             '    target_link_libraries(ps3recomp_runtime PUBLIC aaudio)\n'
+             '    target_link_libraries(ps3recomp_runtime PUBLIC aaudio mediandk)\n'
              '    target_compile_options(ps3recomp_runtime PRIVATE -include ${CMAKE_CURRENT_SOURCE_DIR}/libs/spurs/d2_android_ucontext.h)\n'
              'endif()\n')
     write_text(cmake, text)
@@ -135,6 +135,8 @@ def prepare_sdk(source, destination):
     shutil.copyfile(ROOT / 'port/android/d2_android_pad.c', destination / 'libs/input/d2_android_pad.c')
     # Audio: SDL's audio driver needs its Java side, so cellAudio writes to AAudio instead.
     shutil.copyfile(ROOT / 'port/android/d2_android_audio.inc', destination / 'libs/audio/d2_android_audio.inc')
+    # Video: AMediaCodec H.264 decoder for Android.
+    shutil.copyfile(ROOT / 'port/android/d2_android_avc.inc', destination / 'libs/codec/d2_android_avc.inc')
     audio = destination / 'libs/audio/cellAudio.c'
     audio_text = read_text(audio)
     sel = '#if defined(PS3RECOMP_AUDIO_USE_SDL2)\n  #define AUDIO_BACKEND_SDL2    1'
@@ -271,6 +273,7 @@ def main():
     parser.add_argument('--vulkan-probe', action='store_true',
                         help='CI: build glslang and compile the Android Vulkan backend sources for ARM64')
     parser.add_argument('--runtime-only', action='store_true', help='CI: build only the ps3recomp runtime library')
+    parser.add_argument('--runtime-so', action='store_true', help='Build version-agnostic libd2runtime.so for the Android APK')
     parser.add_argument('--recomp-dir', type=Path)
     parser.add_argument('--out-dir', type=Path, help='loader metadata (out-140 / out-eu)')
     parser.add_argument('--spu-dir', type=Path)
@@ -295,6 +298,28 @@ def main():
         run(['cmake', '-S', sdk, '-B', build, *toolchain_args(ndk), '-DBUILD_TESTING=OFF', *prefix])
         run(['cmake', '--build', build, '--target', 'ps3recomp_runtime'])
         print('Runtime ARM64 pronto:', build / 'libps3recomp_runtime.a')
+        return
+    if args.runtime_so:
+        glslang = fetch_glslang(work)
+        build = work / 'runtime-so-build'
+        run(['cmake', '-S', ROOT / 'port', '-B', build, *toolchain_args(ndk), *prefix,
+             '-DD2_ANDROID_RUNTIME_ONLY=ON', '-DPS3RECOMP_DIR=' + str(sdk),
+             '-DD2_GLSLANG_DIR=' + str(glslang), '-DD2_ENABLE_ISO_VFS=OFF', '-DPORT_ENABLE_SPU=OFF', '-DBUILD_TESTING=OFF',
+             '-DCMAKE_CXX_FLAGS_RELEASE=-O3 -DNDEBUG -fno-semantic-interposition', '-DCMAKE_C_FLAGS_RELEASE=-O3 -DNDEBUG -fno-semantic-interposition',
+             '-DPython3_EXECUTABLE=' + sys.executable])
+        run(['cmake', '--build', build])
+        library = next(build.glob('libd2runtime.so'), None)
+        if not library:
+            raise SystemExit('A compilacao terminou sem libd2runtime.so.')
+        out_dir = (args.output or (ROOT / 'android/app/src/main/jniLibs/arm64-v8a')).resolve()
+        out_dir.mkdir(parents=True, exist_ok=True)
+        strip = next(ndk.glob('toolchains/llvm/prebuilt/*/bin/llvm-strip*'), None)
+        target = out_dir / 'libd2runtime.so'
+        if strip:
+            run([strip, '--strip-unneeded', '-o', target, library])
+        else:
+            shutil.copyfile(library, target)
+        print('libd2runtime.so pronto:', target, f'({target.stat().st_size / 1e6:.1f} MB)')
         return
     for name in ('recomp_dir', 'out_dir', 'spu_dir', 'json_include', 'output'):
         if getattr(args, name) is None:

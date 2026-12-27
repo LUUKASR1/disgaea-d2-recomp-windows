@@ -6,28 +6,70 @@ import android.graphics.BitmapFactory;
 import java.io.File;
 import java.io.IOException;
 import java.io.RandomAccessFile;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Reads trophy names, grades and icons from the game's own TROPHY.TRP (found in the user's game folder; nothing is shipped). */
+/** Reads trophy names, descriptions, grades, groups and icons from the game's own TROPHY.TRP (nothing is shipped). */
 final class TrophyInfo {
     static final class Entry {
-        String name = "", grade = "";
+        int id;
+        String name = "", detail = "", grade = "";
+        int group = 0, platinum = -1;
+        boolean hidden;
         Bitmap icon;
     }
 
     private final Map<String, long[]> files = new HashMap<>();   // TRP file name -> {offset, size}
     private final Map<String, Entry> entries = new HashMap<>();
+    private final Map<Integer, String> groups = new HashMap<>();
+    private String gameTitle = "";
     private File trp;
     private boolean loaded;
 
-    /** Looks for TROPHY.TRP under the game folder; false when there is none. */
     /** Forget what was read (after the player picked a TROPHY.TRP by hand). */
-    void reset() { loaded = false; files.clear(); entries.clear(); trp = null; }
+    void reset() { loaded = false; files.clear(); entries.clear(); groups.clear(); gameTitle = ""; trp = null; }
 
+    boolean hasArchive() { return trp != null && !files.isEmpty(); }
     int count() { return entries.size(); }
+    String title() { return gameTitle; }
+    String groupName(int gid) { String g = groups.get(gid); return g != null ? g : ""; }
+
+    List<Integer> ids() {
+        List<Integer> out = new ArrayList<>();
+        for (Entry e : entries.values()) out.add(e.id);
+        Collections.sort(out);
+        return out;
+    }
+
+    /** Reads unlocked trophy IDs -> unix timestamp from all JSON files in gamedata/trophies/. */
+    static Map<Integer, Long> readEarned(File trophiesDir) {
+        Map<Integer, Long> earned = new HashMap<>();
+        if (trophiesDir == null || !trophiesDir.isDirectory()) return earned;
+        File[] list = trophiesDir.listFiles((d, n) -> n.toLowerCase(java.util.Locale.ROOT).endsWith(".json"));
+        if (list == null) return earned;
+        Pattern p = Pattern.compile("\\{[^{}]*\"id\"\\s*:\\s*(\\d+)(?:[^{}]*\"timestamp\"\\s*:\\s*(\\d+))?[^{}]*\\}");
+        for (File f : list) {
+            try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
+                byte[] buf = new byte[(int) Math.min(f.length(), 1024 * 1024)];
+                int n = in.read(buf);
+                if (n <= 0) continue;
+                String json = new String(buf, 0, n, "UTF-8");
+                Matcher m = p.matcher(json);
+                while (m.find()) {
+                    int id = Integer.parseInt(m.group(1));
+                    long ts = m.group(2) != null ? Long.parseLong(m.group(2)) : 0L;
+                    Long prev = earned.get(id);
+                    if (prev == null || ts > prev) earned.put(id, ts);
+                }
+            } catch (IOException | RuntimeException ignored) { }
+        }
+        return earned;
+    }
 
     /** gameRoot is searched at any depth; extra (a TROPHY.TRP the player imported) is the fallback. */
     boolean load(File gameRoot, File extra) {
@@ -38,11 +80,15 @@ final class TrophyInfo {
             if (trp == null && extra != null && extra.isFile()) trp = extra;
             if (trp == null) return false;
             try (RandomAccessFile f = new RandomAccessFile(trp, "r")) {
-                byte[] head = new byte[0x60];
+                byte[] head = new byte[0x44];
                 f.readFully(head);
-                if (u32(head, 0) != 0x00DCA24DL) return false;
+                long magic = u32(head, 0);
+                if (magic != 0xDCA24D00L && magic != 0x00DCA24DL) return false;
                 long count = u32(head, 0x10), size = u32(head, 0x14);
                 if (count <= 0 || count > 2000 || size < 0x40) return false;
+                // Short header (0x40, Disgaea D2) has table entry name right at 0x40; longer header starts at 0x60.
+                long tableStart = (head[0x40] != 0) ? 0x40L : 0x60L;
+                f.seek(tableStart);
                 byte[] table = new byte[(int) (count * size)];
                 f.readFully(table);
                 for (int i = 0; i < count; i++) {
@@ -53,8 +99,7 @@ final class TrophyInfo {
                     files.put(name.toUpperCase(java.util.Locale.ROOT), new long[]{u64(table, o + 0x20), u64(table, o + 0x28)});
                 }
                 // Names: the file of the device language first (TROP_xx.SFM), then TROP.SFM, English, and TROPCONF.SFM last.
-                // The grade comes from whichever file carries it.
-                java.util.List<String> order = new java.util.ArrayList<>();
+                List<String> order = new ArrayList<>();
                 for (String code : languageCodes()) order.add("TROP_" + code + ".SFM");
                 order.add("TROP.SFM");
                 order.add("TROP_01.SFM");
@@ -70,13 +115,14 @@ final class TrophyInfo {
         return !files.isEmpty();
     }
 
-    /** The trophy's details: from the game's TROPHY.TRP when available (name, grade, icon), otherwise the built-in list. */
+    /** The trophy's details: from the game's TROPHY.TRP when available (name, detail, grade, icon), otherwise fallback. */
     Entry get(int id) {
-        Entry e = entries.get(String.format("%03d", id));
-        if (e == null) e = new Entry();
+        String key = String.format("%03d", id);
+        Entry e = entries.get(key);
+        if (e == null) { e = new Entry(); e.id = id; }
         if (e.name.isEmpty()) e.name = TrophyNames.name(id);
         if (e.grade.isEmpty()) e.grade = TrophyNames.grade(id);
-        if (!entries.containsKey(String.format("%03d", id)) && TrophyNames.has(id)) entries.put(String.format("%03d", id), e);
+        if (!entries.containsKey(key) && TrophyNames.has(id)) entries.put(key, e);
         if (e.icon == null && trp != null) {
             try (RandomAccessFile f = new RandomAccessFile(trp, "r")) {
                 byte[] png = read(f, String.format("TROP%03d.PNG", id));
@@ -86,25 +132,90 @@ final class TrophyInfo {
         return e;
     }
 
+    /** Returns entry metadata without decoding the PNG icon (fast for building summaries/sorting). */
+    Entry peek(int id) {
+        String key = String.format("%03d", id);
+        Entry e = entries.get(key);
+        if (e == null) { e = new Entry(); e.id = id; }
+        return e;
+    }
+
+    private static String attr(String tag, String name) {
+        String key = " " + name + "=\"";
+        int a = tag.indexOf(key);
+        if (a < 0) {
+            key = "\t" + name + "=\"";
+            a = tag.indexOf(key);
+            if (a < 0) return "";
+        }
+        int start = a + key.length();
+        int end = tag.indexOf('"', start);
+        return end < 0 ? "" : tag.substring(start, end);
+    }
+
+    private static String between(String body, String openPrefix, String closeTag) {
+        int a = body.indexOf(openPrefix);
+        if (a < 0) return "";
+        int gt = body.indexOf('>', a);
+        if (gt < 0) return "";
+        int b = body.indexOf(closeTag, gt + 1);
+        if (b < 0) return "";
+        return clean(body.substring(gt + 1, b));
+    }
+
     private void parse(String xml) {
-        Matcher m = Pattern.compile("<trophy\\s+([^>/]*(?:\"[^\"]*\"[^>/]*)*)>(.*?)</trophy>", Pattern.DOTALL).matcher(xml);
-        while (m.find()) {
-            String attrs = m.group(1), body = m.group(2);
-            Matcher id = Pattern.compile("\\bid=\"(\\d+)\"").matcher(attrs);
-            if (!id.find()) continue;
-            String key = String.format("%03d", Integer.parseInt(id.group(1)));
-            Entry e = entries.get(key);
-            if (e == null) { e = new Entry(); entries.put(key, e); }
-            Matcher t = Pattern.compile("\\bttype=\"(\\w)\"").matcher(attrs);
-            if (t.find() && e.grade.isEmpty()) e.grade = t.group(1);
-            Matcher n = Pattern.compile("<name[^>]*>(.*?)</name>", Pattern.DOTALL).matcher(body);
-            if (n.find() && e.name.isEmpty()) e.name = clean(n.group(1));
+        if (gameTitle.isEmpty()) gameTitle = between(xml, "<title-name", "</title-name>");
+        int gPos = 0;
+        while ((gPos = xml.indexOf("<group ", gPos)) >= 0) {
+            int gt = xml.indexOf('>', gPos);
+            int end = xml.indexOf("</group>", gPos);
+            if (gt < 0 || end < 0) break;
+            String tag = xml.substring(gPos, gt);
+            String body = xml.substring(gt + 1, end);
+            String gid = attr(tag, "id");
+            String gname = between(body, "<name", "</name>");
+            if (!gid.isEmpty() && !gname.isEmpty()) {
+                try {
+                    int g = Integer.parseInt(gid);
+                    if (!groups.containsKey(g)) groups.put(g, gname);
+                } catch (NumberFormatException ignored) { }
+            }
+            gPos = end + 8;
+        }
+        int pos = 0;
+        while ((pos = xml.indexOf("<trophy ", pos)) >= 0) {
+            int gt = xml.indexOf('>', pos);
+            if (gt < 0) break;
+            String tag = xml.substring(pos, gt);
+            int end = xml.indexOf("</trophy>", gt + 1);
+            String body = end >= 0 ? xml.substring(gt + 1, end) : "";
+            String idStr = attr(tag, "id");
+            if (!idStr.isEmpty()) {
+                try {
+                    int idNum = Integer.parseInt(idStr);
+                    String key = String.format("%03d", idNum);
+                    Entry e = entries.get(key);
+                    if (e == null) { e = new Entry(); e.id = idNum; entries.put(key, e); }
+                    String grade = attr(tag, "ttype");
+                    if (!grade.isEmpty() && e.grade.isEmpty()) e.grade = grade;
+                    if ("yes".equalsIgnoreCase(attr(tag, "hidden"))) e.hidden = true;
+                    String gid = attr(tag, "gid");
+                    if (!gid.isEmpty()) e.group = Integer.parseInt(gid);
+                    String pid = attr(tag, "pid");
+                    if (!pid.isEmpty()) e.platinum = Integer.parseInt(pid);
+                    String nm = between(body, "<name", "</name>");
+                    if (!nm.isEmpty() && e.name.isEmpty()) e.name = nm;
+                    String dt = between(body, "<detail", "</detail>");
+                    if (!dt.isEmpty() && e.detail.isEmpty()) e.detail = dt;
+                } catch (NumberFormatException ignored) { }
+            }
+            pos = end >= 0 ? end + 9 : gt + 1;
         }
     }
 
     private static String clean(String raw) {
         return raw.replace("<![CDATA[", "").replace("]]>", "").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
-                .replace("&quot;", "\"").replace("&apos;", "'").trim();
+                .replace("&quot;", "\"").replace("&apos;", "'").replace("&#x0a;", "\n").replace("&#x0A;", "\n").replace("&#10;", "\n").trim();
     }
 
     /** TROP_xx.SFM numbers of the PS3 languages, best match for the device language first. */

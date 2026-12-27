@@ -1,0 +1,96 @@
+{
+  "versoes": [
+    {
+      "versao": "1.0.0",
+      "codigo": 28,
+      "data": "2026-12-27",
+      "notas": {
+        "en": [
+          "Major Android performance boost: enabled inline VM memory ops and ARM64 NEON round-toward-zero SPU float math (Main Hall locked at 60 FPS on Odin 2 Portal, Mothman pollen 23 -> 49 FPS).",
+          "Disgaea D2 gothic obsidian launcher theme loading your own ICON0.PNG and PIC1.PNG artwork, plus Home showcase with earned trophy strip.",
+          "Full gamepad navigation in the launcher (D-pad, HAT, left stick, L1/R1 tabs, A confirm, B back, START play/resume) with gold focus highlight.",
+          "Unified native PS3 options menu (Settings -> Square) replacing the duplicate Android in-game overlay: adds External Resolution, Pixel Perfect (Nearest), Picture Fit (Fit/Stretch/Fill), Frame Limit (Display/30/60/120), Controls tab (touch button visibility/size/opacity), Game Text toggle, Manage Saves, Open Launcher and Quit.",
+          "Trophy Gallery in the launcher (platinum progress, P/G/S/B counts, filter/sort chips, hidden reveal) plus a live right-side Trophy Preview Card inside the native Trophies tab.",
+          "Faster TROPHY.TRP loading (single-buffer read + cached metadata) eliminating the FPS drop when opening Trophies."
+        ],
+        "pt-BR": [
+          "Grande salto de desempenho no Android: VM inline ativada e matematica SPU float round-toward-zero em ARM64 NEON (Hall cravado em 60 FPS no Odin 2 Portal; polem do Mothman de 23 para 49 FPS).",
+          "Novo launcher tematico Disgaea D2 carregando ICON0.PNG e PIC1.PNG do seu proprio disco, com vitrine de trofeus no Inicio.",
+          "Navegacao completa por controle no launcher (D-pad, HAT, analogico esquerdo, L1/R1 abas, A confirmar, B voltar, START jogar/retomar) com borda dourada.",
+          "Menu nativo unificado no PS3 (Settings -> Quadrado), eliminando o menu Android duplicado ingame: Resolucao Externa, Pixel Perfeito, Picture Fit, Trava de Frames (Tela/30/60/120), aba Controles (toque), Traducao, Gerenciar Saves, Voltar ao Launcher e Sair.",
+          "Galeria de Trofeus no launcher (progresso da platina, contadores P/G/S/B, filtros) e cartao de previa com icone ao lado direito na tela nativa de Trofeus.",
+          "Leitura rapida do TROPHY.TRP com cache de metadados (elimina a queda de FPS ao abrir Trofeus)."
+        ],
+        "es": [
+          "Gran mejora de rendimiento en Android: VM en linea y calculo SPU float NEON ARM64 (Hall a 60 FPS estables en Odin 2 Portal).",
+          "Nuevo lanzador tematico Disgaea D2 con arte ICON0.PNG/PIC1.PNG del propio usuario y tira de trofeos.",
+          "Navegacion completa con mando en el lanzador (D-pad, stick izquierdo, L1/R1, A, B, START).",
+          "Menu nativo unificado en PS3 (Settings -> Cuadrado): Resolucion externa, Pixel Perfect, Picture Fit, Limite de FPS (30/60/120/Pantalla), pestana Controles y acceso a saves/galeria.",
+          "Galeria de trofeos con filtros y tarjeta de vista previa en la pestana nativa de Trofeos.",
+          "Carga rapida de TROPHY.TRP con cache de metadatos."
+        ],
+        "ja": [
+          "Android の大幅な高速化: インライン VM と ARM64 NEON SPU 浮動小数点最適化を有効化 (Odin 2 Portal の拠点で 60 FPS 固定)。",
+          "ユーザー自身の ICON0.PNG / PIC1.PNG を読み込む Disgaea D2 テーマのランチャーとトロフィーストリップ。",
+          "ランチャーのコントローラー操作対応 (十字キー・左スティック・L1/R1・A・B・START)。",
+          "ゲーム内ネイティブメニューを統合: 外部解像度・ピクセルパーフェクト・アスペクト設定・FPS 上限 (30/60/120/画面)・タッチ操作タブなど。",
+          "フィルター付きトロフィーギャラリーとゲーム内トロフィー画面右側のプレビューカードを追加。",
+          "TROPHY.TRP 読み込みを高速化しキャッシュ化。"
+        ]
+      }
+    },
+    {
+      "versao": "0.11.0",
+      "codigo": 27,
+      "data": "2026-12-27",
+      "notas": {
+        "pt-BR": [
+          "Compilacao do programa do jogo (libd2game.so) diretamente no aparelho Android, sem precisar de PC (compativel com EU 1.00 BLES01939, US 1.00/1.40 BLUS31313 + PKG e JP 1.30 BLJS10206 + PKGs 1.10-1.30; mantem importacao de libd2core.so).",
+          "Traducao PT-BR automatica nos arquivos START*.dat e textos de menu (menu_pt.bin) gerada no aparelho.",
+          "Videos de abertura em H.264 decodificados por hardware via Android AMediaCodec (opcao de mostrar ou pular nas configuracoes).",
+          "Upscaling AMD FSR 1.0 (EASU + RCAS) na renderizacao em Vulkan e contador de FPS configuravel (simples ou detalhado, 4 cantos).",
+          "Opcoes nativas do port dentro do menu Opcoes do proprio jogo (Select + Start / L e R) e toque na tela como mouse em menus e mapa de batalha.",
+          "Modo leve por padrao: profiler pesado, logs por frame e trace desativados fora de diagnostico.",
+          "Novo launcher estilo Disgaea 3 com abas laterais, progresso/retomada de compilacao e aba Novidades."
+        ],
+        "en": [
+          "On-device compilation of the game module (libd2game.so) directly on Android without a PC (supports EU 1.00 BLES01939, US 1.00/1.40 BLUS31313 + PKG, and JP 1.30 BLJS10206 + PKGs 1.10-1.30; keeps libd2core.so import).",
+          "Automatic PT-BR translation applied on device to START*.dat and menu texts (menu_pt.bin).",
+          "Hardware-accelerated H.264 opening movie decoding via Android AMediaCodec (with option to show or skip).",
+          "AMD FSR 1.0 (EASU + RCAS) upscaling in the Vulkan renderer and configurable FPS overlay (simple or detailed, 4 corners).",
+          "Native in-game options integrated into the game's Options screen plus touch-as-mouse for menus and battle map.",
+          "Lightweight default runtime with heavy profiling and per-frame tracing disabled unless explicitly enabled.",
+          "Redesigned Disgaea 3-style sidebar launcher with compilation progress/resume and What's New checker."
+        ],
+        "es": [
+          "Compilacion del programa del juego (libd2game.so) directamente en el dispositivo Android sin PC (compatible con EU 1.00 BLES01939, US 1.00/1.40 BLUS31313 + PKG y JP 1.30 BLJS10206 + PKGs 1.10-1.30; mantiene importacion de libd2core.so).",
+          "Traduccion PT-BR automatica en START*.dat y textos de menu (menu_pt.bin) generada en el dispositivo.",
+          "Videos de apertura H.264 decodificados por hardware con Android AMediaCodec.",
+          "Escalado AMD FSR 1.0 (EASU + RCAS) en Vulkan y contador de FPS configurable en 4 esquinas.",
+          "Opciones nativas dentro del menu del juego y toque en pantalla como raton en menus y mapa de batalla.",
+          "Ejecucion ligera por defecto sin profiler pesado ni logs por fotograma.",
+          "Nuevo lanzador estilo Disgaea 3 con pestanas laterales y seccion de Novedades."
+        ],
+        "ja": [
+          "PCなしでAndroid端末上から直接ゲーム本体 (libd2game.so) をコンパイル可能になりました (欧州版 1.00 / 北米版 1.00・1.40 + PKG / 日本版 1.30 + PKG 1.10-1.30 対応、libd2core.so 読み込みも維持)。",
+          "Android AMediaCodec による H.264 オープニング動画のハードウェアデコードに対応。",
+          "Vulkan での AMD FSR 1.0 (EASU + RCAS) アップスケールと 4隅対応 FPS 表示を追加。",
+          "ゲーム内オプション画面に移植版設定を統合し、メニューと戦闘マップでのタッチマウス操作に対応。",
+          "重いプロファイラーとフレームごとのログを既定で無効化し軽量化。",
+          "Disgaea 3 風のサイドバーランチャーと新着情報チェック機能を追加。"
+        ]
+      }
+    },
+    {
+      "versao": "0.10.3",
+      "codigo": 26,
+      "data": "2026-12-20",
+      "notas": {
+        "pt-BR": ["Versao inicial para Android com renderizacao Vulkan, saves portaveis e controles na tela."],
+        "en": ["Initial Android release with Vulkan rendering, portable save slots, and touch controls."],
+        "es": ["Version inicial para Android con Vulkan, copias de partidas y controles tactiles."],
+        "ja": ["Vulkan 描画・セーブスロット・タッチ操作を備えた Android 初回版。"]
+      }
+    }
+  ]
+}

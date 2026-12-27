@@ -19,8 +19,10 @@ namespace {
 std::atomic<bool> g_started{false};
 std::atomic<int> g_result{-1000};   // -1000 = running / not finished
 typedef int (*core_run_fn)(const char*, const char*, const char*);
+typedef int (*core_run_game_fn)(const char*, const char*, const char*, const char*);
 std::atomic<void (*)(void*)> g_set_window{nullptr};
 std::atomic<void (*)(int, float, float, float, float)> g_set_pad{nullptr};
+std::atomic<void (*)(int, int, int)> g_touch_event{nullptr};
 std::atomic<int (*)()> g_request_stop{nullptr};
 std::atomic<int (*)()> g_save_lock{nullptr};
 // Cheat API exported by the core (port/src/d2_cheats.cpp). Missing in an old core: every call then reports "unavailable".
@@ -38,6 +40,8 @@ struct CheatApi {
 CheatApi g_cheats;
 std::atomic<void (*)()> g_save_unlock{nullptr};
 std::atomic<int (*)(int*, int*)> g_trophy_event{nullptr};
+std::atomic<int (*)(int*, int*)> g_ui_event{nullptr};
+std::atomic<int (*)(int*, int*, int*, int*, int*)> g_trophy_preview{nullptr};
 
 std::string str(JNIEnv* env, jstring s) {
     const char* c = env->GetStringUTFChars(s, nullptr);
@@ -77,35 +81,56 @@ void d2_core_forward_window(ANativeWindow* window) {
     if (auto fn = g_set_window.load()) fn(window);
 }
 
-extern "C" JNIEXPORT jstring JNICALL
-Java_org_disgaead2_port_NativeBridge_startCore(JNIEnv* env, jclass, jstring so, jstring eboot, jstring root, jstring log) {
+static jstring start_core_impl(JNIEnv* env, const std::string& runtime_so, const std::string& game_so,
+                               const std::string& eboot_path, const std::string& root_path, const std::string& log_path) {
     if (g_started.exchange(true)) return env->NewStringUTF("core already started");
-    std::string so_path = str(env, so), eboot_path = str(env, eboot), root_path = str(env, root), log_path = str(env, log);
-    void* lib = dlopen(so_path.c_str(), RTLD_NOW | RTLD_GLOBAL);
+    void* lib = dlopen(runtime_so.c_str(), RTLD_NOW | RTLD_GLOBAL);
     if (!lib) {
         g_started = false;
         const char* e = dlerror();
         return env->NewStringUTF((std::string("dlopen: ") + (e ? e : "?")).c_str());
     }
-    auto run = reinterpret_cast<core_run_fn>(dlsym(lib, "d2_core_run"));
-    if (!run) {
-        g_started = false;
-        return env->NewStringUTF("d2_core_run not found in the library");
+    void* cheat_lib = lib;
+    core_run_fn run = nullptr;
+    core_run_game_fn run_game = nullptr;
+    if (!game_so.empty()) {
+        run_game = reinterpret_cast<core_run_game_fn>(dlsym(lib, "d2_core_run_game"));
+        if (!run_game) {
+            g_started = false;
+            return env->NewStringUTF("d2_core_run_game not found in runtime library");
+        }
+        // Pre-open game_so here (or let d2_core_run_game open it) so cheat symbols are ready as soon as UI polls.
+        void* glib = dlopen(game_so.c_str(), RTLD_NOW | RTLD_GLOBAL);
+        if (!glib) {
+            g_started = false;
+            const char* e = dlerror();
+            return env->NewStringUTF((std::string("dlopen game: ") + (e ? e : "?")).c_str());
+        }
+        cheat_lib = glib;
+    } else {
+        run = reinterpret_cast<core_run_fn>(dlsym(lib, "d2_core_run"));
+        if (!run) {
+            g_started = false;
+            return env->NewStringUTF("d2_core_run not found in the library");
+        }
     }
     g_set_pad = reinterpret_cast<void (*)(int, float, float, float, float)>(dlsym(lib, "d2_android_pad_set"));
+    g_touch_event = reinterpret_cast<void (*)(int, int, int)>(dlsym(lib, "d2_android_touch_event"));
     g_request_stop = reinterpret_cast<int (*)()>(dlsym(lib, "d2_core_request_stop"));
-    g_cheats.snapshot = reinterpret_cast<int (*)(D2CheatsSnapshot*)>(dlsym(lib, "d2_cheats_snapshot"));
-    g_cheats.fields = reinterpret_cast<unsigned (*)(int, const D2CheatsField**)>(dlsym(lib, "d2_cheats_fields"));
-    g_cheats.set_general = reinterpret_cast<int (*)(const char*, uint64_t, uint64_t)>(dlsym(lib, "d2_cheats_set_general"));
-    g_cheats.set_toggle = reinterpret_cast<int (*)(const char*, int)>(dlsym(lib, "d2_cheats_set_toggle"));
-    g_cheats.set_exp = reinterpret_cast<int (*)(unsigned)>(dlsym(lib, "d2_cheats_set_exp_multiplier"));
-    g_cheats.disable_all = reinterpret_cast<int (*)()>(dlsym(lib, "d2_cheats_disable_all"));
-    g_cheats.preset = reinterpret_cast<int (*)(int, unsigned)>(dlsym(lib, "d2_cheats_preset"));
-    g_cheats.select_unit = reinterpret_cast<void (*)(int)>(dlsym(lib, "d2_cheats_select_unit"));
-    g_cheats.set_character = reinterpret_cast<int (*)(unsigned, const char*, uint64_t, uint64_t)>(dlsym(lib, "d2_cheats_set_character"));
+    g_cheats.snapshot = reinterpret_cast<int (*)(D2CheatsSnapshot*)>(dlsym(cheat_lib, "d2_cheats_snapshot"));
+    g_cheats.fields = reinterpret_cast<unsigned (*)(int, const D2CheatsField**)>(dlsym(cheat_lib, "d2_cheats_fields"));
+    g_cheats.set_general = reinterpret_cast<int (*)(const char*, uint64_t, uint64_t)>(dlsym(cheat_lib, "d2_cheats_set_general"));
+    g_cheats.set_toggle = reinterpret_cast<int (*)(const char*, int)>(dlsym(cheat_lib, "d2_cheats_set_toggle"));
+    g_cheats.set_exp = reinterpret_cast<int (*)(unsigned)>(dlsym(cheat_lib, "d2_cheats_set_exp_multiplier"));
+    g_cheats.disable_all = reinterpret_cast<int (*)()>(dlsym(cheat_lib, "d2_cheats_disable_all"));
+    g_cheats.preset = reinterpret_cast<int (*)(int, unsigned)>(dlsym(cheat_lib, "d2_cheats_preset"));
+    g_cheats.select_unit = reinterpret_cast<void (*)(int)>(dlsym(cheat_lib, "d2_cheats_select_unit"));
+    g_cheats.set_character = reinterpret_cast<int (*)(unsigned, const char*, uint64_t, uint64_t)>(dlsym(cheat_lib, "d2_cheats_set_character"));
     g_save_lock = reinterpret_cast<int (*)()>(dlsym(lib, "d2_core_save_lock"));
     g_save_unlock = reinterpret_cast<void (*)()>(dlsym(lib, "d2_core_save_unlock"));
     g_trophy_event = reinterpret_cast<int (*)(int*, int*)>(dlsym(lib, "d2_core_trophy_event"));
+    g_ui_event = reinterpret_cast<int (*)(int*, int*)>(dlsym(lib, "d2_core_ui_event"));
+    g_trophy_preview = reinterpret_cast<int (*)(int*, int*, int*, int*, int*)>(dlsym(lib, "d2_core_trophy_preview"));
     g_result = -1000;
     // The core draws with its own Vulkan swapchain: stop the milestone-0 renderer, then give it the window.
     d2_demo_stop();
@@ -117,13 +142,24 @@ Java_org_disgaead2_port_NativeBridge_startCore(JNIEnv* env, jclass, jstring so, 
         set_window(d2_current_window());
     }
     // Large stack: the game's own boot code runs on this thread.
-    std::thread([run, eboot_path, root_path, log_path] {
+    std::thread([run, run_game, game_so, eboot_path, root_path, log_path] {
         __android_log_print(ANDROID_LOG_INFO, TAG, "core thread started");
-        int rc = run(eboot_path.c_str(), root_path.c_str(), log_path.c_str());
+        int rc = run_game ? run_game(game_so.c_str(), eboot_path.c_str(), root_path.c_str(), log_path.c_str())
+                          : run(eboot_path.c_str(), root_path.c_str(), log_path.c_str());
         __android_log_print(ANDROID_LOG_INFO, TAG, "core returned %d", rc);
         g_result = rc;
     }).detach();
     return nullptr;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_disgaead2_port_NativeBridge_startCore(JNIEnv* env, jclass, jstring so, jstring eboot, jstring root, jstring log) {
+    return start_core_impl(env, str(env, so), "", str(env, eboot), str(env, root), str(env, log));
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_disgaead2_port_NativeBridge_startSplitCore(JNIEnv* env, jclass, jstring runtimeSo, jstring gameSo, jstring eboot, jstring root, jstring log) {
+    return start_core_impl(env, str(env, runtimeSo), str(env, gameSo), str(env, eboot), str(env, root), str(env, log));
 }
 
 extern "C" JNIEXPORT jint JNICALL
@@ -269,9 +305,37 @@ Java_org_disgaead2_port_NativeBridge_trophyEvent(JNIEnv* env, jclass) {
     return env->NewStringUTF(text);
 }
 
+// Next UI action requested by the native in-game options screen as "kind|arg", or null when none.
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_disgaead2_port_NativeBridge_uiEvent(JNIEnv* env, jclass) {
+    auto fn = g_ui_event.load();
+    int kind = 0, arg = 0;
+    if (!fn || !fn(&kind, &arg)) return nullptr;
+    char text[32];
+    snprintf(text, sizeof text, "%d|%d", kind, arg);
+    return env->NewStringUTF(text);
+}
+
+// Active native PS3 Trophies tab state as "open|selectedId|rowIdx|count|row0Gallery", or null when closed.
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_disgaead2_port_NativeBridge_trophyPreview(JNIEnv* env, jclass) {
+    auto fn = g_trophy_preview.load();
+    int open = 0, sel = -1, row = -1, count = 0, r0 = 0;
+    if (!fn || !fn(&open, &sel, &row, &count, &r0) || !open) return nullptr;
+    char text[64];
+    snprintf(text, sizeof text, "%d|%d|%d|%d|%d", open, sel, row, count, r0);
+    return env->NewStringUTF(text);
+}
+
 // 1 = no save operation is running (the game can be ended), 0 = a save is being written, -1 = no core / old core.
 extern "C" JNIEXPORT jint JNICALL
 Java_org_disgaead2_port_NativeBridge_requestStop(JNIEnv*, jclass) {
     auto fn = g_request_stop.load();
     return fn ? fn() : -1;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_org_disgaead2_port_NativeBridge_touchEvent(JNIEnv*, jclass, jint action, jint x, jint y) {
+    auto fn = g_touch_event.load();
+    if (fn) fn((int)action, (int)x, (int)y);
 }

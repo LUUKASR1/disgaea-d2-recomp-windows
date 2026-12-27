@@ -58,13 +58,16 @@
 #pragma comment(lib, "ole32.lib")
 #pragma comment(lib, "shell32.lib")
 #endif
+#ifdef D2_ANDROID_SPLIT
+#include "android/d2_split_bridge.h"
+#endif
 #ifdef D2_ENABLE_ISO_VFS
 #include "iso_runtime.h"
+#endif
 #include <filesystem>
 #include <string>
 #ifdef _WIN32
 #include <shellapi.h>
-#endif
 #endif
 #ifdef __APPLE__
 #include <CoreFoundation/CoreFoundation.h>
@@ -944,6 +947,16 @@ int main(int argc, char** argv)
         return 1;
     }
 
+#ifdef D2_ANDROID_SPLIT
+    const uint32_t ver = d2_dyn_game_version();
+    const uint32_t expected_entry = d2_dyn_expected_entry();
+    const uint32_t expected_toc = d2_dyn_expected_toc();
+    if (entry != expected_entry || vm_read32(entry + 4) != expected_toc) {
+        fprintf(stderr, "ERROR: this build requires D2 version %u (got entry=0x%X toc=0x%X, expected 0x%X/0x%X)\n",
+                ver, entry, vm_read32(entry + 4), expected_entry, expected_toc);
+        return 1;
+    }
+#else
     const uint32_t expected_entry = D2_GAME_VERSION == 140 ? 0x461000u : D2_GAME_VERSION == 130 ? 0x450FF8u : 0x3E0EE8u;
     const uint32_t expected_toc = D2_GAME_VERSION == 140 ? 0x47DF98u : D2_GAME_VERSION == 130 ? 0x46DF28u : 0x3FDE60u;
     if (entry != expected_entry || vm_read32(entry + 4) != expected_toc) {
@@ -951,6 +964,7 @@ int main(int argc, char** argv)
                 D2_GAME_VERSION, D2_GAME_VERSION == 140 ? "work/v140/EBOOT.elf" : D2_GAME_VERSION == 130 ? "work/v130/EBOOT.elf" : "work/EBOOT.elf");
         return 1;
     }
+#endif
 
     if (cellSaveDataHostRecover() != 0) {
         fprintf(stderr, "ERROR: savedata recovery failed; preserved transaction needs retry\n");
@@ -960,7 +974,12 @@ int main(int argc, char** argv)
     derive_vfs_root(argv[1]);
     printf("[boot] VFS root: %s\n", ppu_vfs_root);
 
+#ifdef D2_ANDROID_SPLIT
+    d2_dyn_ppu_register();   /* lifted function table -> address map */
+    d2_dyn_spu_register();
+#else
     ppu_recomp_register();   /* lifted function table -> address map */
+#endif
     ps3_load_prx_modules();  /* this game's lifted system PRX, if it has any */
     ppu_hle_init();          /* firmware import NID -> HLE handlers */
     ppu_sysprx_register();   /* boot-critical CRT */

@@ -14,6 +14,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(D2_ENABLE_ISO_VFS "Experimental direct UDF/ISO9660 ISO assets (decrypted images)" OFF)
+option(D2_ANDROID_RUNTIME_ONLY "Android: build version-agnostic libd2runtime.so (game compiles on-device)" OFF)
 
 # Prefer Ninja if available
 if(NOT CMAKE_GENERATOR MATCHES "Ninja" AND NOT DEFINED ENV{CMAKE_GENERATOR})
@@ -72,13 +73,19 @@ elseif(D2_GAME_VERSION STREQUAL "100")
 else()
     message(FATAL_ERROR "D2_GAME_VERSION must be 100, 130 or 140")
 endif()
-# Explicit -D paths take precedence; relative paths are relative to port/.
-foreach(path IN ITEMS RECOMP_DIR D2_OUT_DIR SPU_DIR)
-    if(NOT DEFINED ${path})
-        set(${path} "${D2_DEFAULT_${path}}")
-    endif()
-    get_filename_component(${path} "${${path}}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
-endforeach()
+if(ANDROID AND D2_ANDROID_RUNTIME_ONLY)
+    set(RECOMP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android/split")
+    set(D2_OUT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android/split")
+    set(SPU_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android/split")
+else()
+    # Explicit -D paths take precedence; relative paths are relative to port/.
+    foreach(path IN ITEMS RECOMP_DIR D2_OUT_DIR SPU_DIR)
+        if(NOT DEFINED ${path})
+            set(${path} "${D2_DEFAULT_${path}}")
+        endif()
+        get_filename_component(${path} "${${path}}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+    endforeach()
+endif()
 message(STATUS "Loader metadata: ${D2_OUT_DIR}")
 message(STATUS "SPU output:      ${SPU_DIR}")
 message(STATUS "Disgaea D2:     ${D2_GAME_VERSION}")
@@ -88,7 +95,7 @@ message(STATUS "Lifted output:   ${RECOMP_DIR}")
 
 # Main menu, options screen, map cursor, camera, lists of targets, menu hands, text, windows -> d2_native_options.cpp.
 # These are their places in 1.40; src/d2_ui_map.h has the ones of the other executables.
-if(WIN32)
+if((WIN32 OR ANDROID) AND NOT (ANDROID AND D2_ANDROID_RUNTIME_ONLY))
     set(D2_UI_NAMES 00049A70 0004ABC8 0005E798 00081E2C 000F1B34 0017D84C 0018FCF0 0018FD64 00192C60 00192D54
         0019AE90 0019BF58 0019C044 0019CBC4 0019CF7C 0019D904 0019DC84 0019DF10 0023F1C8 0024CFDC)
     if(D2_GAME_VERSION STREQUAL "140")
@@ -130,21 +137,24 @@ if(NOT EXISTS "${RECOMP_DIR}/ppu_recomp.h")
         "or point -DRECOMP_DIR= at wherever it already is.")
 endif()
 
-# The lifted translation units. A game's lift is hundreds of generated files,
-# so they are globbed rather than listed; re-run CMake after a fresh lift.
-file(GLOB RECOMP_SOURCES CONFIGURE_DEPENDS
-    "${RECOMP_DIR}/*.c"
-    "${RECOMP_DIR}/*.cpp"
-)
-if(NOT RECOMP_SOURCES)
-    message(FATAL_ERROR
-        "${RECOMP_DIR} has a ppu_recomp.h but no .c or .cpp beside it. The "
-        "lifted functions and the function table live in those; without them "
-        "there is nothing to run.")
+if(NOT (ANDROID AND D2_ANDROID_RUNTIME_ONLY))
+    # The lifted translation units. A game's lift is hundreds of generated files,
+    # so they are globbed rather than listed; re-run CMake after a fresh lift.
+    file(GLOB RECOMP_SOURCES CONFIGURE_DEPENDS
+        "${RECOMP_DIR}/*.c"
+        "${RECOMP_DIR}/*.cpp"
+    )
+    if(NOT RECOMP_SOURCES)
+        message(FATAL_ERROR
+            "${RECOMP_DIR} has a ppu_recomp.h but no .c or .cpp beside it. The "
+            "lifted functions and the function table live in those; without them "
+            "there is nothing to run.")
+    endif()
+    list(LENGTH RECOMP_SOURCES RECOMP_SOURCE_COUNT)
+    message(STATUS "Lifted sources:  ${RECOMP_SOURCE_COUNT} file(s)")
 endif()
-list(LENGTH RECOMP_SOURCES RECOMP_SOURCE_COUNT)
-message(STATUS "Lifted sources:  ${RECOMP_SOURCE_COUNT} file(s)")
 
+if(NOT (ANDROID AND D2_ANDROID_RUNTIME_ONLY))
 # D2's movie facade has direct lifted calls as well as OPD calls. Rename only
 # its three definitions in a BUILD copy; src/recomp and the dump stay intact.
 # The replacements live in d2_movie.cpp. Re-lifts trigger reconfiguration.
@@ -240,6 +250,7 @@ endif()
 if(D2_TEXT_OVERRIDES)
     list(APPEND D2_NATIVE_SOURCES src/d2_text.cpp)
 endif()
+endif() # NOT (ANDROID AND D2_ANDROID_RUNTIME_ONLY)
 
 # ---------------------------------------------------------------------------
 # ps3recomp runtime library
@@ -341,36 +352,60 @@ if(PORT_ENABLE_SPU)
     endif()
 endif()
 
-set(D2_GAME_SOURCES
-    main.cpp
-    stubs.cpp
-    src/d2_psn.cpp
-    src/d2_trophy_lock.cpp
-    src/d2_trophy_list.cpp
-    src/d2_movie.cpp
-    src/d2_shader_trace.cpp
-    src/d2_draw_trace.cpp
-    src/d2_audio.cpp
-    src/d2_debug_warp.cpp
-    src/d2_cheats.cpp
-    src/d2_items.cpp
-    src/d2_menu.cpp
-    ${D2_NATIVE_SOURCES}
-    ${PS3RECOMP_SCAFFOLD}
-    ${HLE_NID_TABLE}
-    ${RECOMP_SOURCES}
-    ${SPU_SOURCES}
-)
+if(ANDROID AND D2_ANDROID_RUNTIME_ONLY)
+    set(D2_GAME_SOURCES
+        main.cpp
+        stubs.cpp
+        src/d2_psn.cpp
+        src/d2_trophy_lock.cpp
+        src/d2_trophy_list.cpp
+        src/d2_shader_trace.cpp
+        src/d2_draw_trace.cpp
+        src/d2_items.cpp
+        src/d2_menu.cpp
+        ${PS3RECOMP_SCAFFOLD}
+        ${HLE_NID_TABLE}
+        android/d2_split_runtime.cpp
+    )
+else()
+    set(D2_GAME_SOURCES
+        main.cpp
+        stubs.cpp
+        src/d2_psn.cpp
+        src/d2_trophy_lock.cpp
+        src/d2_trophy_list.cpp
+        src/d2_movie.cpp
+        src/d2_shader_trace.cpp
+        src/d2_draw_trace.cpp
+        src/d2_audio.cpp
+        src/d2_debug_warp.cpp
+        src/d2_cheats.cpp
+        src/d2_items.cpp
+        src/d2_menu.cpp
+        ${D2_NATIVE_SOURCES}
+        ${PS3RECOMP_SCAFFOLD}
+        ${HLE_NID_TABLE}
+        ${RECOMP_SOURCES}
+        ${SPU_SOURCES}
+    )
+endif()
 if(WIN32)
     list(APPEND D2_GAME_SOURCES src/d2_companion_win.cpp)
 endif()
 if(ANDROID)
-    # Android loads the game core as a shared library (libd2core.so) from the app; main() becomes
-    # d2_game_main() and android/d2_core_entry.cpp is the exported entry point.
+    # Android loads the game core as a shared library (libd2core.so, or split libd2runtime.so + libd2game.so).
     add_library(${PROJECT_NAME} SHARED ${D2_GAME_SOURCES}
-        "${CMAKE_CURRENT_SOURCE_DIR}/android/d2_core_entry.cpp")
+        "${CMAKE_CURRENT_SOURCE_DIR}/android/d2_core_entry.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/android/d2_android_options.cpp")
     set_source_files_properties(main.cpp PROPERTIES COMPILE_DEFINITIONS "main=d2_game_main")
-    set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME d2core)
+    if(D2_ANDROID_RUNTIME_ONLY)
+        set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME d2runtime)
+        target_compile_definitions(${PROJECT_NAME} PRIVATE D2_ANDROID_SPLIT=1)
+        target_link_options(${PROJECT_NAME} PRIVATE -Wl,--export-dynamic)
+        target_link_libraries(${PROJECT_NAME} PRIVATE -Wl,--whole-archive $<TARGET_FILE:ps3recomp_runtime> -Wl,--no-whole-archive)
+    else()
+        set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME d2core)
+    endif()
     find_library(D2_ANDROID_LOG_LIB log)
     target_link_libraries(${PROJECT_NAME} PRIVATE ${D2_ANDROID_LOG_LIB})
     # bionic lacks pthread cancellation: every game TU gets the same no-op shim the runtime library uses.
@@ -398,7 +433,7 @@ if(ANDROID)
         COMPILE_DEFINITIONS "VK_NO_PROTOTYPES;D2_VULKAN_GAME_BACKEND;D2_SHADER_GLSLANG")
     # The target-wide -O1 is for the huge PPU TUs; the draw recorder / vertex fetch / renderer run every frame and
     # are small, so they get full optimisation (the last -O on the line wins).
-    set_property(SOURCE ${D2_ANDROID_VULKAN_SOURCES} APPEND PROPERTY COMPILE_OPTIONS "-O2")
+    set_property(SOURCE ${D2_ANDROID_VULKAN_SOURCES} APPEND PROPERTY COMPILE_OPTIONS "-O3")
     target_include_directories(${PROJECT_NAME} PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/vulkan" "${CMAKE_CURRENT_SOURCE_DIR}/vulkan/shader")
     target_link_libraries(${PROJECT_NAME} PRIVATE glslang SPIRV glslang-default-resource-limits android)
@@ -409,12 +444,14 @@ if(D2_APPEARANCE_WRAPPERS)
     target_sources(${PROJECT_NAME} PRIVATE src/d2_appearance_trace.cpp)
 endif()
 
-# Embed the asset-free, versioned editor schema so app bundles do not depend on cwd.
-file(READ "${CMAKE_CURRENT_SOURCE_DIR}/d2_cheats.v1.json" D2_CHEATS_JSON)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/d2_cheats.v1.json")
-find_path(D2_JSON_INCLUDE_DIR nlohmann/json.hpp REQUIRED)
-configure_file(src/d2_cheats_data.h.in d2_cheats_data.h @ONLY)
-set_source_files_properties(src/d2_cheats.cpp PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR};${D2_JSON_INCLUDE_DIR}" COMPILE_DEFINITIONS "D2_CHEATS_VERSION=${D2_GAME_VERSION}")
+if(NOT (ANDROID AND D2_ANDROID_RUNTIME_ONLY))
+    # Embed the asset-free, versioned editor schema so app bundles do not depend on cwd.
+    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/d2_cheats.v1.json" D2_CHEATS_JSON)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/d2_cheats.v1.json")
+    find_path(D2_JSON_INCLUDE_DIR nlohmann/json.hpp REQUIRED)
+    configure_file(src/d2_cheats_data.h.in d2_cheats_data.h @ONLY)
+    set_source_files_properties(src/d2_cheats.cpp PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR};${D2_JSON_INCLUDE_DIR}" COMPILE_DEFINITIONS "D2_CHEATS_VERSION=${D2_GAME_VERSION}")
+endif()
 if(D2_APPEARANCE_IMPORTER)
     set_source_files_properties(src/d2_appearance_trace.cpp PROPERTIES
         INCLUDE_DIRECTORIES "${D2_JSON_INCLUDE_DIR}" COMPILE_DEFINITIONS D2_APPEARANCE_IMPORTER=1)
@@ -433,7 +470,7 @@ if(SPU_SOURCES)
         INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/runtime/spu"
         COMPILE_DEFINITIONS SPU_USE_DISPATCH_MT)
     if(NOT MSVC OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-        set_source_files_properties(${SPU_SOURCES} PROPERTIES COMPILE_OPTIONS "-O2")
+        set_source_files_properties(${SPU_SOURCES} PROPERTIES COMPILE_OPTIONS "-O3")
     endif()
 endif()
 

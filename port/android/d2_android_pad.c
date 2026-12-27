@@ -6,6 +6,13 @@
 static atomic_uint g_buttons;   // CELL_PAD_CTRL_* bitmask
 static atomic_uint g_axes;      // lx | ly << 8 | rx << 16 | ry << 24, 0..255, centre 128
 static atomic_int  g_seen;      // set on the first forwarded state: the pad is "connected"
+static atomic_uint g_aux_buttons;
+static atomic_uint g_aux_axes = 0x80808080u;
+
+void ps3_pad_set_aux(unsigned buttons, unsigned sticks) {
+    atomic_store_explicit(&g_aux_buttons, buttons, memory_order_relaxed);
+    atomic_store_explicit(&g_aux_axes, sticks, memory_order_relaxed);
+}
 
 static uint8_t axis(float v) {
     if (v < -1.f) v = -1.f;
@@ -38,10 +45,14 @@ void d2_android_pad_set(int android_buttons, float lx, float ly, float rx, float
     atomic_store(&g_seen, 1);
 }
 
-// Used by cellPad.c: always reports one connected pad on port 0 (the handheld's built-in controls).
+// Used by cellPad.c: always reports one connected pad on port 0 (the handheld's built-in controls + touch-mouse).
 void d2_android_pad_get(unsigned* buttons, unsigned char axes[4]) {
-    *buttons = atomic_load(&g_buttons);
+    const unsigned aux_b = atomic_load_explicit(&g_aux_buttons, memory_order_relaxed);
+    const unsigned aux_a = atomic_load_explicit(&g_aux_axes, memory_order_relaxed);
+    *buttons = atomic_load(&g_buttons) | aux_b;
     unsigned a = atomic_load(&g_axes);
     if (!atomic_load(&g_seen)) a = 0x80808080u;
     axes[0] = (unsigned char)a; axes[1] = (unsigned char)(a >> 8); axes[2] = (unsigned char)(a >> 16); axes[3] = (unsigned char)(a >> 24);
+    if ((aux_a & 0xFFFFu) != 0x8080u) { axes[0] = (unsigned char)aux_a; axes[1] = (unsigned char)(aux_a >> 8); }
+    if ((aux_a >> 16) != 0x8080u) { axes[2] = (unsigned char)(aux_a >> 16); axes[3] = (unsigned char)(aux_a >> 24); }
 }

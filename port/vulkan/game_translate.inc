@@ -1,3 +1,7 @@
+#if defined(__aarch64__)
+#include <arm_neon.h>
+#endif
+
 // Disgaea D2 - Vulkan backend, milestone M2: guest draw translation.
 // Included inside the anonymous namespace of rsx_vulkan_backend.cpp, game
 // build only (D2_VULKAN_GAME_BACKEND). Mirrors what rsx_d3d12_backend.c does
@@ -54,6 +58,7 @@ struct Module {
   std::vector<uint32_t> words;
   std::vector<uint32_t> inputs;   // vertex shader: attribute locations it reads (empty = unknown, treat all as read)
   uint32_t nconst = 0;
+  uint32_t vp_fnv = 0;
   bool ok = false;
 };
 std::map<uint64_t, Module> vs_cache;
@@ -155,6 +160,12 @@ Module &get_vs(const rsx_state *st, uint64_t &key) {
   auto it = vs_cache.find(key);
   if (it != vs_cache.end()) return it->second;
   Module &m = vs_cache[key];
+  {
+    uint32_t h = 2166136261u;
+    const uint32_t fnv_len = std::min<uint32_t>(len, 4096);
+    for (uint32_t i = 0; i < fnv_len; i++) { h ^= code[i]; h *= 16777619u; }
+    m.vp_fnv = h ? h : 1u;
+  }
   static char hlsl[262144];
   // Declare only the vertex attributes the program reads (static analysis; any doubt keeps all 16). The compact vertex
   // layout stores one float4 slot per declared input, so this is what makes it compact: 3-4 slots per vertex instead of 16.
@@ -305,23 +316,16 @@ RasterState make_raster(const rsx_state *st) {
 
 // ---- textures -----------------------------------------------------------------
 struct TexEntry {
-  uint32_t handle = 0, csum = 0;
+  uint32_t handle = 0;
+  uint64_t csum = 0;
   uint64_t used_frame = ~0ull;
   uint32_t face_bytes = 0;
 };
 std::map<std::array<uint32_t, 6>, TexEntry> tex_cache;
 
-bool tex_strict_check = false; // set after the window was replaced: hash every word, not a 1024-word sample
-uint32_t tex_csum(const uint8_t *base, uint32_t nbytes) {
-  uint32_t h = 2166136261u;
-  const uint32_t step = (nbytes > 4096u && !tex_strict_check) ? nbytes / 1024u : 4u;
-  for (uint32_t i = 0; i + 3 < nbytes; i += step) {
-    uint32_t w;
-    std::memcpy(&w, base + i, 4);
-    h ^= w;
-    h *= 16777619u;
-  }
-  return h;
+bool tex_strict_check = false; // kept for window-change log compatibility; fast_hash now always checks every byte
+uint64_t tex_csum(const uint8_t *base, uint32_t nbytes) {
+  return fast_hash(base, nbytes);
 }
 
 using Clock = std::chrono::steady_clock;
@@ -329,6 +333,11 @@ double ms(Clock::time_point a, Clock::time_point b) {
   return std::chrono::duration<double, std::milli>(b - a).count();
 }
 uint64_t const_epoch = 0; // bumps whenever the renderer's per-frame constant blocks may be reset
+#ifdef __ANDROID__
+bool m2_timing_on() { static const bool on = std::getenv("D2_VULKAN_PACE_LOG") != nullptr; return on; }
+#else
+bool m2_timing_on() { return true; }
+#endif
 double f_record = 0, f_texup = 0; // per-frame accumulators (reset in submit)
 uint32_t texture_for(Renderer &r, uint32_t unit, const rsx_texture_state &t) {
   const uint32_t w = (t.image_rect >> 16) & 0xFFFFu, h = t.image_rect & 0xFFFFu;
@@ -353,9 +362,10 @@ uint32_t texture_for(Renderer &r, uint32_t unit, const rsx_texture_state &t) {
   auto &e = tex_cache[key];
   const uint8_t *src = vm_base + off;
   if (e.handle && e.used_frame == frame_no) return e.handle;
-  const auto tup0 = Clock::now();
-  const uint32_t cs = tex_csum(src, tl.face_bytes);
-  if (e.handle && cs == e.csum) { e.used_frame = frame_no; f_texup += ms(tup0, Clock::now()); return e.handle; }
+  const bool timed = m2_timing_on();
+  const Clock::time_point tup0 = timed ? Clock::now() : Clock::time_point{};
+  const uint64_t cs = tex_csum(src, tl.face_bytes);
+  if (e.handle && cs == e.csum) { e.used_frame = frame_no; if (timed) f_texup += ms(tup0, Clock::now()); return e.handle; }
   // Decode to a tight RGBA8 (or BC block) image.
   std::vector<uint8_t> out, dumpsrc;
   uint32_t bcf = 0;
@@ -397,7 +407,7 @@ uint32_t texture_for(Renderer &r, uint32_t unit, const rsx_texture_state &t) {
   e.used_frame = frame_no;
   e.face_bytes = tl.face_bytes;
   cnt.tex_uploads++;
-  f_texup += ms(tup0, Clock::now());
+  if (timed) f_texup += ms(tup0, Clock::now());
   return e.handle;
 }
 
@@ -470,33 +480,103 @@ struct AttrPlan {
   uint32_t type = 0, n = 4, stride = 0, offset = 0, local_base = 0;
 };
 struct VertexTemplate {
-  std::array<Slot, 16> base{};         // the constant vertex attribute registers, sanitised
+  std::array<Slot, 16> base;           // populated only for slots that need constant/default values
   std::array<AttrPlan, 16> plan{};     // plan[i] fills slot i of every vertex (the shader's i-th input)
   int count = 0;                       // slots per vertex (>= 1 for the stride; plan entries = shader inputs)
   uint32_t stride_slots = 1;
 };
-VertexTemplate make_template(const rsx_state *st, const std::vector<uint32_t> &inputs) {
+static inline float sanitize_f32_bits(uint32_t w) {
+  float f;
+  if ((w & 0x7F800000u) == 0x7F800000u) return 0.f;
+  std::memcpy(&f, &w, 4);
+  return f;
+}
+static inline float half_be_to_f32_inline(const uint8_t *p) {
+  const uint16_t h = uint16_t((p[0] << 8) | p[1]);
+  const uint32_t sgn = (h >> 15) & 1u, exp = (h >> 10) & 0x1Fu, man = h & 0x3FFu;
+  uint32_t f;
+  if (exp == 0) f = sgn << 31;
+  else if (exp == 31) return 0.f;   // Inf/NaN -> 0.f (same safety as isfinite check)
+  else f = (sgn << 31) | ((exp - 15u + 127u) << 23) | (man << 13);
+  float o;
+  std::memcpy(&o, &f, 4);
+  return o;
+}
+static inline uint32_t attrib_elem_bytes(uint32_t type, uint32_t n) {
+  switch (type) {
+    case 2: return n * 4u;
+    case 3:
+    case 1:
+    case 5: return n * 2u;
+    case 6: return 4u;
+    default: return n;
+  }
+}
+VertexTemplate make_template(const rsx_state *st, const std::vector<uint32_t> &inputs,
+                             uint32_t first, uint32_t count, bool contiguous_range) {
   VertexTemplate t;
-  std::memcpy(t.base.data(), st->vertex_data4f, sizeof t.base);
-  for (auto &a : t.base)
-    for (float &c : a)
-      if (!std::isfinite(c)) c = 0.f;
   static const bool no_fast = std::getenv("D2_VULKAN_SLOW_FETCH") != nullptr;
   const uint32_t local_base = cellGcmResolveLocated(1, 0);
+  auto copy_base_slot = [&](int i) {
+    for (int c = 0; c < 4; c++) {
+      const float v = st->vertex_data4f[i][c];
+      t.base[i][c] = std::isfinite(v) ? v : 0.f;
+    }
+  };
   for (size_t k = 0; k < inputs.size() && k < 16; k++) {
     const int i = int(inputs[k] & 15u);
     AttrPlan &p = t.plan[t.count++];
     p.idx = i;
     const rsx_vertex_attrib *a = &st->vertex_attribs[i];
-    if (!(a->enabled && a->stride && vm_base)) continue;   // constant register
+    if (!(a->enabled && a->stride && vm_base)) {
+      copy_base_slot(i);
+      continue;   // constant register
+    }
     p.kind = 1;
     p.type = a->type;
     p.n = a->size ? std::min<uint32_t>(a->size, 4u) : 4u;
     p.stride = a->stride;
     p.offset = a->offset & 0x7FFFFFFFu;
     p.local_base = local_base;
+    const bool freq_plain = (a->frequency == 0) || (a->frequency == 1 && !((st->frequency_divider_op >> i) & 1u));
     const bool known = a->type == 2 || a->type == 3 || a->type == 4 || a->type == 1 || a->type == 5 || a->type == 7;
-    if (!no_fast && known && !(a->offset & 0x80000000u) && a->frequency <= 1) p.kind = 2;
+    if (!no_fast && known && freq_plain) {
+      if (!(a->offset & 0x80000000u)) {
+        p.kind = 2;
+      } else if (contiguous_range && count > 0) {
+        const uint64_t raw_off = uint64_t(a->offset & 0x7FFFFFFFu);
+        const uint64_t elem_bytes = attrib_elem_bytes(a->type, p.n);
+        const uint64_t start_off = raw_off + uint64_t(first) * a->stride;
+        const uint64_t end_off = raw_off + uint64_t(first + count - 1u) * a->stride + elem_bytes - 1u;
+        if (end_off >= start_off && end_off < 0x100000000ull) {
+          const uint32_t ea0 = cellGcmResolveLocated(0, uint32_t(start_off));
+          const uint64_t span = end_off - start_off;
+          if (ea0 && uint64_t(ea0) + span < 0x100000000ull) {
+            const uint32_t pg0 = uint32_t(start_off >> 20);
+            const uint32_t pg1 = uint32_t(end_off >> 20);
+            const uint32_t ea_pg0 = ea0 & ~0xFFFFFu;
+            bool contig = true;
+            for (uint32_t pg = pg0 + 1; pg <= pg1; pg++) {
+              if (cellGcmResolveLocated(0, pg << 20) != ea_pg0 + ((pg - pg0) << 20)) {
+                contig = false;
+                break;
+              }
+            }
+            if (contig) {
+              p.kind = 2;
+              p.local_base = uint32_t(ea0 - uint32_t(first) * a->stride);
+              p.offset = 0;
+            }
+          }
+        }
+      }
+    }
+    if (p.kind == 2 && p.n < 4) {
+      // Match rsx_fetch_attrib() hardware expansion rules for missing components.
+      t.base[i][3] = 1.f;
+      if (p.n < 3) t.base[i][2] = 0.f;
+      if (p.n < 2) t.base[i][1] = 0.f;
+    }
   }
   t.stride_slots = uint32_t(std::max(1, t.count));
   return t;
@@ -504,10 +584,7 @@ VertexTemplate make_template(const rsx_state *st, const std::vector<uint32_t> &i
 static inline float be_f32(const uint8_t *p) {
   uint32_t w;
   std::memcpy(&w, p, 4);
-  w = __builtin_bswap32(w);
-  float f;
-  std::memcpy(&f, &w, 4);
-  return f;
+  return sanitize_f32_bits(__builtin_bswap32(w));
 }
 // Pulls the source data of vertex `vi` towards the cache: it was just written by the guest thread on another core, so the
 // first touch is a slow cache-to-cache transfer. Issued a few vertices ahead of the fetch.
@@ -535,16 +612,54 @@ inline void fetch_vertex(const rsx_state *st, const VertexTemplate &t, uint32_t 
     const uint8_t *p = vm_base + uint32_t(a.local_base + off);
     switch (a.type) {
       case 2:  // float32 BE
-        for (uint32_t c = 0; c < a.n; c++) { const float f = be_f32(p + c * 4); v[c] = std::isfinite(f) ? f : 0.f; }
+#if defined(__aarch64__)
+        if (a.n == 4) {
+          const uint32x4_t w = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(p)));
+          const uint32x4_t inf_nan = vceqq_u32(vandq_u32(w, vdupq_n_u32(0x7F800000u)), vdupq_n_u32(0x7F800000u));
+          vst1q_f32(v, vbslq_f32(inf_nan, vdupq_n_f32(0.f), vreinterpretq_f32_u32(w)));
+          break;
+        }
+#endif
+        if (a.n == 3) {
+          uint32_t w0, w1, w2;
+          std::memcpy(&w0, p, 4);
+          std::memcpy(&w1, p + 4, 4);
+          std::memcpy(&w2, p + 8, 4);
+          v[0] = sanitize_f32_bits(__builtin_bswap32(w0));
+          v[1] = sanitize_f32_bits(__builtin_bswap32(w1));
+          v[2] = sanitize_f32_bits(__builtin_bswap32(w2));
+          v[3] = 1.f;
+          break;
+        }
+        if (a.n == 2) {
+          uint32_t w0, w1;
+          std::memcpy(&w0, p, 4);
+          std::memcpy(&w1, p + 4, 4);
+          v[0] = sanitize_f32_bits(__builtin_bswap32(w0));
+          v[1] = sanitize_f32_bits(__builtin_bswap32(w1));
+          v[2] = 0.f;
+          v[3] = 1.f;
+          break;
+        }
+        for (uint32_t c = 0; c < a.n; c++) v[c] = be_f32(p + c * 4);
         break;
       case 3:  // half float BE
-        for (uint32_t c = 0; c < a.n; c++) { const float f = rsx_rd_half_be(p + c * 2); v[c] = std::isfinite(f) ? f : 0.f; }
+        for (uint32_t c = 0; c < a.n; c++) v[c] = half_be_to_f32_inline(p + c * 2);
         break;
       case 4:  // u8 normalised
-        for (uint32_t c = 0; c < a.n; c++) v[c] = p[c] / 255.0f;
+#if defined(__aarch64__)
+        if (a.n == 4) {
+          uint32_t raw;
+          std::memcpy(&raw, p, 4);
+          const uint32x4_t u32 = vmovl_u16(vget_low_u16(vmovl_u8(vreinterpret_u8_u32(vdup_n_u32(raw)))));
+          vst1q_f32(v, vmulq_f32(vcvtq_f32_u32(u32), vdupq_n_f32(1.0f / 255.0f)));
+          break;
+        }
+#endif
+        for (uint32_t c = 0; c < a.n; c++) v[c] = p[c] * (1.0f / 255.0f);
         break;
       case 1:  // s16 normalised
-        for (uint32_t c = 0; c < a.n; c++) v[c] = (float)(int16_t)((p[c * 2] << 8) | p[c * 2 + 1]) / 32767.0f;
+        for (uint32_t c = 0; c < a.n; c++) v[c] = (float)(int16_t)((p[c * 2] << 8) | p[c * 2 + 1]) * (1.0f / 32767.0f);
         break;
       case 5:  // s16 integer
         for (uint32_t c = 0; c < a.n; c++) v[c] = (float)(int16_t)((p[c * 2] << 8) | p[c * 2 + 1]);
@@ -566,6 +681,7 @@ struct FetchJob {
   size_t vbase = 0;
 };
 std::vector<FetchJob> fetch_jobs;
+size_t fetch_verts_queued = 0;
 struct FetchPool {
   std::vector<std::thread> workers;
   std::mutex m;
@@ -585,7 +701,10 @@ struct FetchPool {
       if (j >= njobs) break;
       const FetchJob &job = jobs[j];
       const size_t S = job.vt.stride_slots;
-      for (uint32_t k = 0; k < job.count; k++) fetch_vertex(nullptr, job.vt, job.first + k, &out[job.vbase + size_t(k) * S]);
+      for (uint32_t k = 0; k < job.count; k++) {
+        if (k + kPrefetchAhead < job.count) prefetch_vertex(job.vt, job.first + k + kPrefetchAhead);
+        fetch_vertex(nullptr, job.vt, job.first + k, &out[job.vbase + size_t(k) * S]);
+      }
     }
   }
   void loop() {
@@ -650,8 +769,9 @@ double t_record = 0, t_geom = 0, t_draw = 0, t_fetch = 0, t_consts = 0, t_tex = 
 uint64_t verts_total = 0, frames_timed = 0;
 
 void record(Renderer &r, const rsx_state *st, bool indexed, u32 prim, u32 first, u32 count) {
-  const auto t0 = Clock::now();
-  struct Timer { Clock::time_point t; ~Timer() { const double d = ms(t, Clock::now()); t_record += d; f_record += d; } } timer{t0};
+  const bool timed = m2_timing_on();
+  const Clock::time_point t0 = timed ? Clock::now() : Clock::time_point{};
+  struct Timer { bool on; Clock::time_point t; ~Timer() { if (!on) return; const double d = ms(t, Clock::now()); t_record += d; f_record += d; } } timer{timed, t0};
   if (!ready || !st || st->vp_ucode_bytes < 16 || !st->vertex_attribs[0].enabled) {
     cnt.skipped_other++;
     stream.valid = false;
@@ -678,7 +798,7 @@ void record(Renderer &r, const rsx_state *st, bool indexed, u32 prim, u32 first,
   prim_draws[prim & 15]++;
   prim_verts[prim & 15] += count;
   uint64_t vkey = 0, fkey = 0;
-  const auto th0 = Clock::now();
+  const Clock::time_point th0 = timed ? Clock::now() : Clock::time_point{};
   const uint64_t compiles_before = cnt.compiles, pipes_before = cnt.pipelines;
   Module &vs = get_vs(st, vkey);
   const uint8_t *fcode = nullptr;
@@ -708,7 +828,7 @@ void record(Renderer &r, const rsx_state *st, bool indexed, u32 prim, u32 first,
     pipelines[pk] = program;
     cnt.pipelines++;
   }
-  {
+  if (timed) {
     const double setup = ms(th0, Clock::now());
     if (setup > 4.0) {
       static int nh = 0;
@@ -723,8 +843,8 @@ void record(Renderer &r, const rsx_state *st, bool indexed, u32 prim, u32 first,
   // Vertices of this batch, stored once in the frame's vertex array; the draw addresses them through `indices`, so a
   // quad is 4 vertices instead of 6 and nothing is copied twice. A batch that continues a triangle stream (carried
   // vertices) or ends mid-primitive goes through a temporary array. Everything is rolled back on an early return.
-  const auto tf0 = Clock::now();
-  const VertexTemplate vt = make_template(st, vs.inputs);
+  const Clock::time_point tf0 = timed ? Clock::now() : Clock::time_point{};
+  const VertexTemplate vt = make_template(st, vs.inputs, first, count, !indexed);
   const size_t S = vt.stride_slots;   // slots per vertex of this draw's program
   // Carried vertices were fetched for the previous draw's slot layout; keep them only for the same vertex program.
   if (!stream.carry.empty() && (stream.vkey != vkey || stream.carry.size() % S)) stream.carry.clear();
@@ -791,6 +911,7 @@ void record(Renderer &r, const rsx_state *st, bool indexed, u32 prim, u32 first,
         if (vt.plan[k].kind == 1) defer = false;   // the generic decoder needs the live rsx_state
       if (defer) {
         fetch_jobs.push_back(FetchJob{vt, first, count, vbase});
+        fetch_verts_queued += count;
       } else {
         auto vi_of = [&](u32 k) -> uint32_t { return indexed ? (count >= 3 ? d_idx[k] : read_index(st, first + k)) : first + k; };
         for (u32 k = 0; k < count; k++) {
@@ -802,6 +923,58 @@ void record(Renderer &r, const rsx_state *st, bool indexed, u32 prim, u32 first,
     if (indexed) idx_draws++;
     n_src = used = count;
     if (tri_list) stream.carry.clear();
+  } else if (tri_list && !indexed) {
+    // Streamed triangle-list batch (e.g. 256-vertex chunks leaving 1..2 carried vertices):
+    // copy only the 0..2 carried vertices into `verts`, fetch only the 0..2 new tail vertices
+    // into `stream.carry`, and defer the entire middle range straight to FetchPool.
+    const size_t carried = stream.carry.size() / S;
+    const size_t total_v = carried + size_t(count);
+    used = total_v / 3 * 3;
+    const size_t tail = total_v - used;   // always 0, 1, or 2
+    if (used == 0) {
+      for (u32 k = 0; k < count; k++) {
+        const size_t dst = stream.carry.size();
+        stream.carry.resize(dst + S);
+        fetch_vertex(st, vt, first + k, &stream.carry[dst]);
+      }
+      stream.vkey = vkey;
+      stream.valid = true;
+      stream.prim = prim;
+      stream.epoch = st->begin_epoch;
+      stream.end = first + count;
+      if (timed) t_fetch += ms(tf0, Clock::now());
+      return;
+    }
+    if (vbase + used * S > kMaxSlots) {
+      cnt.skipped_cap++;
+      stream.valid = true;
+      stream.prim = prim;
+      stream.epoch = st->begin_epoch;
+      stream.end = first + count;
+      return;
+    }
+    const size_t mid_count = used - carried;   // count - tail, always >= 1
+    verts.resize(vbase + used * S);            // not zero-filled (NoInitAlloc)
+    if (carried)
+      std::memcpy(&verts[vbase], stream.carry.data(), carried * S * sizeof(Slot));
+    stream.carry.resize(tail * S);
+    for (size_t k = 0; k < tail; k++)
+      fetch_vertex(st, vt, first + uint32_t(mid_count + k), &stream.carry[k * S]);
+    stream.vkey = vkey;
+    bool has_k1 = false;
+    for (int k = 0; k < vt.count; k++)
+      if (vt.plan[k].kind == 1) { has_k1 = true; break; }
+    const size_t mid_vbase = vbase + carried * S;
+    if (mid_count >= 16 && fetch_thread_count() > 0 && !has_k1) {
+      fetch_jobs.push_back(FetchJob{vt, first, uint32_t(mid_count), mid_vbase});
+      fetch_verts_queued += mid_count;
+    } else {
+      for (uint32_t k = 0; k < uint32_t(mid_count); k++) {
+        if (k + kPrefetchAhead < uint32_t(mid_count)) prefetch_vertex(vt, first + k + kPrefetchAhead);
+        fetch_vertex(st, vt, first + k, &verts[mid_vbase + size_t(k) * S]);
+      }
+    }
+    n_src = used;
   } else {
     std::vector<Slot> src;
     src.reserve(stream.carry.size() + size_t(count) * S);
@@ -818,7 +991,7 @@ void record(Renderer &r, const rsx_state *st, bool indexed, u32 prim, u32 first,
     verts.resize(vbase);
     verts.insert(verts.end(), src.begin(), src.begin() + n_src * S);
   }
-  t_fetch += ms(tf0, Clock::now());
+  if (timed) t_fetch += ms(tf0, Clock::now());
   if (tri_list) {
     stream.valid = true;
     stream.prim = prim;
@@ -848,7 +1021,7 @@ void record(Renderer &r, const rsx_state *st, bool indexed, u32 prim, u32 first,
   if (indices.size() > kMaxIndices) { cnt.skipped_cap++; return; }
 
   // Constants (same layout as the D3D12 backend).
-  const auto tc0 = Clock::now();
+  const Clock::time_point tc0 = timed ? Clock::now() : Clock::time_point{};
   // Fast path: identical vertex constants (and viewport z) as the previous draw of this frame
   // reuse its block without rebuilding, validating or hashing 8 KiB.
   static std::vector<uint8_t> last_vraw;
@@ -856,17 +1029,14 @@ void record(Renderer &r, const rsx_state *st, bool indexed, u32 prim, u32 first,
   static uint32_t last_vblock = UINT32_MAX;
   static uint64_t last_vframe = ~0ull;
   const size_t vraw_bytes = size_t(RSX_MAX_VERTEX_CONSTANTS) * 16;
+  const float vz_scale = st->viewport_scale[2] != 0.f ? st->viewport_scale[2] : 1.f;
+  const float vz_off = st->viewport_scale[2] != 0.f ? st->viewport_offset[2] : 0.f;
   const bool vs_same = last_vframe == const_epoch && last_vblock != UINT32_MAX && last_vraw.size() == vraw_bytes &&
                        last_vz[0] == st->viewport_scale[2] && last_vz[1] == st->viewport_offset[2] &&
                        !std::memcmp(last_vraw.data(), st->vertex_constants, vraw_bytes);
-  std::array<std::array<float, 4>, 514> vc{};
-  if (!vs_same) std::memcpy(vc.data(), st->vertex_constants, RSX_MAX_VERTEX_CONSTANTS * 16);
-  vc[512] = {1.f, 1.f, 1.f, 1.f};
-  vc[513] = {0.f, 0.f, 0.f, 0.f};
-  if (st->viewport_scale[2] != 0.f) { vc[512][2] = st->viewport_scale[2]; vc[513][2] = st->viewport_offset[2]; }
-  std::array<std::array<float, 4>, 5 + 64> fc{};
+  std::array<std::array<float, 4>, 5 + 64> fc;
   std::array<uint32_t, 16> tex{};
-  const auto tt0 = Clock::now();
+  const Clock::time_point tt0 = timed ? Clock::now() : Clock::time_point{};
   for (uint32_t u = 0; u < 4; u++) {
     const rsx_texture_state &t = st->textures[u];
     tex[u] = texture_for(r, u, t);
@@ -877,31 +1047,80 @@ void record(Renderer &r, const rsx_state *st, bool indexed, u32 prim, u32 first,
   }
   fc[4] = {st->alpha_test_enable ? 1.f : 0.f, float(st->alpha_ref & 0xFFu) / 255.f,
            float(st->alpha_func & 0x07u), 0.f};
-  t_tex += ms(tt0, Clock::now());
-  if (fcode) d2_fp_extract_consts(fcode, 4096, &fc[5][0], 64);
+  if (timed) t_tex += ms(tt0, Clock::now());
+  static std::vector<uint8_t> last_fraw;
+  static std::array<std::array<float, 4>, 5> last_fc04{};
+  static uint32_t last_fblock = UINT32_MAX;
+  static uint64_t last_fframe = ~0ull;
+  const uint32_t fp_size = uint32_t(fkey & 0xFFFFFFFFu);
+  const bool fp_same = fcode && fp_size > 0 && fp_size <= 4096u &&
+                       last_fframe == const_epoch && last_fblock != UINT32_MAX &&
+                       last_fraw.size() == fp_size &&
+                       !std::memcmp(last_fc04.data(), fc.data(), sizeof(last_fc04)) &&
+                       !std::memcmp(last_fraw.data(), fcode, fp_size);
+  if (!fp_same) {
+    std::memset(&fc[5][0], 0, 64 * 16);
+    if (fcode) d2_fp_extract_consts(fcode, 4096, &fc[5][0], 64);
+  }
   frame_verts += (verts.size() - vbase) / S;
   Rec rec{};
   try {
     if (vs_same) rec.vs_block = last_vblock;
     else {
+      std::array<std::array<float, 4>, 514> vc;
+      std::memcpy(vc.data(), st->vertex_constants, vraw_bytes);
+      vc[512] = {1.f, 1.f, vz_scale, 1.f};
+      vc[513] = {0.f, 0.f, vz_off, 0.f};
       rec.vs_block = r.frameVsConstants(vc);
-      last_vraw.assign(reinterpret_cast<const uint8_t *>(st->vertex_constants), reinterpret_cast<const uint8_t *>(st->vertex_constants) + vraw_bytes);
+      last_vraw.resize(vraw_bytes);
+      std::memcpy(last_vraw.data(), st->vertex_constants, vraw_bytes);
       last_vz[0] = st->viewport_scale[2]; last_vz[1] = st->viewport_offset[2];
       last_vblock = rec.vs_block; last_vframe = const_epoch;
     }
-    rec.fp_block = r.frameFpConstants(fc);
+    if (fp_same) rec.fp_block = last_fblock;
+    else {
+      rec.fp_block = r.frameFpConstants(fc);
+      if (fcode && fp_size > 0 && fp_size <= 4096u) {
+        last_fraw.resize(fp_size);
+        std::memcpy(last_fraw.data(), fcode, fp_size);
+        std::memcpy(last_fc04.data(), fc.data(), sizeof(last_fc04));
+        last_fblock = rec.fp_block;
+        last_fframe = const_epoch;
+      } else {
+        last_fblock = UINT32_MAX;
+      }
+    }
   } catch (const std::exception &e) {
     log_once("blocks", "constant block failed: %.200s", e.what());
     cnt.skipped_other++;
     return;
   }
-  t_consts += ms(tc0, Clock::now());
+  if (timed) t_consts += ms(tc0, Clock::now());
   rec.textures = tex;
   rec.program = program;
   rec.first = uint32_t(rollback.ibase);
   rec.count = uint32_t(added);
   rec.blend = st->blend_enable != 0;
   rec.depth = !st->depth_test_enable ? DepthMode::disabled : st->depth_mask ? DepthMode::read_write : DepthMode::read_only;
+#ifdef __ANDROID__
+  // Battle-map camera observation for touch-as-mouse targeting (same matrix check as port/graphics/camera_adapter.inc).
+  if (vs.vp_fnv == 0x99362655u && st->color_target < 0x13) {
+    float target[4];
+    if (d2_camera_asked(target)) {
+      float rows[16], m[16], c[4];
+      const float scale_v[4] = {1.f, 1.f, vz_scale, 1.f};
+      const float offset_v[4] = {0.f, 0.f, vz_off, 0.f};
+      std::memcpy(rows, st->vertex_constants + 256, sizeof rows);
+      for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++) m[i * 4 + j] = i == 3 ? rows[12 + j] : rows[i * 4 + j] * scale_v[i] + rows[12 + j] * offset_v[i];
+      for (int i = 0; i < 4; i++) c[i] = m[i * 4] * target[0] + m[i * 4 + 1] * target[1] + m[i * 4 + 2] * target[2] + m[i * 4 + 3];
+      if (c[3] > 1e-3f) {
+        const float depth = std::fabs(c[3] / target[3] - 1.f), x = std::fabs(c[0] / c[3]), y = std::fabs(c[1] / c[3]);
+        if (depth < 0.15f && x < 0.3f && y < 0.3f) d2_camera_give(m, x + y + depth);
+      }
+    }
+  }
+#endif
   // Guest viewport / scissor, scaled to the output later (kept in guest units).
   rec.viewport = {st->viewport_x, st->viewport_y, st->viewport_w, st->viewport_h};
   rec.scissor = {st->scissor_x, st->scissor_y, st->scissor_w, st->scissor_h};
@@ -952,10 +1171,23 @@ void evict_textures(Renderer &r) {
 #include "ui_overlay.inc"
 void run_fetch_jobs() {
   if (fetch_jobs.empty()) return;
-  const auto t0 = Clock::now();
-  fetch_pool()->run(fetch_jobs, verts.data());
+  const bool timed = m2_timing_on();
+  const Clock::time_point t0 = timed ? Clock::now() : Clock::time_point{};
+  if (fetch_verts_queued < 256) {
+    Slot *out = verts.data();
+    for (const FetchJob &job : fetch_jobs) {
+      const size_t S = job.vt.stride_slots;
+      for (uint32_t k = 0; k < job.count; k++) {
+        if (k + kPrefetchAhead < job.count) prefetch_vertex(job.vt, job.first + k + kPrefetchAhead);
+        fetch_vertex(nullptr, job.vt, job.first + k, &out[job.vbase + size_t(k) * S]);
+      }
+    }
+  } else {
+    fetch_pool()->run(fetch_jobs, verts.data());
+  }
   fetch_jobs.clear();
-  t_fetch += ms(t0, Clock::now());
+  fetch_verts_queued = 0;
+  if (timed) t_fetch += ms(t0, Clock::now());
 }
 #ifdef D2_EARLY_FLIP_RETIRE
 // The guest blocks in its flip wait until the flip is retired (cellGcmTickFlip). Retiring after the vertex data was
@@ -1033,7 +1265,12 @@ bool submit(Renderer &r, uint32_t w, uint32_t h, const std::array<float, 4> &cle
   }
   t_geom += ms(g0, g1);
   t_draw += ms(g1, g2);
+#ifdef __ANDROID__
+  static const bool pace_log = std::getenv("D2_VULKAN_PACE_LOG") != nullptr;
+  if (pace_log) {
+#else
   {
+#endif
     static Clock::time_point last{};
     static bool have_last = false;
     static uint64_t last_uploads = 0, hist[5] = {}, slow_logged = 0, nframes = 0;
@@ -1102,7 +1339,7 @@ void init(Renderer &r) {
 // texture_for() trusts "already checked this frame" without re-reading guest memory, so after a dropped frame the game
 // could load a new map into the same addresses and keep getting the old textures. The vertex stream state restarts too.
 void drop_frame() {
-  recs.clear(); verts.clear(); indices.clear(); fetch_jobs.clear(); frame_verts = 0; const_epoch++;
+  recs.clear(); verts.clear(); indices.clear(); fetch_jobs.clear(); fetch_verts_queued = 0; frame_verts = 0; const_epoch++;
   frame_no++; stream.valid = false; stream.carry.clear();
 }
 // After the window was replaced (minimise / restore) every cached texture is rebuilt from guest memory on first use.

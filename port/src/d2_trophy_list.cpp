@@ -14,8 +14,15 @@ uint64_t big(const uint8_t* p, int n) { uint64_t v = 0; for (int i = 0; i < n; i
 
 std::string read_all(const std::filesystem::path& path)
 {
-    std::ifstream in(path, std::ios::binary);
-    return in ? std::string(std::istreambuf_iterator<char>(in), {}) : std::string();
+    std::ifstream in(path, std::ios::binary | std::ios::ate);
+    if (!in) return {};
+    const std::streamsize n = in.tellg();
+    if (n <= 0) return {};
+    std::string buf((size_t)n, '\0');
+    in.seekg(0, std::ios::beg);
+    in.read(buf.data(), n);
+    buf.resize((size_t)in.gcount());
+    return buf;
 }
 
 /* One text file out of the archive. */

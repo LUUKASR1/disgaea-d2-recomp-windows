@@ -37,8 +37,21 @@ extern "C" void d2_menu_text_load(void);
 extern "C" void d2_companion_start(void);
 #endif
 
+#ifdef D2_ANDROID_SPLIT
+#include "android/d2_split_bridge.h"
+#endif
+
 extern "C" void ps3_load_prx_modules(void)
 {
+#ifdef D2_ANDROID_SPLIT
+    const uint32_t ver = d2_dyn_game_version();
+    if (ver == 130) setenv("PS3_GAME_UPDATE_ID", "BLJS10206", 0);
+    else if (ver == 140) setenv("PS3_GAME_UPDATE_ID", "BLUS31313", 0);
+    d2_register_psn_offline();
+    d2_dyn_register_game_hooks();
+    d2_register_trophy_lock();
+    d2_menu_text_load();
+#else
 #if D2_GAME_VERSION == 130
 #ifdef _WIN32
     if (!std::getenv("PS3_GAME_UPDATE_ID"))
@@ -63,6 +76,7 @@ extern "C" void ps3_load_prx_modules(void)
     d2_menu_text_load();     // the image is loaded, the guest has not started
 #ifdef _WIN32
     d2_companion_start();   // pipe for the launcher's cheats window and trophy pop-up
+#endif
 #endif
 }
 
