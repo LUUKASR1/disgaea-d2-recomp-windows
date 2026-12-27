@@ -39,7 +39,7 @@
 
 ### ✨ Highlights (v1.0.64 — Android 1.0 Stable)
 
-- 🖥️ **Windows (DirectX 12):** glass launcher (light/dark themes), intro movie, US/EU/JP profiles, **Pixel Perfect (Nearest)** + **AMD FSR 1.0** + **Bilinear** scaling, **Frame Limit (Display / 30 / 60 / 120 FPS)**, save slots, cheats, character editor, and full trophy gallery.
+- 🖥️ **Windows (DirectX 12):** glass launcher (light/dark themes), intro movie, US/EU/JP profiles, **Pixel Perfect (Nearest)** + **AMD FSR 1.0** + **Bilinear** scaling, **Picture Fit (`Fit 16:9 / Stretch / Fill` for 16:10 &amp; 21:9)**, **Frame Limit (Display / 30 / 60 / 120 FPS)**, save slots, cheats, character editor, and full trophy gallery.
 - 📱 **Android 1.0 Stable (Vulkan, AYN Odin 2 Portal):** **locked 60 FPS** in the main hall (inline VM + ARM64 NEON SPU float math), Mothman pollen effect boosted from **23 → 49 FPS**, on-device `libd2game.so` build, Disgaea D2 gothic obsidian launcher using your own disc's `ICON0.PNG`/`PIC1.PNG`, **full gamepad launcher navigation**, and a **unified native PS3 options menu** (`Settings → □`, 7 tabs) with External Resolution, Pixel Perfect, Picture Fit (`Fit / Stretch / Fill`), Frame Limit, touch Controls tab, Save Manager, and Quit.
 - 🏆 **Trophy Gallery &amp; Live Preview Card:** full trophy browser with platinum progress, grade counts (`P/G/S/B`), filters, hidden-trophy reveal, fast cached `TROPHY.TRP` loading (**4 → 59 FPS**), and a **live right-side Trophy Preview Card** inside the native in-game Trophies tab.
 - 🌍 Windows launcher in **English, Portuguese &amp; Spanish**; Android app in **English, Portuguese, Japanese &amp; Spanish**.
@@ -96,6 +96,10 @@ Windows saves and settings live in `%LOCALAPPDATA%\DisgaeaD2Recomp-Graphics-Prev
 |:---:|:---:|
 | <img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/v1.0.64/docs/images/1.0.64/native-trophies-before.jpg" width="420"> | <img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/v1.0.64/docs/images/1.0.64/native-trophies-after.jpg" width="420"> |
 
+**Animated Comparison 3 — Windows Launcher (Light ↔ Dark Theme)**
+
+<p align="center"><img alt="Windows Launcher Light vs Dark animated comparison" src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/325ad2b/docs/images/1.0.64/compare-win-launcher.gif" width="760"><br><sub><a href="https://luukasr1.github.io/disgaea-d2-recomp-windows/compare.html">Interactive sliders for Windows &amp; Android →</a></sub></p>
+
 **📱 Android 1.0 Stable Showcase (AYN Odin 2 Portal)**
 
 <table>
@@ -125,7 +129,7 @@ Windows saves and settings live in `%LOCALAPPDATA%\DisgaeaD2Recomp-Graphics-Prev
 
 | | 🖥️ Windows | 📱 Android 1.0 Stable |
 |---|---|---|
-| Graphics | DirectX 12, Bilinear / **AMD FSR 1.0** / **Pixel Perfect**, filters, HDR | Vulkan, Bilinear / **AMD FSR 1.0** / **Pixel Perfect**, **Picture Fit**, filters |
+| Graphics | DirectX 12, Bilinear / **AMD FSR 1.0** / **Pixel Perfect**, **Picture Fit**, filters, HDR | Vulkan, Bilinear / **AMD FSR 1.0** / **Pixel Perfect**, **Picture Fit**, filters |
 | Frame Pacing | VSync + **Frame Limit (Display / 30 / 60 / 120 FPS)** | Mailbox VSync + **Frame Limit (Display / 30 / 60 / 120 FPS)** |
 | Controls | Keyboard, gamepad, button icon themes, mouse | Gamepad (**incl. full launcher nav**) + customizable touch controls |
 | Saves | Multi-slot backup &amp; restore | Multi-slot backup/restore/import + Disgaea D2-styled native save dialog |
