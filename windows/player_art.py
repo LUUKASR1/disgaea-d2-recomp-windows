@@ -56,3 +56,19 @@ def find_title_art(home, game_root=None, iso_path=None):
         if size and size[0] >= 760 and size[1] >= 430:
             return path
     return None
+
+
+def find_game_icon(home, game_root=None, iso_path=None):
+    """Path to the player's own PS3_GAME/ICON0.PNG (never shipped), or None."""
+    candidates = []
+    if game_root:
+        candidates.append(Path(game_root) / 'PS3_GAME/ICON0.PNG')
+    cached = Path(home) / 'player-art/ICON0.PNG'
+    if iso_path and not cached.is_file() and Path(iso_path).is_file():
+        _extract_from_iso(iso_path, 'ICON0.PNG', cached)
+    candidates.append(cached)
+    for path in candidates:
+        size = png_size(path)
+        if size and size[0] >= 128 and size[1] >= 64:
+            return path
+    return None

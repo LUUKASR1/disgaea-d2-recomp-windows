@@ -16,10 +16,10 @@ import uuid
 from glass_sprites import BAR_HEIGHT, BUTTON, CARD, ICON, MARGIN, NAV, RADIO, SEGMENT, SPRITES, SWITCH, WALL
 
 THEMES = {
-    'dark': {'BG': '#171029', 'PANEL': '#33294f', 'CARD': '#2c2247', 'TEXT': '#f6f2ff', 'MUTED': '#bdb4d9', 'RED': '#e0355c',
-             'GOLD': '#ffc76b', 'EDGE': '#584b7c', 'DISABLED': '#857ba3', 'THUMB': '#8f80c2', 'ONRED': '#ffffff', 'NOTICE': '#ffd98f'},
-    'light': {'BG': '#ebe7fb', 'PANEL': '#ffffff', 'CARD': '#f6f3fe', 'TEXT': '#1f1a3d', 'MUTED': '#595380', 'RED': '#d02252',
-              'GOLD': '#9a4a00', 'EDGE': '#c9c0ea', 'DISABLED': '#8d87aa', 'THUMB': '#9d90cf', 'ONRED': '#ffffff', 'NOTICE': '#7a3d00'},
+    'dark': {'BG': '#0b0c12', 'PANEL': '#14121b', 'CARD': '#171923', 'TEXT': '#f4f1f8', 'MUTED': '#a9afc2', 'RED': '#b92338',
+             'GOLD': '#e7bc55', 'EDGE': '#464b5d', 'DISABLED': '#6d7285', 'THUMB': '#a07d2f', 'ONRED': '#ffffff', 'NOTICE': '#f2c864'},
+    'light': {'BG': '#eeebf2', 'PANEL': '#ffffff', 'CARD': '#f8f6fb', 'TEXT': '#16141f', 'MUTED': '#524d66', 'RED': '#9f1c32',
+              'GOLD': '#8a5a08', 'EDGE': '#cfc8d8', 'DISABLED': '#8a8596', 'THUMB': '#9b7a38', 'ONRED': '#ffffff', 'NOTICE': '#7a4800'},
 }
 FONT = 'Segoe UI'
 CORNERS = {'card': (44, 58, 44, 44), 'notice': (44, 58, 44, 44), 'bar': (44, 0, 44, 0)}

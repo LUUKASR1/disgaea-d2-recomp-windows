@@ -24,9 +24,9 @@ class TrophyPage:
         self.summary = GlassCanvas(ui, top, width=WIDTH, height=150)
         self.summary.pack(anchor='w')
         self.combos = []
-        for names, x in ((SHOW, 0), (ORDER, 190)):
+        for names, x in ((SHOW, 0), (ORDER, 232)):
             value = tk.StringVar(value=translate(names[0]))
-            combo = choice(self.summary, value, [translate(name) for name in names], 18)
+            combo = choice(self.summary, value, [translate(name) for name in names], 15)
             combo.pack_forget()
             self.summary.create_window(x, 116, window=combo, anchor='nw')
             combo.bind('<<ComboboxSelected>>', lambda event: self.draw())

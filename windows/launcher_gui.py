@@ -709,33 +709,91 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     hero.pack(anchor='w', pady=(0, 12))
     banner_anchor = hero
     hero_image = hero.create_image(0, 0, image=hero_images[0], anchor='nw')
-    hero_glass = hero.create_image(12, 12, image=glass_overlay, anchor='nw', state='hidden')
+    hero_glass = hero.create_image(0, 0, image=glass_overlay, anchor='nw', state='hidden')
+    # Subtle gothic gold border around the artwork frame (matches Android showcase)
+    def _round_rect(cv, x0, y0, x1, y1, r, **kw):
+        pts = [x0+r, y0, x1-r, y0, x1, y0, x1, y0+r, x1, y1-r, x1, y1, x1-r, y1, x0+r, y1, x0, y1, x0, y1-r, x0, y0+r, x0, y0]
+        return cv.create_polygon(pts, smooth=True, **kw)
+    _round_rect(hero, 1, 1, 759, 429, 14, fill='', outline='#e7bc55', width=1.5)
+    # Android-matching top-right region/title badge (obsidian + metallic gold rim)
+    profile_code = config.get('profile') or ''
+    if profile_code == 'eu100':
+        badge_label = 'EU  •  BLES01939'
+    elif profile_code == 'jp130':
+        badge_label = 'JP  •  BLJS10206'
+    elif config.get('game_root') or config.get('iso_path') or ready:
+        badge_label = 'US  •  BLUS31313'
+    else:
+        badge_label = 'DX12  •  WINDOWS'
+    _round_rect(hero, 548, 16, 742, 46, 10, fill='#0f1018', outline='#e7bc55', width=1.5)
+    hero.create_text(645, 31, anchor='center', fill='#f4f1f8', font=(FONT, 8, 'bold'), text=badge_label)
     hero.create_image(26, 26, image=logo_game, anchor='nw')
     hero.create_image(32, 198, image=pill_image, anchor='nw')
-    pill_text = hero.create_text(50, 214, anchor='w', fill='#ffd98f', font=(FONT, 9, 'bold'), text='')
-    hero_dots = [hero.create_oval(0, 0, 0, 0, fill='#ffffff', outline='#3a3a4a') for _ in hero_images]
+    status_dot = hero.create_oval(45, 209, 55, 219, fill='#3ddc84' if ready else '#e7bc55', outline='')
+    pill_text = hero.create_text(63, 214, anchor='w', fill='#f2c864', font=(FONT, 9, 'bold'), text='')
+    # Android-matching bottom trophy preview strip (reads player's own TROPHY.TRP when available)
+    strip_icons = []
+    strip_x0, strip_y0, strip_x1, strip_y1 = 446, 344, 742, 394
+    _round_rect(hero, strip_x0, strip_y0, strip_x1, strip_y1, 10, fill='#12131c', outline='#e7bc55', width=1.5)
+    strip_text = hero.create_text(strip_x1 - 14, (strip_y0 + strip_y1) // 2, anchor='e', fill='#f4f1f8', font=(FONT, 10, 'bold'), text='0/74  •  0%')
+    def refresh_home_trophies():
+        for item in strip_icons:
+            hero.delete(item[0])
+        strip_icons.clear()
+        try:
+            from companion import png_data
+            from trophies import earned_trophies, load_info, percent
+            info = load_info(home, config, translate.language)
+            earned = earned_trophies(config)
+            total = info.count() if info else 0
+            if info and total > 0:
+                pct = percent(len(earned), total)
+                hero.itemconfigure(strip_text, text=f'{len(earned)}/{total}  •  {pct}%')
+                sample = sorted(earned, key=lambda i: -earned[i])[:5]
+                if len(sample) < 5:
+                    for i in range(total):
+                        if i not in sample:
+                            sample.append(i)
+                        if len(sample) == 5:
+                            break
+                for idx, tid in enumerate(sample):
+                    data = info.get(tid).icon if info.get(tid) else None
+                    if not data:
+                        continue
+                    pic = tk.PhotoImage(master=app, data=png_data(data))
+                    step = max(1, round(pic.width() / 34))
+                    pic = pic.subsample(step, step) if step > 1 else pic
+                    if tid not in earned:
+                        pic.configure(palette=24)
+                    cid = hero.create_image(strip_x0 + 10 + idx * 38, strip_y0 + 8, image=pic, anchor='nw')
+                    strip_icons.append((cid, pic))
+        except Exception:
+            pass
+    refresh_home_trophies()
+    hero_dots = [hero.create_oval(0, 0, 0, 0, fill='#5a6073', outline='#141620') for _ in hero_images]
     for position, dot in enumerate(hero_dots):
         x0 = 740 - 14 * (len(hero_images) - position)
-        hero.coords(dot, x0 - 5, 402, x0 + 5, 412)
+        hero.coords(dot, x0 - 4, 404, x0 + 4, 412)
         hero.tag_bind(dot, '<Button-1>', lambda event, i=position: hero_show(i))
     hero_state = {'index': 0}
 
     cartoon = wire_cartoon(hero)
 
-    play_button = CartoonButton(hero, art, 24, 240, 'play', '▶  JOGAR DISGAEA D2', play, 17, '#56102a', shift=26)
+    play_button = CartoonButton(hero, art, 24, 240, 'play', '▶  JOGAR DISGAEA D2', play, 13, '#3d0912', shift=24)
     # The ISO path stays in Preparação ("Selecionar ISO e preparar"); the home screen keeps only play + settings (ISO test build keeps its own button).
     if clean:
-        iso_button = CartoonButton(hero, art, 24, 330, 'iso', 'Escolher ISO', play_iso, 10, '#101a62', shift=14)
-        video_button = CartoonButton(hero, art, 200, 330, 'gear', 'Configurações', lambda: show('Vídeo'), 10, '#101a62', shift=14)
+        iso_button = CartoonButton(hero, art, 24, 330, 'iso', 'Escolher ISO', play_iso, 9, '#0a0b10', shift=18)
+        video_button = CartoonButton(hero, art, 200, 330, 'gear', 'Configurações', lambda: show('Vídeo'), 9, '#0a0b10', shift=18)
         extra = [iso_button, video_button]
     else:
-        video_button = CartoonButton(hero, art, 24, 330, 'gear', 'Configurações', lambda: show('Vídeo'), 10, '#101a62', shift=14)
+        video_button = CartoonButton(hero, art, 24, 330, 'gear', 'Configurações', lambda: show('Vídeo'), 9, '#0a0b10', shift=18)
         extra = [video_button]
     cartoon.extend([play_button] + extra)
     buttons.extend([play_button] + extra)
 
     def sync_pill(*_):
         hero.itemconfigure(pill_text, text=tk.StringVar.get(build_status))
+        hero.itemconfigure(status_dot, fill='#3ddc84' if ready else '#e7bc55')
     build_status.trace_add('write', sync_pill)
     sync_pill()
 
@@ -744,7 +802,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         hero.itemconfigure(hero_image, image=hero_images[index])
         hero.itemconfigure(hero_glass, state='normal' if player_slide is not None and hero_images[index] is player_slide else 'hidden')
         for position, dot in enumerate(hero_dots):
-            hero.itemconfigure(dot, fill='#ffb000' if position == index else '#ffffff')
+            hero.itemconfigure(dot, fill='#e7bc55' if position == index else '#5a6073')
 
     def hero_next():
         try:
