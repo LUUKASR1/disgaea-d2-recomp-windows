@@ -42,7 +42,8 @@ class BrandingTests(unittest.TestCase):
             self.assertLessEqual(offset + length, len(data))
             self.assertEqual(w, h)
             sizes.add(w or 256)
-            self.assertEqual(data[offset:offset + 8], b'\x89PNG\r\n\x1a\n')
+            # Tk draws a blank title-bar icon when the small sizes are PNG.
+            self.assertEqual(data[offset:offset + 4], b'\x89PNG' if (w or 256) > 64 else b'(\x00\x00\x00')
         self.assertTrue({16, 32, 48, 64, 128, 256}.issubset(sizes))
 
 

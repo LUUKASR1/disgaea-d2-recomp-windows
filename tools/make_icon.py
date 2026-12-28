@@ -10,6 +10,7 @@ from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.boundsPen import BoundsPen
 import cairosvg
 import io
+import struct
 import sys
 from PIL import Image
 
@@ -95,12 +96,26 @@ def png(svg, n):
     return i.resize((n, n), Image.LANCZOS)
 
 
+def ico(pictures):
+    """The small sizes go in as bitmaps: Tk (the launcher's title bar) shows a blank icon when they are PNG."""
+    entries = []
+    for picture in pictures:
+        out = io.BytesIO()
+        picture.save(out, 'ICO', sizes=[picture.size], bitmap_format='bmp' if picture.width <= 64 else 'png')
+        entries.append((out.getvalue()[6:18], out.getvalue()[22:]))   # directory entry without the offset, image
+    head, body, offset = struct.pack('<HHH', 0, 1, len(entries)), b'', 6 + 16 * len(entries)
+    for entry, data in entries:
+        head += entry + struct.pack('<I', offset + len(body))
+        body += data
+    return head + body
+
+
 def main(choice='2'):
     draw = {'1': A, '2': B, '3': C}[choice]
     sizes = [16, 24, 32, 48, 64, 128, 256]
     pictures = [png(draw(size <= 32), size) for size in sizes]   # the small ones hold only the letters
     for target in (ROOT / 'windows/assets/launcher.ico', ROOT / 'port/app.ico'):
-        pictures[-1].save(target, sizes=[(size, size) for size in sizes], append_images=pictures[:-1])
+        target.write_bytes(ico(pictures))
     pictures[-1].save(ROOT / 'windows/assets/launcher-icon.png', optimize=True)
 
 

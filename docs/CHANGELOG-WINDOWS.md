@@ -1,6 +1,6 @@
 # 1.0.71 — Ícone novo no atalho, no launcher e no jogo
 
-- tools/make_icon.py desenha o ícone (arte própria; letras New Rocker, OFL). Abaixo de 48 px fica só o "D2".
+- tools/make_icon.py desenha o ícone (arte própria; letras New Rocker, OFL). Abaixo de 48 px fica só o "D2". Até 64 px o .ico guarda bitmap, não PNG: com PNG, a barra de título do launcher (Tk) mostrava um ícone genérico.
 - O jogo nunca teve ícone nas versões públicas: port/app.rc não estava no repositório (.gitignore), e o CMake pulava essa parte em silêncio. Agora port/app_icon.cmake compila app.rc e app.ico na configuração, com caminhos relativos (pasta com acento ou espaço), e, se falhar, o jogo é compilado sem ícone. O --toolchain-test confere o ícone num executável de verdade.
 - docs/compare.html: cores na GTX 1660, tela inicial 1.0.69 x 1.0.70 e ícones.
 
