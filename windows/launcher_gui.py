@@ -323,23 +323,34 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
                     picture.transparency_set(x, y, True)
                     picture.transparency_set(width - 1 - x, y, True)
 
-    # The player's own title picture (PS3_GAME/PIC1.PNG from their folder or ISO) becomes the first slide when available.
-    player_slide = None
-    try:
-        from player_art import find_title_art
-        picture = find_title_art(home, config.get('game_root'), config.get('iso_path'))
-        if picture:
-            source = tk.PhotoImage(file=str(picture))
-            factor = max(1, source.width() // 760)
-            player_slide = tk.PhotoImage(width=760, height=430)
-            x0 = max(0, (source.width() // factor - 760) // 2) * factor
-            y0 = max(0, (source.height() // factor - 430) // 2) * factor
-            player_slide.tk.call(player_slide, 'copy', source, '-from', x0, y0, x0 + 760 * factor, y0 + 430 * factor,
-                                 '-subsample', factor, factor)
-            round_corners(player_slide, 20)
-            hero_images.insert(0, player_slide)
-    except Exception:
-        player_slide = None
+    def slide_picture(path):
+        """A picture file cropped and scaled to cover the slide, or None."""
+        from home_slides import cover_scale
+        source = tk.PhotoImage(master=app, file=str(path))
+        step = cover_scale(source.width(), source.height())
+        if not step:
+            return None
+        x0, y0 = (source.width() - 760 * step) // 2, (source.height() - 430 * step) // 2
+        picture = tk.PhotoImage(master=app, width=760, height=430)
+        picture.tk.call(picture, 'copy', source, '-from', x0, y0, x0 + 760 * step, y0 + 430 * step, '-subsample', step, step)
+        round_corners(picture, 20)
+        return picture
+
+    def player_logo():
+        """The game's own logo (PS3_GAME/ICON0.PNG of the player's copy): (home, sidebar) pictures, or None. Never shipped."""
+        try:
+            import base64
+            from home_slides import shrink_png
+            from player_art import find_game_icon
+            path = find_game_icon(home, config.get('game_root'), config.get('iso_path'))
+            if not path:
+                return None
+            data = path.read_bytes()
+            load = lambda width: tk.PhotoImage(master=app, data=base64.b64encode(shrink_png(data, width)))
+            return load(310), load(196)
+        except Exception:
+            return None
+
     glass_overlay = tk.PhotoImage(file=str(assets / 'glass-panel.png'))
     logo_game, pill_image = tk.PhotoImage(file=str(assets / 'logo-disgaea.png')), tk.PhotoImage(file=str(assets / 'pill.png'))
     sidebar_logo = tk.PhotoImage(file=str(assets / 'logo-sidebar.png'))
@@ -350,7 +361,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     ui.track(sidebar, bg=BG)
     sidebar.pack(side='left', fill='y')
     sidebar_back = sidebar.create_image(0, 0, anchor='nw')
-    sidebar.create_image(118, 24, image=sidebar_logo, anchor='n')
+    sidebar_logo_item = sidebar.create_image(118, 24, image=sidebar_logo, anchor='n')
     side_cartoon = wire_cartoon(sidebar)
     language_choice = tk.StringVar(value=LANGUAGES[translate.language])
     language_combo = ttk.Combobox(sidebar, textvariable=language_choice, font=(FONT, 10),
@@ -538,14 +549,14 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         return filedialog.askopenfilename(title='Selecionar ISO de Disgaea D2 USA',
             filetypes=[('Imagem ISO', '*.iso'), ('Todos os arquivos', '*.*')], **options)
 
-    def prepare_europe():
-        use_folder = messagebox.askyesnocancel('Versão europeia',
+    def prepare_europe(image=None):
+        use_folder = False if image else messagebox.askyesnocancel('Versão europeia',
             'Usar a pasta do jogo (PS3_GAME)?\nSim = pasta do jogo. Não = imagem ISO.')
         if use_folder is None: return
         if use_folder:
             source = filedialog.askdirectory(title='Pasta do jogo europeu (BLES01939) ou PS3_GAME')
         else:
-            source = filedialog.askopenfilename(title='ISO de Disgaea D2 Europa (BLES01939)',
+            source = image or filedialog.askopenfilename(title='ISO de Disgaea D2 Europa (BLES01939)',
                 filetypes=[('Imagem ISO', '*.iso'), ('Todos os arquivos', '*.*')])
         if not source: return
         elf = filedialog.askopenfilename(title='EBOOT.elf descriptografado (Europa)',
@@ -594,8 +605,16 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
             save_settings(home, get_settings())
         except (OSError, ValueError) as error:
             messagebox.showerror('Configurações', str(error)); return
+        from player_art import iso_profile
+        edition = iso_profile(selected)
+        if edition and backend.saved_build(edition) and not packages and not firmware.get():
+            task(lambda: backend.play_iso(selected, edition, lambda: events.put(('iso_saved', '')))); return
+        if edition == 'eu100':
+            prepare_europe(selected); return
+        if edition == 'jp130':
+            prepare_japan(); return
         # An active European/Japanese build is not a US build: the ISO must still be prepared.
-        if not ready or config.get('profile') in ('eu100', 'jp130'):
+        if not ready or config.get('profile') in ('eu100', 'jp130') or packages or firmware.get():
             if not packages and not (home / ('hdd0/game/BLUS31313/USRDIR/Data/START_7.dat' if standalone else 'auxiliar-rpcs3/dev_hdd0/game/BLUS31313/USRDIR/Data/START_7.dat')).is_file():
                 choose_packages()
                 if not packages:
@@ -603,7 +622,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
             task(lambda: backend.prepare_iso_and_play(selected, list(packages), firmware.get(),
                  lambda: events.put(('prepared', ''))))
         else:
-            task(lambda: backend.play_iso(selected))
+            task(lambda: backend.play_iso(selected, None, lambda: events.put(('iso_saved', ''))))
 
     def open_saves():
         try:
@@ -731,18 +750,17 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         return cv.create_polygon(pts, smooth=True, **kw)
     _round_rect(hero, 1, 1, 759, 429, 14, fill='', outline='#e7bc55', width=1.5)
     # Android-matching top-right region/title badge (obsidian + metallic gold rim)
-    profile_code = config.get('profile') or ''
-    if profile_code == 'eu100':
-        badge_label = 'EU  •  BLES01939'
-    elif profile_code == 'jp130':
-        badge_label = 'JP  •  BLJS10206'
-    elif config.get('game_root') or config.get('iso_path') or ready:
-        badge_label = 'US  •  BLUS31313'
-    else:
-        badge_label = 'DX12  •  WINDOWS'
+    def badge_label():
+        if config.get('profile') in ('eu100', 'jp130'):
+            return 'EU  •  BLES01939' if config['profile'] == 'eu100' else 'JP  •  BLJS10206'
+        return 'US  •  BLUS31313' if config.get('game_root') or config.get('iso_path') or ready else 'DX12  •  WINDOWS'
     _round_rect(hero, 548, 16, 742, 46, 10, fill='#0f1018', outline='#e7bc55', width=1.5)
-    hero.create_text(645, 31, anchor='center', fill='#f4f1f8', font=(FONT, 8, 'bold'), text=badge_label)
-    hero.create_image(26, 26, image=logo_game, anchor='nw')
+    badge_text = hero.create_text(645, 31, anchor='center', fill='#f4f1f8', font=(FONT, 8, 'bold'), text=badge_label())
+    hero_logo = hero.create_image(26, 26, image=logo_game, anchor='nw')
+    # News card of the current slide (what a version brought), above the trophy strip.
+    news_card = [None]
+    news_title = hero.create_text(462, 72, anchor='nw', width=264, fill='#f2c864', font=(FONT, 11, 'bold'), text='', state='hidden')
+    news_body = hero.create_text(462, 96, anchor='nw', width=264, fill='#f4f1f8', font=(FONT, 9), text='', state='hidden')
     hero.create_image(32, 198, image=pill_image, anchor='nw')
     status_dot = hero.create_oval(45, 209, 55, 219, fill='#3ddc84' if ready else '#e7bc55', outline='')
     pill_text = hero.create_text(63, 214, anchor='w', fill='#f2c864', font=(FONT, 9, 'bold'), text='')
@@ -785,11 +803,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         except Exception:
             pass
     refresh_home_trophies()
-    hero_dots = [hero.create_oval(0, 0, 0, 0, fill='#5a6073', outline='#141620') for _ in hero_images]
-    for position, dot in enumerate(hero_dots):
-        x0 = 740 - 14 * (len(hero_images) - position)
-        hero.coords(dot, x0 - 4, 404, x0 + 4, 412)
-        hero.tag_bind(dot, '<Button-1>', lambda event, i=position: hero_show(i))
+    hero_dots = []
     hero_state = {'index': 0}
 
     cartoon = wire_cartoon(hero)
@@ -812,21 +826,93 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     build_status.trace_add('write', sync_pill)
     sync_pill()
 
+    # Each slide: picture, news (function returning (title, lines) in the current language, or None), and whether the
+    # picture needs the dark edge behind the logo and buttons (anything but the launcher's own artwork).
+    slides = []
+
     def hero_show(index):
+        index = min(index, len(slides) - 1)
+        slide = slides[index]
         hero_state['index'] = index
-        hero.itemconfigure(hero_image, image=hero_images[index])
-        hero.itemconfigure(hero_glass, state='normal' if player_slide is not None and hero_images[index] is player_slide else 'hidden')
+        hero.itemconfigure(hero_image, image=slide['picture'])
+        hero.itemconfigure(hero_glass, state='normal' if slide['shade'] else 'hidden')
         for position, dot in enumerate(hero_dots):
             hero.itemconfigure(dot, fill='#e7bc55' if position == index else '#5a6073')
+        if news_card[0] is not None:
+            hero.delete(news_card[0]); news_card[0] = None
+        news = slide['news']() if slide['news'] else None
+        for item in (news_title, news_body):
+            hero.itemconfigure(item, state='normal' if news else 'hidden')
+        if news:
+            hero.itemconfigure(news_title, text=news[0])
+            hero.itemconfigure(news_body, text='\n'.join('•  ' + line for line in news[1]))
+            hero.coords(news_title, 462, 0)
+            top = hero.bbox(news_title)
+            hero.coords(news_body, 462, top[3] + 6)
+            bottom = hero.bbox(news_body)[3]
+            shift = max(66, 320 - bottom)   # the card ends just above the trophy strip
+            for item in (news_title, news_body):
+                hero.move(item, 0, shift)
+            news_card[0] = _round_rect(hero, 446, shift - 10, 742, min(bottom + shift + 10, 336), 10, fill='#0f1018', outline='#e7bc55', width=1.5)
+            hero.tag_lower(news_card[0], news_title)
+
+    def set_slides(items):
+        slides[:] = items
+        for dot in hero_dots:
+            hero.delete(dot)
+        hero_dots[:] = [hero.create_oval(0, 0, 0, 0, fill='#5a6073', outline='#141620') for _ in slides]
+        for position, dot in enumerate(hero_dots):
+            x0 = 740 - 14 * (len(slides) - position)
+            hero.coords(dot, x0 - 4, 404, x0 + 4, 412)
+            hero.tag_bind(dot, '<Button-1>', lambda event, i=position: hero_show(i))
+        hero_show(hero_state['index'] if hero_state['index'] < len(slides) else 0)
+
+    def load_slides():
+        """Title art of the player's copy, then the project's game pictures with the news, then the player's captures.
+        The launcher's own artwork only fills in while there is nothing else."""
+        from home_slides import cached_slides, caption, notes_caption, player_captures
+        from player_art import find_title_art
+        from update_checker import news_sections
+        own_news = lambda: notes_caption(news_sections(bundled_notes(), translate.language))
+        items = []
+        def add(path, news=None):
+            try:
+                picture = slide_picture(path)
+            except tk.TclError:
+                picture = None   # unreadable picture
+            if picture is not None:
+                items.append({'picture': picture, 'news': news, 'shade': True})
+        title = None if preview else find_title_art(home, config.get('game_root'), config.get('iso_path'))
+        listed = [] if preview else cached_slides(home)
+        if title:
+            add(title, None if any(s['version'] == version for s in listed) else own_news)
+        for slide in listed:
+            add(slide['path'], (lambda s=slide: caption(s, translate.language)) if slide['title'] else None)
+        if not preview:
+            for path in player_captures():
+                add(path)
+        if len(items) < 2:
+            items += [{'picture': picture, 'news': own_news if not items and number == 0 else None, 'shade': False}
+                      for number, picture in enumerate(hero_images)]
+        set_slides(items)
+
+    def refresh_identity():
+        """After the game or image changes: edition badge, the game's logo and its title art."""
+        hero.itemconfigure(badge_text, text=badge_label())
+        logos = None if preview else player_logo()
+        if logos:
+            app._player_logo = logos
+            hero.itemconfigure(hero_logo, image=logos[0])
+            sidebar.itemconfigure(sidebar_logo_item, image=logos[1])
+        load_slides()
 
     def hero_next():
         try:
             if active_page[0] == 'Início':
-                hero_show((hero_state['index'] + 1) % len(hero_images))
-            app.after(5200, hero_next)
+                hero_show((hero_state['index'] + 1) % len(slides))
+            app.after(6500 if slides[hero_state['index']]['news'] else 4500, hero_next)
         except tk.TclError:
             pass  # window closed
-    hero_show(0)
     app.after(5200, hero_next)
 
     row = ButtonRow(ui, page, 760)
@@ -1215,12 +1301,20 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
                 active = config.get('profile')
                 build_status.set('VERSÃO EUROPEIA (BLES01939)' if active == 'eu100' else
                                  'PRÉVIA JAPONESA (BLJS10206 1.30)' if active == 'jp130' else 'BUILD LOCAL DISPONÍVEL')
+                refresh_identity()
                 status.set('Perfil europeu ativo. Clique em Jogar.' if active == 'eu100' else
                            'Perfil japonês ativo. Clique em Jogar.' if active == 'jp130' else
                            'Perfil americano ativo. Clique em Jogar.')
+            elif kind == 'iso_saved':   # the image chosen by hand is now the one 'Play' opens
+                config = json.loads((home / 'build-atual.json').read_text(encoding='utf-8'))
+                folder.set(config.get('game_root', '')); ready = True
+                refresh_identity()
+            elif kind == 'slides':
+                load_slides()
             elif kind == 'prepared':
                 config = json.loads((home / 'build-atual.json').read_text(encoding='utf-8'))
                 folder.set(config.get('game_root', ''))
+                refresh_identity()
                 ready = True; firmware.set(''); packages.clear()
                 package_text.set('Pacotes importados. Não precisam ser selecionados novamente.')
                 firmware_text.set('Firmware disponível no auxiliar local.' if firmware_present(home / 'auxiliar-rpcs3') else 'Build pronta para jogar.')
@@ -1261,6 +1355,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         for binding in bindings:
             binding()
         render_news()
+        hero_show(hero_state['index'])
         for variable in localized_variables:
             variable.refresh()
         app.title(translate(title_source))
@@ -1286,6 +1381,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         app._launcher_theme = (ui, choose_theme)
         app._launcher_get_settings = get_settings
         app._launcher_buttons = buttons
+    refresh_identity()
     apply_language()
     refresh_notice()
     sync_theme()
@@ -1301,6 +1397,14 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
             companion.clear()
     if official and not preview:
         app.after(600, offer_folder_saves)
+        def bring_slides():
+            try:
+                from home_slides import fetch_slides
+                if fetch_slides(home, version=version):
+                    events.put(('slides', ''))
+            except Exception:
+                pass   # offline: the pictures already on disk stay
+        threading.Thread(target=bring_slides, daemon=True).start()
     if official and not preview and auto_updates.get():
         app.after(1200, check_updates)
     if preview:

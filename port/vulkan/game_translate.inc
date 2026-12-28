@@ -71,15 +71,24 @@ std::string fix_palette(std::string hlsl, uint32_t code_hash, uint32_t constants
   const std::string anchor = "struct PSOutput {";
   size_t count = 0, at = 0;
   while ((at = hlsl.find(sample, at)) != std::string::npos) { count++; at += sample.size(); }
-  if (count != 4 || hlsl.find(anchor) == std::string::npos) return hlsl;
+  const std::string index = "rsx_tex[0].Sample(rsx_samp[0], ";
+  size_t indices = 0;
+  at = 0;
+  while ((at = hlsl.find(index, at)) != std::string::npos) { indices++; at += index.size(); }
+  if (count != 4 || indices != 4 || hlsl.find(anchor) == std::string::npos) return hlsl;
+  // The index is snapped to its integer plus a quarter: see D2_PALETTE_INDEX_V1 in graphics/adapt_graphics.py.
   const std::string function =
+      "float4 d2_palette_index(float2 uv) {\n"
+      "    return (floor(rsx_tex[0].Sample(rsx_samp[0], uv) * 255.0 + 0.5) + 0.25) / 255.0;\n"
+      "}\n"
       "float4 d2_palette_lookup(float2 uv) {\n"
       "    uint w, h; rsx_tex[1].GetDimensions(w, h);\n"
       "    int2 size = int2(w, h);\n"
-      "    int2 p = clamp(int2(floor(uv * float2(w, h))), int2(0, 0), size - int2(1, 1));\n"
+      "    int2 p = clamp(int2(floor(uv * float2(w, h) + 0.001953125)), int2(0, 0), size - int2(1, 1));\n"
       "    return rsx_tex[1].Load(int3(p, 0));\n"
       "}\n";
   hlsl = replace_all(hlsl, sample, "d2_palette_lookup(");
+  hlsl = replace_all(hlsl, index, "d2_palette_index(");
   return replace_all(hlsl, anchor, function + anchor);
 }
 

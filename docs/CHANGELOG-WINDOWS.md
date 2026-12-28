@@ -1,3 +1,10 @@
+# 1.0.70 — Cores na GTX 1660, menos CPU, ISO lembrada e tela inicial nova
+
+- D2_PALETTE_INDEX_V1 (graphics/adapt_graphics.py e vulkan/game_translate.inc): o programa 72ECBE66 calcula a entrada da paleta com floor((v - v/256) * 256), que dá um inteiro exato; uma GPU que arredonda um bit para baixo lê a cor anterior (GTX 1660). O índice volta ao inteiro mais um quarto. Um erro de 1 ulp trocava 255 das 256 entradas; agora nenhuma.
+- perfil.json: PPU_VM_INLINE e PPU_VM_INLINE_STORES ligados no Windows, como no Android desde a 1.0.64.
+- Escolher ISO: Backend.play_iso() grava a escolha antes de abrir o jogo e usa a edição da ISO (player_art.iso_profile lê o PARAM.SFO).
+- Início: windows/home_slides.py. Imagens e novidades vêm de docs/launcher (branch eu-preview), conferidas por hash e guardadas em launcher-slides; o logo e a arte do título vêm da cópia do jogador (ICON0/PIC1). tools/make_launcher_slides.py gera a lista.
+
 # 1.0.69 — Windows volta ao pacote oficial (DirectX 12)
 
 - 1.0.64 a 1.0.68 foram publicadas com o pacote de testes (windows-launcher.yml), não com o oficial. Nele o jogo é compilado com o backend Vulkan experimental (D2_VULKAN_GAME_BACKEND=auto), os dados ficam em DisgaeaD2Recomp e a preparação pede a pasta extraída. A 1.0.69 sai de official-release-eu-preview.yml, como a 1.0.63.

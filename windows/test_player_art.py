@@ -4,7 +4,7 @@ import unittest
 import zlib
 from pathlib import Path
 
-from player_art import find_title_art
+from player_art import find_title_art, iso_profile
 
 
 def png(width, height):
@@ -53,6 +53,15 @@ class PlayerArtTest(unittest.TestCase):
             game.mkdir()
             (game / 'PIC1.PNG').write_bytes(png(320, 176))
             self.assertIsNone(find_title_art(tmp, tmp))
+
+    def test_edition_of_an_image(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            iso = Path(tmp) / 'game.iso'
+            for title, name in (('BLUS31313', 'us140'), ('BLES01939', 'eu100'), ('BLJS10206', 'jp130'), ('BLUS00000', None)):
+                iso.write_bytes(iso_with('PARAM.SFO', b'\0PSF' + title.encode() + b'\0'))
+                self.assertEqual(iso_profile(iso), name)
+            iso.write_bytes(b'not an image')
+            self.assertIsNone(iso_profile(iso))
 
     def test_extracted_from_iso_and_cached(self):
         with tempfile.TemporaryDirectory() as tmp:
