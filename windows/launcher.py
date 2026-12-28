@@ -906,17 +906,33 @@ class Backend:
             raise RuntimeError('A build deste perfil não está mais disponível. Prepare novamente.')
         self.save(config)
 
-    def play_iso(self, image):
+    def saved_build(self, name):
+        """The saved preparation of an edition ('us140', 'eu100', 'jp130') whose game is still compiled, or None."""
+        for record in ('build-atual.json', 'build-atual-' + name + '.json'):
+            try:
+                config = json.loads((self.home / record).read_text(encoding='utf-8'))
+                if profile_name(config) == name and profile_files(config, config['workspace'])[0].is_file():
+                    return config
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                continue
+        return None
+
+    def play_iso(self, image, profile=None, on_prepared=None):
+        """Open the game from this image. The choice is saved first: the next 'Play' uses the same image."""
         image = Path(image).resolve()
         if image.suffix.lower() != '.iso' or not image.is_file():
             raise ValueError('Selecione uma ISO existente do jogo USA BLUS31313.')
         try:
-            config = json.loads((self.home / 'build-atual.json').read_text(encoding='utf-8'))
+            config = self.saved_build(profile) if profile else None
+            config = config or json.loads((self.home / 'build-atual.json').read_text(encoding='utf-8'))
         except (OSError, ValueError):
             raise RuntimeError('Prepare o jogo USA 1.40 primeiro no launcher atual. Este teste reutiliza a preparacao existente.')
-        if config.get('native_iso'):
+        # The graphics runtime (official releases) always reads images; the others only when prepared from one.
+        if config.get('native_iso') or profile_kind(self.home) == GRAPHICS:
             metadata = self.prepare_iso_source(image)
-            self.play(iso_path=image, iso_executable=profile_files(config, config['workspace'])[0], iso_root=metadata)
+            self.save(dict(config, iso_path=str(image), game_root=str(metadata)))
+            if on_prepared: on_prepared()
+            self.play()
             return
         source = ROOT / 'payload'
         preview = self.runtime_folder('iso-builds', config)

@@ -220,15 +220,12 @@ def home_slides():
         slide = glass_panel(scene, (12, 12, 376, 418), 16).convert('RGBA')
         slide.putalpha(corner_mask(slide.size, 20))   # rounded: the launcher's wallpaper shows at the corners
         slide.save(WIN / ('hero-%d.png' % i), optimize=True)
-    # the same panel over the player's own title picture, which is only known at run time
-    w, h = 364, 406
-    alpha = corner_mask((w, h), 16).point(lambda v: v * 172 // 255)
-    panel = Image.new('RGBA', (w, h), (30, 20, 58, 0))
-    panel.putalpha(alpha)
-    rim = ImageChops.subtract(corner_mask((w, h), 16), corner_mask((w, h), 16, 1.4)).point(lambda v: v * 120 // 255)
-    line = Image.new('RGBA', (w, h), (255, 255, 255, 0))
-    line.putalpha(rim)
-    panel.alpha_composite(line)
+    # dark edge behind the logo and buttons over pictures that are only known at run time (title art, game pictures)
+    fade = [min(1.0, max(0.0, (x - 250) / 270)) for x in range(520)]
+    ramp = Image.new('L', (520, 1))
+    ramp.putdata([round(222 * (1 - t * t * (3 - 2 * t))) for t in fade])
+    panel = Image.new('RGBA', (520, 430), (11, 12, 18, 0))
+    panel.putalpha(ImageChops.multiply(ramp.resize((520, 430)), corner_mask((760, 430), 20).crop((0, 0, 520, 430))))
     panel.save(WIN / 'glass-panel.png', optimize=True)
     pill = Image.new('RGBA', (324, 32), (12, 8, 28, 0))
     pill.putalpha(corner_mask((324, 32), 16).point(lambda v: v * 150 // 255))

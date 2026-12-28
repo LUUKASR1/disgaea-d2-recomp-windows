@@ -16,6 +16,24 @@ def generate(source, output):
     source = Path(source).resolve(); data = source.read_bytes()
     if hashlib.sha256(data).hexdigest() != EXPECTED: raise RuntimeError('Pinned renderer differs; SDK preserved')
     text = data.decode()
+    # D2_PALETTE_INDEX_V1. The palette program turns the 8-bit index into an entry with floor((v - v/256) * 256): for
+    # every index the exact result is a whole number, so a GPU whose texture conversion or arithmetic lands one bit
+    # below it reads the previous entry (seen on a GTX 1660: contour lines and noise on every 256-colour picture; an
+    # RTX 5070 rounds the other way). The index is snapped back to its integer plus a quarter, away from the edge.
+    text = replace(text, '    unsigned count=0; const char* at=hlsl;\n    while((at=strstr(at,sample))!=NULL) { count++; at+=strlen(sample); }\n',
+        '    const char* index="rsx_tex[0].Sample(rsx_samp[0], ";\n'
+        '    const char* index_function=\n'
+        '        "float4 d2_palette_index(float2 uv) {\\n"\n'
+        '        "    return (floor(rsx_tex[0].Sample(rsx_samp[0], uv) * 255.0 + 0.5) + 0.25) / 255.0;\\n"\n'
+        '        "}\\n";\n'
+        '    unsigned count=0; const char* at=hlsl;\n    while((at=strstr(at,sample))!=NULL) { count++; at+=strlen(sample); }\n'
+        '    unsigned indices=0; at=hlsl;\n    while((at=strstr(at,index))!=NULL) { indices++; at+=strlen(index); }\n')
+    text = replace(text, 'if(count!=4 || !strstr(hlsl,anchor) || strlen(hlsl)+strlen(function)+1>cap) return -1;',
+        'if(count!=4 || indices!=4 || !strstr(hlsl,anchor) ||\n       strlen(hlsl)+strlen(function)+strlen(index_function)+1>cap) return -1;')
+    text = replace(text, '    hlsl_replace_all(hlsl,cap,sample,"d2_palette_lookup(");\n    char replacement[512];\n    snprintf(replacement,sizeof(replacement),"%s%s",function,anchor);',
+        '    hlsl_replace_all(hlsl,cap,sample,"d2_palette_lookup(");\n    hlsl_replace_all(hlsl,cap,index,"d2_palette_index(");\n'
+        '    char replacement[1024];\n    snprintf(replacement,sizeof(replacement),"%s%s%s",index_function,function,anchor);')
+    text = replace(text, 'floor(uv * float2(w, h))', 'floor(uv * float2(w, h) + 0.001953125)')
     # Persistent shader/pipeline cache: the guest pixel/vertex shaders and PSOs are built on the render thread the first time a
     # scene needs them, which is what the user saw as 100-700 ms hitches. Later runs read them back from D2_SHADER_CACHE_DIR.
     text = replace(text, '    HRESULT hr = D3DCompile(hlsl, strlen(hlsl), "guest_fp", NULL, NULL,\n                            "main", "ps_5_0", 0, 0, &pb, &e);',

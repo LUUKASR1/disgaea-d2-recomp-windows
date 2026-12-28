@@ -1,0 +1,121 @@
+{
+  "schema": 1,
+  "slides": [
+    {
+      "image": "batalha.png",
+      "version": "1.0.70",
+      "title": {
+        "pt-BR": "Novidades da 1.0.70",
+        "en": "What's new in 1.0.70",
+        "es": "Novedades de 1.0.70"
+      },
+      "lines": {
+        "pt-BR": [
+          "Cores corrigidas em placas como a GTX 1660",
+          "Menos trabalho para o processador no jogo",
+          "O launcher lembra a última ISO e mostra o logo do jogo"
+        ],
+        "en": [
+          "Colors fixed on cards such as the GTX 1660",
+          "Less work for the processor in the game",
+          "The launcher remembers the last ISO and shows the game logo"
+        ],
+        "es": [
+          "Colores corregidos en tarjetas como la GTX 1660",
+          "Menos trabajo para el procesador en el juego",
+          "El launcher recuerda la última ISO y muestra el logo del juego"
+        ]
+      },
+      "sha256": "86ae58c499b7ce20abd9d5195c69eec0328b7c918fca8825a7059b5b006d3a58"
+    },
+    {
+      "image": "area.png",
+      "sha256": "b1d3a51cfcc0a1e0a6f767c280ae2645a068eac8204dc47e56fe3d06d3adb46c"
+    },
+    {
+      "image": "lava.png",
+      "version": "1.0.69",
+      "title": {
+        "pt-BR": "Novidades da 1.0.69",
+        "en": "What's new in 1.0.69",
+        "es": "Novedades de 1.0.69"
+      },
+      "lines": {
+        "pt-BR": [
+          "Windows de volta ao DirectX 12",
+          "Dá para escolher a ISO de novo",
+          "Traz os saves da 1.0.64 à 1.0.68"
+        ],
+        "en": [
+          "Windows back to DirectX 12",
+          "You can choose the ISO again",
+          "Brings the saves from 1.0.64 to 1.0.68"
+        ],
+        "es": [
+          "Windows vuelve a DirectX 12",
+          "Se puede elegir la ISO de nuevo",
+          "Trae las partidas de 1.0.64 a 1.0.68"
+        ]
+      },
+      "sha256": "7696eb3113b0ce110c6966a3202763ba30cc967b9fcf4151715d530226ce9495"
+    },
+    {
+      "image": "biblioteca.png",
+      "sha256": "84a1432755fcbbd50e163bc5a70ebb7f1bdaee35a66ceb5e2aa9ac6a0008751e"
+    },
+    {
+      "image": "jardim.png",
+      "version": "1.0.65",
+      "title": {
+        "pt-BR": "Novidades da 1.0.65",
+        "en": "What's new in 1.0.65",
+        "es": "Novedades de 1.0.65"
+      },
+      "lines": {
+        "pt-BR": [
+          "Picture Fit: ajustar, esticar ou preencher a tela",
+          "Resoluções 16:10 e 21:9",
+          "Pixel Perfeito e trava de FPS"
+        ],
+        "en": [
+          "Picture Fit: fit, stretch or fill the screen",
+          "16:10 and 21:9 resolutions",
+          "Pixel Perfect and frame limit"
+        ],
+        "es": [
+          "Picture Fit: ajustar, estirar o llenar la pantalla",
+          "Resoluciones 16:10 y 21:9",
+          "Píxel perfecto y límite de FPS"
+        ]
+      },
+      "sha256": "d8582cebd01c13fbca806a8ee93a27b7032f143f231e764c7381eea668e2ff38"
+    },
+    {
+      "image": "corredor.png",
+      "version": "1.0.61",
+      "title": {
+        "pt-BR": "Novidades da 1.0.61",
+        "en": "What's new in 1.0.61",
+        "es": "Novedades de 1.0.61"
+      },
+      "lines": {
+        "pt-BR": [
+          "Opções dentro do jogo: Settings e depois □",
+          "Jogue com o mouse",
+          "Aba Troféus no launcher"
+        ],
+        "en": [
+          "Options inside the game: Settings, then □",
+          "Play with the mouse",
+          "Trophies page in the launcher"
+        ],
+        "es": [
+          "Opciones dentro del juego: Settings y luego □",
+          "Juega con el ratón",
+          "Página de trofeos en el launcher"
+        ]
+      },
+      "sha256": "dbc9e5a461fcb09904b90a7f1951cac3a0c5e0eb4072a231347b16fdfcc48ecd"
+    }
+  ]
+}

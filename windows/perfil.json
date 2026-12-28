@@ -19,7 +19,9 @@
     "D2_VP_DIRECT": "0",
     "D2_FIFO_FRAME_TIME": "0",
     "D2_GCM_READY_WAKE": "0",
-    "D2_LOOP_FRAME": "0"
+    "D2_LOOP_FRAME": "0",
+    "PPU_VM_INLINE": "1",
+    "PPU_VM_INLINE_STORES": "1"
   },
   "clear": [
     "AUDIO_PEAK",

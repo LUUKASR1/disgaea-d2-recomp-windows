@@ -19,26 +19,43 @@ def png_size(path):
     return struct.unpack('>II', head[16:24])
 
 
-def _extract_from_iso(iso_path, name, out_path):
+def _read_from_iso(iso_path, name, limit=16 * 1024 * 1024):
+    """Bytes of PS3_GAME/<name> in the image, or None."""
     try:
         with open(iso_path, 'rb') as f:
             f.seek(16 * 2048)
             pvd = f.read(2048)
             if len(pvd) < 2048 or pvd[0] != 1 or pvd[1:6] != b'CD001':
-                return False
+                return None
             root = (struct.unpack('<I', pvd[158:162])[0], struct.unpack('<I', pvd[166:170])[0])
             folder = _iso_find(f, root, 'PS3_GAME', True)
             entry = _iso_find(f, folder, name, False) if folder else None
-            if entry is None or not 0 < entry[1] <= 16 * 1024 * 1024:
-                return False
+            if entry is None or not 0 < entry[1] <= limit:
+                return None
             f.seek(entry[0] * 2048)
-            data = f.read(entry[1])
-        if data[:8] != PNG:
-            return False
+            return f.read(entry[1])
+    except (OSError, struct.error):
+        return None
+
+
+PROFILES = {b'BLUS31313': 'us140', b'BLES01939': 'eu100', b'BLJS10206': 'jp130'}
+
+
+def iso_profile(iso_path):
+    """Which supported edition an image is ('us140', 'eu100', 'jp130'), from its PARAM.SFO; None if unknown."""
+    data = _read_from_iso(iso_path, 'PARAM.SFO', 65536) or b''
+    return next((name for title, name in PROFILES.items() if title in data), None)
+
+
+def _extract_from_iso(iso_path, name, out_path):
+    data = _read_from_iso(iso_path, name)
+    if not data or data[:8] != PNG:
+        return False
+    try:
         Path(out_path).parent.mkdir(parents=True, exist_ok=True)
         Path(out_path).write_bytes(data)
         return True
-    except (OSError, struct.error):
+    except OSError:
         return False
 
 
