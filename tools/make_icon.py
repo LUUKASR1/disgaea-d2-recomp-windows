@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draw the project's icon (launcher, shortcut, installer, game executable and window). No game art.
 
-make_icon.py [1|2|3]: moon and castle (in use), horned letters, horned ring. Needs cairosvg, fonttools and Pillow.
+make_icon.py [1|2|3]: moon and castle, horned letters (in use), horned ring. Needs cairosvg, fonttools and Pillow.
 The letters are New Rocker (SIL Open Font License, tools/icon/OFL.txt)."""
 from pathlib import Path
 
@@ -95,7 +95,7 @@ def png(svg, n):
     return i.resize((n, n), Image.LANCZOS)
 
 
-def main(choice='1'):
+def main(choice='2'):
     draw = {'1': A, '2': B, '3': C}[choice]
     sizes = [16, 24, 32, 48, 64, 128, 256]
     pictures = [png(draw(size <= 32), size) for size in sizes]   # the small ones hold only the letters
