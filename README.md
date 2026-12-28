@@ -1,7 +1,7 @@
 <p align="center"><img alt="Disgaea D2 Win + Android Recomp" src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/8f27692cedec62501bd9287abcdcf41049da9325/docs/images/banner-win-android.png" width="720"></p>
 
 <h1 align="center">Disgaea D2: A Brighter Darkness — Recomp</h1>
-<p align="center"><b>Windows (DX12) &amp; Android v1.0.1 (Vulkan)</b> · play your own PS3 disc, recompiled to run natively.<br>
+<p align="center"><b>Windows (DX12) &amp; Android v1.0.2 (Vulkan)</b> · play your own PS3 disc, recompiled to run natively.<br>
 <a href="#-english">English</a> · <a href="#-português">Português</a></p>
 
 <p align="center">
@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-<a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest"><b>⬇️ Download Latest (v1.0.67)</b></a> ·
+<a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest"><b>⬇️ Download Latest (v1.0.68)</b></a> ·
 <a href="https://luukasr1.github.io/disgaea-d2-recomp-windows/compare.html"><b>🎚️ Interactive Comparison Sliders</b></a> ·
 <a href="#before--after--gallery">Gallery</a> ·
 <a href="#-compatibility">🎮 Compatibility</a> ·
@@ -39,10 +39,12 @@
 >
 > **No game files, updates, firmware, keys, saves, or compiled game binaries are distributed.** You must supply your own legal copy. Independent community project, not affiliated with the rights holders.
 
-### ✨ Latest Updates (v1.0.67 — Gothic Obsidian Launcher + Android v1.0.1)
+### ✨ Latest Updates (v1.0.68 — RecompLauncher SDK + Android v1.0.2 Audio Fix)
 
+- 🖥️ **Windows Launcher (`v1.0.68`):** now bundles **`recomplauncher.json`** alongside `DisgaeaD2Launcher.exe` (installer &amp; portable ZIP) and honors `RECOMPLAUNCHER_DATA` when launched via [RecompLauncher](https://recomplauncher.com/game/disgaea-d2-recomp-windows), exposing 10 launcher settings.
 - 🖥️ **Windows Launcher redesigned to match Android (`v1.0.67`):** full **Disgaea D2 Gothic Obsidian** theme with crimson/gold `PLAY` button, obsidian steel controls, crescent-moon gothic fallback artwork (zero copyrighted files shipped), player-supplied `PIC1.PNG` overlay, top-right region/title badge (`US • BLUS31313` / `EU • BLES01939` / `JP • BLJS10206` / `DX12 • WINDOWS`), status dot, and bottom trophy preview strip. Light theme updated to match.
 - 🖥️ **Windows DirectX 12 (`v1.0.65` / `v1.0.66`):** fixed the `d2_d3d12_options.inc` compile error (`case T_SCREEN:`), added **Picture Fit (`Fit 16:9 / Stretch / Fill`)** with **16:10 &amp; 21:9 presets** (`1920×1200`, `2560×1080`, `2560×1600`, `3440×1440`), **Pixel Perfect (Nearest)** + **AMD FSR 1.0** + **Bilinear**, and **Frame Limit (Display / 30 / 60 / 120 FPS)**.
+- 📱 **Android `v1.0.2` (`versionCode 30`, Vulkan):** fixed **Mali / MediaTek `AAudio`** crackling, popping, and clipping (`AAUDIO_PERFORMANCE_MODE_NONE`, scaled device/ring buffers, smooth 64-sample underrun fade-out, continuous `tanhf(s * 0.90f)` soft-limiter, and mixer thread priority `-16`; verified on Anbernic RG477M &amp; Odin 2 Portal). Special thanks to **Jonathas Sousa** for the `Mali-G615 MC2` log!
 - 📱 **Android `v1.0.1` (`versionCode 29`, Vulkan):** added a software **BC1/BC2/BC3 → RGBA8** texture decoder fallback for GPUs without hardware BC compression (such as **Mali-G615 MC6** on the **Anbernic RG477M**).
   - Verified live on **RG477M** (US `BLUS31313 1.40`): opening movie **60 FPS** (`AMediaCodec`, `recoveries=0`, `skipped=0`), title **60 FPS**, Main Hall &amp; Battle 1-1 **58–60 FPS** (`uploads=2002`, `unsupported=0`, `skipped=0`, zero BC errors).
   - Zero overhead on GPUs with native hardware BC compression (**AYN Odin 2 Portal** locked at **60 FPS** in the Main Hall, Mothman pollen **23 → 49 FPS**).
@@ -51,7 +53,7 @@
 
 ### 🎮 Compatibility
 
-| Game Version | Windows (DX12) | Android (`v1.0.1` / Vulkan) |
+| Game Version | Windows (DX12) | Android (`v1.0.2` / Vulkan) |
 |---|:---:|:---:|
 | **US** · BLUS31313 1.40 | ✅ Works | ✅ Works (**60 FPS** Odin 2 Portal · **58–60 FPS** RG477M Mali) |
 | **Europe** · BLES01939 1.00 | ✅ Works | ✅ Works |
@@ -72,7 +74,7 @@
 </td><td width="50%" valign="top">
 
 **📱 Android (`arm64-v8a`)**
-1. Download `DisgaeaD2-Android-arm64.apk` (`v1.0.1`) from [Releases](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest).
+1. Download `DisgaeaD2-Android-arm64.apk` (`v1.0.2`) from [Releases](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest).
 2. Open the app, import your own game folder / ISO (+ `1.40` PKG for US), and tap **Build game** — it compiles `libd2game.so` right on the device.
 3. Tap **Play**. Press `Back` or `L3+R3` to jump back to the launcher.
 
@@ -132,7 +134,7 @@ Docs: [controls](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/blob/eu-p
 
 ### 🧩 Feature Matrix
 
-| | 🖥️ Windows (DX12) | 📱 Android (`v1.0.1` / Vulkan) |
+| | 🖥️ Windows (DX12) | 📱 Android (`v1.0.2` / Vulkan) |
 |---|---|---|
 | Launcher | **Gothic Obsidian** (matches Android), Light/Dark, player `PIC1.PNG`, trophy strip | **Gothic Obsidian**, player `ICON0`/`PIC1`, trophy strip, **full gamepad nav** |
 | Graphics | DirectX 12, Bilinear / **AMD FSR 1.0** / **Pixel Perfect**, **Picture Fit (16:10 / 21:9)** | Vulkan, Bilinear / **AMD FSR 1.0** / **Pixel Perfect**, **Picture Fit**, **SW BC1/2/3 decode (Mali)** |
@@ -161,9 +163,11 @@ Built on [Sean13128/disgaea-d2-recomp](https://github.com/Sean13128/disgaea-d2-r
 
 > **Nenhum arquivo do jogo, atualização, firmware, chave, save ou binário compilado é distribuído.** Você precisa da sua própria cópia legal.
 
-### ✨ Novidades (`v1.0.67` — Launcher Gothic Obsidian + Android `v1.0.1`)
+### ✨ Novidades (`v1.0.68` — RecompLauncher SDK + Android `v1.0.2`)
+- **Windows Launcher (`v1.0.68`):** agora inclui o manifesto **`recomplauncher.json`** ao lado do `DisgaeaD2Launcher.exe` e suporte a `RECOMPLAUNCHER_DATA` para o [RecompLauncher](https://recomplauncher.com/game/disgaea-d2-recomp-windows).
 - **Windows Launcher igual ao Android (`v1.0.67`):** visual **Disgaea D2 Gothic Obsidian** com botão `PLAY` carmesim e dourado, botões em aço escuro, cenário gótico padrão (sem assets do jogo), overlay com `PIC1.PNG` do próprio disco, badge de região/ID no canto superior direito, indicador de status e faixa de troféus no rodapé. Tema claro atualizado para combinar.
 - **Windows DirectX 12 (`v1.0.65` / `v1.0.66`):** hotfix do erro de compilação em `d2_d3d12_options.inc`, **`Picture Fit` (`Ajustar 16:9 / Esticar / Preencher`)** com presets **16:10 e 21:9**, **Pixel Perfeito (Nearest)**, **AMD FSR 1.0**, **Trava de FPS (Tela / 30 / 60 / 120)**.
+- **Android `v1.0.2` (`versionCode 30`, Vulkan):** correção de áudio estourado/pipocando em GPUs **Mali / MediaTek** (`AAUDIO_PERFORMANCE_MODE_NONE`, buffer/ring maiores, fade-out suave em underrun, limitador contínuo `tanhf(s * 0.90f)` e prioridade `-16` na thread do mixer). Obrigado ao **Jonathas Sousa** pelo log!
 - **Android `v1.0.1` (`versionCode 29`, Vulkan):** decodificador em software **BC1/BC2/BC3 → RGBA8** para GPUs sem compressão BC em hardware (**Mali-G615 MC6** no **Anbernic RG477M**).
   - Validado ao vivo no **RG477M** (US `BLUS31313 1.40`): abertura em **60 FPS**, tela inicial em **60 FPS**, Hall e batalha 1-1 cravados em **58–60 FPS** (`unsupported=0`, `skipped=0`, zero erros de BC).
   - Zero impacto no **Odin 2 Portal** (Adreno): Hall cravado em **60 FPS** e pólen do Mothman de **23 → 49 FPS**.
