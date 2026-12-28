@@ -5,7 +5,7 @@
 ## Imagens da 1.0.71
 
 <table>
-<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/COMMIT/docs/images/1.0.71/win-icon-after.jpg" width="420"><br><sub>Ícone novo, em todos os tamanhos</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/COMMIT/docs/images/1.0.71/compare-win-colors.gif" width="420"><br><sub>Cores corrigidas na 1.0.70 (GTX 1660)</sub></td></tr>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/fad65be5ba06adcbc0ff35ac7a90c1d3bf574126/docs/images/1.0.71/win-icon-after.jpg" width="420"><br><sub>Ícone novo, em todos os tamanhos</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/fad65be5ba06adcbc0ff35ac7a90c1d3bf574126/docs/images/1.0.71/compare-win-colors.gif" width="420"><br><sub>Cores corrigidas na 1.0.70 (GTX 1660)</sub></td></tr>
 </table>
 
 ## Novidades da 1.0.71
@@ -28,7 +28,7 @@ O mesmo app da 1.0.68 (1.0.2, código 30), sem mudanças.
 ## Images of 1.0.71
 
 <table>
-<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/COMMIT/docs/images/1.0.71/win-icon-after.jpg" width="420"><br><sub>New icon, in every size</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/COMMIT/docs/images/1.0.71/compare-win-colors.gif" width="420"><br><sub>Colors fixed in 1.0.70 (GTX 1660)</sub></td></tr>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/fad65be5ba06adcbc0ff35ac7a90c1d3bf574126/docs/images/1.0.71/win-icon-after.jpg" width="420"><br><sub>New icon, in every size</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/fad65be5ba06adcbc0ff35ac7a90c1d3bf574126/docs/images/1.0.71/compare-win-colors.gif" width="420"><br><sub>Colors fixed in 1.0.70 (GTX 1660)</sub></td></tr>
 </table>
 
 ## What's new in 1.0.71
