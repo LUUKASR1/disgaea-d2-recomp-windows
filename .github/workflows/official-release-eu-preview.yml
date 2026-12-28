@@ -25,7 +25,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   validate-package:
-    if: github.repository == 'LUUKASR1/disgaea-d2-recomp-windows' && github.ref == 'refs/heads/eu-preview' && !inputs.android_release
+    # Any branch can be built and tested by hand; the publish jobs below only run from eu-preview.
+    if: github.repository == 'LUUKASR1/disgaea-d2-recomp-windows' && (github.ref == 'refs/heads/eu-preview' || (github.event_name == 'workflow_dispatch' && !inputs.publish)) && !inputs.android_release
     runs-on: windows-2025
     timeout-minutes: 45
     steps:
@@ -153,7 +154,7 @@ jobs:
 
   android-release:
     name: Android APK (and release when publish is on)
-    if: github.event_name == 'workflow_dispatch' && (inputs.android_release || inputs.official) && github.repository == 'LUUKASR1/disgaea-d2-recomp-windows' && github.ref == 'refs/heads/eu-preview'
+    if: github.event_name == 'workflow_dispatch' && (inputs.android_release || inputs.official) && github.repository == 'LUUKASR1/disgaea-d2-recomp-windows' && (github.ref == 'refs/heads/eu-preview' || (github.event_name == 'workflow_dispatch' && !inputs.publish))
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:
@@ -161,21 +162,50 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
+        if: ${{ !inputs.official }}
         with:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
+        if: ${{ !inputs.official }}
         with:
           packages: platform-tools
           log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@v4
+        if: ${{ !inputs.official }}
         with:
           gradle-version: '8.11.1'
       - name: Install pinned SDK and ARM64 toolchain
+        if: ${{ !inputs.official }}
         run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
       - name: Build the release APK
+        if: ${{ !inputs.official }}
         run: gradle -p android assembleRelease --no-daemon --stacktrace
+      - name: Take the pinned full APK (official release)
+        # Since app 1.0.0 the APK carries the on-device compiler and the runtime (tools/build_android_apk.py, built on the
+        # owner's PC). Gradle alone makes an APK of under 1 MB without them, so the official release takes the APK in
+        # android/release-apk.json and checks its hash, signature and version.
+        if: ${{ inputs.official }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          field() { python3 -c "import json,sys; print(json.load(open('android/release-apk.json'))[sys.argv[1]])" "$1"; }
+          name=$(field asset)
+          mkdir -p out
+          gh release download "$(field from_release)" --pattern "$name" --dir out
+          echo "$(field sha256)  out/$name" | sha256sum --check
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" verify --print-certs "out/$name" | tee cert.txt
+          expected=$(keytool -exportcert -keystore android/d2-debug.keystore -storepass android -alias d2debug | sha256sum | cut -d' ' -f1)
+          grep -qi "SHA-256 digest: $expected" cert.txt
+          "$tools/aapt2" dump badging "out/$name" > badging.txt
+          grep -q "name='org.disgaead2.port' versionCode='$(field versionCode)' versionName='$(field version)'" badging.txt
+          unzip -l "out/$name" > files.txt
+          for part in lib/arm64-v8a/libd2android.so lib/arm64-v8a/libd2runtime.so lib/arm64-v8a/libd2python.so assets/ferramentas.zip; do grep -q "$part" files.txt || { echo "missing $part"; exit 1; }; done
+          (cd out && sha256sum "$name" > SHA256SUMS.txt && cat SHA256SUMS.txt)
       - name: Name, verify and checksum the APK
+        if: ${{ !inputs.official }}
         id: pack
         run: |
           set -e

@@ -120,11 +120,12 @@ jobs:
         run: ./windows/test_installer.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: DisgaeaD2Launcher-Windows-x64
+          # Test package (own data folder, experimental Vulkan). Releases come from official-release-eu-preview.yml.
+          name: TESTE-NAO-PUBLICAR-DisgaeaD2Launcher-Windows-x64
           path: dist/DisgaeaD2Launcher/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: DisgaeaD2Launcher-Setup-Windows-x64
+          name: TESTE-NAO-PUBLICAR-DisgaeaD2Launcher-Setup-Windows-x64
           path: dist-installer/DisgaeaD2Launcher-Setup-Windows-x64.exe
           if-no-files-found: error

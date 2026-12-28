@@ -1,3 +1,10 @@
+# 1.0.69 — Windows volta ao pacote oficial (DirectX 12)
+
+- 1.0.64 a 1.0.68 foram publicadas com o pacote de testes (windows-launcher.yml), não com o oficial. Nele o jogo é compilado com o backend Vulkan experimental (D2_VULKAN_GAME_BACKEND=auto), os dados ficam em DisgaeaD2Recomp e a preparação pede a pasta extraída. A 1.0.69 sai de official-release-eu-preview.yml, como a 1.0.63.
+- Saves: save_slots.bring_folder_preview_saves() copia os da pasta DisgaeaD2Recomp que faltam ou são mais novos, só com um "sim" do jogador e com backup antes.
+- windows/profile_home.py: com RECOMPLAUNCHER_DATA o perfil não depende mais do nome da pasta.
+- CI: o APK completo do Android é fixado em android/release-apk.json (hash, assinatura e versão conferidos); o Gradle sozinho gera um APK sem o compilador. Os artefatos de windows-launcher.yml agora se chamam TESTE-NAO-PUBLICAR.
+
 # 1.0.63 — Android: imagem de volta, jogo por ISO ou pasta
 
 - Vulkan do Android: desde o SDK v0.20 (1.0.56) o shader de vértices traz um trecho opcional com `vk::builtin`, que prepare_rsx_hlsl() recusava; o renderizador não iniciava e o jogo seguia no backend nulo (tela azul, com som). O trecho é retirado, TEXCOORD8/9 têm lugar e FragCoord.w é lido como 1/w.
