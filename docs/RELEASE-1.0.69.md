@@ -2,6 +2,12 @@
 
 **Nenhum arquivo do jogo, atualização, firmware, chave, save ou código compilado do jogo é distribuído.** Você precisa da sua própria cópia do jogo. Projeto independente, sem vínculo com os detentores dos direitos.
 
+## Imagens da 1.0.69
+
+<table>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/6e97af966bc33aedeba52e36e7939a74ad324619/docs/images/1.0.69/launcher-video-dx12.jpg" width="420"><br><sub>Vídeo: só DirectX 12</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/6e97af966bc33aedeba52e36e7939a74ad324619/docs/images/1.0.69/launcher-home.jpg" width="420"><br><sub>Início: Escolher ISO de volta</sub></td></tr>
+</table>
+
 ## Novidades da 1.0.69
 
 ### Windows: de volta ao DirectX 12, como na 1.0.63
@@ -30,6 +36,12 @@ Testes automáticos do launcher, dos gráficos DirectX 12, do leitor de ISO e do
 # Disgaea D2 Recomp 1.0.69 — Windows and Android
 
 **No game files, updates, firmware, keys, saves or compiled game code are distributed.** You need your own copy of the game. Independent project, not affiliated with the rights holders.
+
+## Images of 1.0.69
+
+<table>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/6e97af966bc33aedeba52e36e7939a74ad324619/docs/images/1.0.69/launcher-video-dx12.jpg" width="420"><br><sub>Video: DirectX 12 only</sub></td><td align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/6e97af966bc33aedeba52e36e7939a74ad324619/docs/images/1.0.69/launcher-home.jpg" width="420"><br><sub>Home: Choose ISO is back</sub></td></tr>
+</table>
 
 ## What's new in 1.0.69
 
