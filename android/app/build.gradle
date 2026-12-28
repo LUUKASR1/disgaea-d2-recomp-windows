@@ -20,7 +20,7 @@ android {
             minifyEnabled false
         }
     }
-    packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += ['**/libd2*.so'] } }   // libadrenotools hooks must exist as real files in nativeLibraryDir
+    packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += ['**/libd2python.so', '**/libd2clang.so', '**/libd2lld.so', '**/libd2runtime.so'] } }   // libadrenotools hooks must exist as real files in nativeLibraryDir
     lint { checkReleaseBuilds false; abortOnError false }
     defaultConfig {
         applicationId 'org.disgaead2.port'
