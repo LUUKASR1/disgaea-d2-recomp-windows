@@ -1,6 +1,37 @@
 {
   "versoes": [
     {
+      "versao": "1.0.3",
+      "codigo": 31,
+      "data": "2026-12-28",
+      "notas": {
+        "en": [
+          "Fixed: some devices with a MediaTek chip (such as the Anbernic RG477M) could restart when pressing Play with \"Maximum performance\" on. The app now tells the system only about the main game threads.",
+          "DLC and updates are installed as soon as you pick the .pkg files, several at once if you like. DLC does not need the game to be built again, and the Game data screen shows whether it is installed.",
+          "Choosing the game again no longer loses the new copy when the old one had been copied over USB.",
+          "The game program you already built keeps working: no need to build it again."
+        ],
+        "pt-BR": [
+          "Corrigido: alguns aparelhos com chip MediaTek (como o Anbernic RG477M) podiam reiniciar ao apertar Jogar com o \"Desempenho máximo\" ligado. O app agora avisa o sistema só sobre as tarefas principais do jogo.",
+          "DLC e atualização são instaladas assim que você escolhe os arquivos .pkg, vários de uma vez se quiser. A DLC não exige montar o jogo de novo, e a tela Dados do jogo mostra se ela está instalada.",
+          "Escolher o jogo de novo não perde mais a cópia nova quando a antiga tinha sido copiada pelo USB.",
+          "O jogo que você já montou continua valendo: não precisa montar de novo."
+        ],
+        "es": [
+          "Corregido: algunos dispositivos con chip MediaTek (como el Anbernic RG477M) podían reiniciarse al pulsar Jugar con \"Rendimiento máximo\" activado.",
+          "Los DLC y las actualizaciones se instalan en cuanto eliges los archivos .pkg, varios a la vez si quieres. El DLC no exige montar el juego otra vez.",
+          "Elegir el juego de nuevo ya no pierde la copia nueva cuando la anterior se había copiado por USB.",
+          "El juego que ya montaste sigue sirviendo."
+        ],
+        "ja": [
+          "修正：MediaTek 搭載の一部端末（Anbernic RG477M など）で「最大パフォーマンス」がオンのとき、プレイ開始時に端末が再起動することがありました。",
+          "DLC とアップデートは .pkg を選ぶとすぐに導入されます（複数選択可）。DLC はゲームの再構築が不要です。",
+          "USB でコピーした古いデータがある場合でも、ゲームを選び直したときに新しいコピーが失われなくなりました。",
+          "構築済みのゲームはそのまま使えます。"
+        ]
+      }
+    },
+    {
       "versao": "1.0.2",
       "codigo": 30,
       "data": "2026-12-27",
@@ -130,10 +161,18 @@
       "codigo": 26,
       "data": "2026-12-20",
       "notas": {
-        "pt-BR": ["Versao inicial para Android com renderizacao Vulkan, saves portaveis e controles na tela."],
-        "en": ["Initial Android release with Vulkan rendering, portable save slots, and touch controls."],
-        "es": ["Version inicial para Android con Vulkan, copias de partidas y controles tactiles."],
-        "ja": ["Vulkan 描画・セーブスロット・タッチ操作を備えた Android 初回版。"]
+        "pt-BR": [
+          "Versao inicial para Android com renderizacao Vulkan, saves portaveis e controles na tela."
+        ],
+        "en": [
+          "Initial Android release with Vulkan rendering, portable save slots, and touch controls."
+        ],
+        "es": [
+          "Version inicial para Android con Vulkan, copias de partidas y controles tactiles."
+        ],
+        "ja": [
+          "Vulkan 描画・セーブスロット・タッチ操作を備えた Android 初回版。"
+        ]
       }
     }
   ]

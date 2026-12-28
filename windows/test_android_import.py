@@ -93,6 +93,31 @@ class AndroidImport(unittest.TestCase):
         self.assertEqual(tree(self.out / 'game-app'), wanted)
         self.assertEqual(self.run_java('dir', root / 'PS3_GAME/USRDIR/Data', self.out), 'NO_GAME')
 
+    @unittest.skipIf(os.name == 'nt' or not hasattr(os, 'geteuid'), 'needs Unix permissions')
+    def test_old_copy_that_cannot_be_erased(self):
+        """A game folder copied over USB belongs to another user: it cannot be erased, but the new copy must still win."""
+        root = self.folder(GAME)
+        stuck = self.out / 'game-app/PS3_GAME/USRDIR'
+        stuck.mkdir(parents=True)
+        (stuck / 'old.dat').write_bytes(b'old')
+        def lock(mode):
+            for where in (self.out / 'game-app', self.out / 'game-app.old'):
+                if where.exists(): (where / 'PS3_GAME/USRDIR').chmod(mode)
+        command = ['java', '-cp', str(self.classes), 'org.disgaead2.port.Main', 'dir', str(root), str(self.out)]
+        if os.geteuid() == 0:   # root ignores permissions: run the import as an ordinary user, as Android does
+            if not shutil.which('setpriv'): self.skipTest('needs setpriv')
+            for path in [Path(self.base.name), self.tmp, self.out]: path.chmod(0o755)
+            os.chown(self.out, 65534, 65534)
+            command = ['setpriv', '--reuid=65534', '--regid=65534', '--clear-groups', *command]
+        lock(0o555)
+        try:
+            result = subprocess.run(command, check=True, capture_output=True, text=True).stdout.strip()
+        finally:
+            lock(0o755)
+        self.assertEqual(result, 'OK')
+        self.assertEqual(tree(self.out / 'game-app'), self.expected())
+        self.assertEqual(tree(self.out / 'game-app.old'), {'PS3_GAME/USRDIR/old.dat': b'old'})
+
     def iso(self, files, joliet):
         import pycdlib
         disc = pycdlib.PyCdlib()

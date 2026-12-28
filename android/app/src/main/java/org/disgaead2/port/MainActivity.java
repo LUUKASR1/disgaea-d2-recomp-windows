@@ -930,7 +930,7 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
         showGame();
         final File files = getExternalFilesDir(null);
         new Thread(() -> {
-            String problem = "";
+            String problem = "", left = "";
             GameImport.Result outcome = GameImport.Result.FAILED;
             try (android.os.ParcelFileDescriptor pfd = image ? getContentResolver().openFileDescriptor(picked, "r") : null;
                  java.io.FileInputStream in = pfd == null ? null : new java.io.FileInputStream(pfd.getFileDescriptor())) {
@@ -939,11 +939,12 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
                         if (importing) iso.setText(getString(R.string.game_copying, total > 0 ? (int) (done * 100 / total) : 0, done >> 20, total >> 20));
                     }));
                 problem = job.error;
+                if (job.leftover != null) left = job.leftover.getName();
             } catch (java.io.IOException | RuntimeException e) {
                 problem = String.valueOf(e.getMessage());
             }
             final GameImport.Result result = outcome;
-            final String error = problem;
+            final String error = problem, leftover = left;
             handler.post(() -> {
                 importing = false;
                 getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -952,7 +953,10 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
                 showGame();
                 showCore();
                 switch (result) {
-                    case OK: logView.setText(R.string.game_copied); break;
+                    case OK:
+                        logView.setText(leftover.isEmpty() ? getString(R.string.game_copied)
+                                : getString(R.string.game_copied) + "\n" + getString(R.string.game_old_left, leftover));
+                        break;
                     case NO_GAME: logView.setText(R.string.game_not_there); break;
                     case UNREADABLE: logView.setText(R.string.game_unreadable); break;
                     case NO_SPACE: logView.setText(R.string.game_no_space); break;
@@ -2053,6 +2057,11 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
                         : legacyBuilt ? getString(R.string.data_pc_core)
                         : getString(R.string.data_not_built),
                 progOk ? 0xFF6CE59A : (gameOk && exeOk ? 0xFFF0C35E : 0xFF9EA6B5));
+        final int dlc = montagem != null ? montagem.dlcCount() : Montagem.DLC_NONE;
+        paneRow(getString(R.string.data_dlc_row),
+                dlc > 0 ? getString(R.string.data_installed) + " (" + dlc + ")"
+                        : getString(dlc == Montagem.DLC_UNREADABLE ? R.string.dlc_unreadable : R.string.dlc_none),
+                dlc > 0 ? 0xFF6CE59A : dlc == Montagem.DLC_UNREADABLE ? 0xFFE06C75 : 0xFF9EA6B5);
 
         if (montagem != null && montagem.hasToolkitAsset() && gameOk && exeOk) {
             Button buildBtn = paneBtn(getString(R.string.build_game), 0xFFC98B2B, 0xFF8C5B12);
@@ -2073,7 +2082,9 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
 
         Button addPkg = paneBtn(getString(R.string.add_pkg), 0xFF3A4356, 0xFF232936);
         addPkg.setOnClickListener(v -> startActivityForResult(
-                new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_PKG));
+                new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                        .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK_PKG));
+        paneNote(getString(dlc == Montagem.DLC_UNREADABLE ? R.string.dlc_unreadable_note : R.string.dlc_note));
         if (montagem != null && !montagem.listUpdatePkgs().isEmpty()) {
             paneNote(getString(R.string.pkg_list, android.text.TextUtils.join(", ", montagem.listUpdatePkgs())));
         }
@@ -2222,47 +2233,89 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
         }, "d2-montagem").start();
     }
 
-    private void importPkg(Uri uri) {
-        if (importing || building || montagem == null) return;
+    /** Copies the chosen .pkg files and installs them at once; the game does not have to be built again for DLC. */
+    private void importPkgs(java.util.List<Uri> uris) {
+        if (importing || building || montagem == null || coreStarted) return;
         importing = true;
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (logView != null) logView.setText(R.string.pkg_installing);
         refreshLauncher();
         new Thread(() -> {
-            String name = "update.pkg";
-            try (android.database.Cursor c = getContentResolver().query(uri, null, null, null, null)) {
-                if (c != null && c.moveToFirst()) {
-                    int idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
-                    if (idx >= 0) {
-                        String n = c.getString(idx);
-                        if (n != null && !n.isEmpty()) name = new File(n).getName();
-                    }
-                }
-            } catch (Exception ignored) { }
-            if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".pkg")) name = name + ".pkg";
+            StringBuilder report = new StringBuilder();
+            boolean copied = false;
             montagem.updatesDir.mkdirs();
-            File dst = new File(montagem.updatesDir, name);
-            File tmp = new File(montagem.updatesDir, name + ".part");
-            String msg;
-            try (InputStream in = getContentResolver().openInputStream(uri);
-                 OutputStream out = new FileOutputStream(tmp)) {
-                byte[] buf = new byte[1 << 16];
-                int n;
-                while (in != null && (n = in.read(buf)) > 0) out.write(buf, 0, n);
-                if (dst.exists()) dst.delete();
-                if (!tmp.renameTo(dst)) throw new java.io.IOException("rename");
-                msg = getString(R.string.pkg_added, name);
-            } catch (Exception e) {
-                tmp.delete();
-                msg = getString(R.string.game_copy_failed, e.getMessage());
+            for (Uri uri : uris) {
+                String name = "update.pkg";
+                long size = 0;
+                try (android.database.Cursor c = getContentResolver().query(uri, null, null, null, null)) {
+                    if (c != null && c.moveToFirst()) {
+                        int idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                        String n = idx >= 0 ? c.getString(idx) : null;
+                        if (n != null && !n.isEmpty()) name = new File(n).getName();
+                        idx = c.getColumnIndex(android.provider.OpenableColumns.SIZE);
+                        if (idx >= 0 && !c.isNull(idx)) size = c.getLong(idx);
+                    }
+                } catch (Exception ignored) { }
+                if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".pkg")) {
+                    line(report, getString(R.string.pkg_not_pkg, name));
+                    continue;
+                }
+                if (montagem.updatesDir.getUsableSpace() < 2 * size + (64L << 20)) {   // the copy and the installed files
+                    line(report, name + ": " + getString(R.string.game_no_space));
+                    continue;
+                }
+                File dst = new File(montagem.updatesDir, name);
+                File tmp = new File(montagem.updatesDir, name + ".part");
+                try (InputStream in = getContentResolver().openInputStream(uri);
+                     OutputStream out = new FileOutputStream(tmp)) {
+                    if (in == null) throw new java.io.IOException("open");
+                    byte[] buf = new byte[1 << 20];
+                    for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+                    if (dst.exists()) dst.delete();
+                    if (!tmp.renameTo(dst)) throw new java.io.IOException("rename");
+                    copied = true;
+                } catch (Exception e) {
+                    tmp.delete();
+                    line(report, getString(R.string.game_copy_failed, name + ": " + e.getMessage()));
+                }
             }
-            final String shown = msg;
+            if (copied && montagem.hasToolkitAsset()) {
+                try {
+                    for (Montagem.Pacote p : montagem.instalaPacotes(null)) line(report, describe(p));
+                } catch (Exception e) {
+                    line(report, getString(R.string.build_err_fmt, e.getMessage()));
+                }
+            } else if (copied) {
+                line(report, getString(R.string.pkg_added, android.text.TextUtils.join(", ", montagem.listUpdatePkgs())));
+            }
+            final String shown = report.toString();
             handler.post(() -> {
                 importing = false;
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 if (logView != null) logView.setText(shown);
                 showGame();
                 showCore();
                 refreshLauncher();
+                if (!isFinishing())
+                    new android.app.AlertDialog.Builder(this, android.app.AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                            .setMessage(shown).setPositiveButton(android.R.string.ok, null).show();
             });
         }, "d2-pkg").start();
+    }
+
+    private static void line(StringBuilder to, String text) {
+        if (to.length() > 0) to.append("\n\n");
+        to.append(text);
+    }
+
+    private String describe(Montagem.Pacote p) {
+        switch (p.estado) {
+            case "installed": case "added":
+                return getString("NPUB31321".equals(p.titulo) ? R.string.pkg_dlc_ok : R.string.pkg_update_ok, p.arquivo);
+            case "same": return getString(R.string.pkg_same, p.arquivo);
+            case "waiting": return getString(R.string.pkg_waiting, p.arquivo, p.detalhe);
+            default: return getString(R.string.pkg_refused, p.arquivo, p.detalhe);
+        }
     }
 
     /** Log without the per-frame spam: the first `headLines` interesting lines, a frame counter and the last `lines` lines. */
@@ -2556,7 +2609,13 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
         }
         if (request == PICK_GAME && result == RESULT_OK && data != null && data.getData() != null) importGame(data.getData(), false);
         if (request == PICK_ISO && result == RESULT_OK && data != null && data.getData() != null) importGame(data.getData(), true);
-        if (request == PICK_PKG && result == RESULT_OK && data != null && data.getData() != null) importPkg(data.getData());
+        if (request == PICK_PKG && result == RESULT_OK && data != null) {
+            java.util.ArrayList<Uri> picked = new java.util.ArrayList<>();
+            if (data.getClipData() != null)
+                for (int i = 0; i < data.getClipData().getItemCount(); i++) picked.add(data.getClipData().getItemAt(i).getUri());
+            else if (data.getData() != null) picked.add(data.getData());
+            if (!picked.isEmpty()) importPkgs(picked);
+        }
     }
 
     private static int mask(int keyCode) {
