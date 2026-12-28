@@ -124,7 +124,10 @@ def install_packages(ferr: Path, hdd: Path, up_dir: Path, pkg_args: list[Path]) 
 
     def done(path: Path) -> None:
         if path in staged:
-            path.unlink(missing_ok=True)
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:   # copiado pelo USB: o app le, mas nao apaga; na proxima vez aparece como ja instalado
+                pass
 
     fine = True
     us_jp: dict[str, Path] = {}
