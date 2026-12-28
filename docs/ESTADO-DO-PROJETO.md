@@ -2,7 +2,7 @@
 
 Resumo para retomar o trabalho sem refazer nada. Atualize ao publicar uma versão. Última atualização: 28/12/2026.
 
-**Versão oficial:** 1.0.69. **Desenvolvimento:** branch `eu-preview`. **Página inicial:** README da branch `main`.
+**Versão oficial:** 1.0.70. **Desenvolvimento:** branch `eu-preview`. **Página inicial:** README da branch `main`.
 
 `docs/RETOMADA.md` é o registro de uma pausa de outubro de 2026, só histórico.
 
@@ -27,7 +27,7 @@ Resumo para retomar o trabalho sem refazer nada. Atualize ao publicar uma versã
 - **Android:** a europeia roda com imagem no AYN Odin 2 Portal (núcleo da 1.0.63, SDK v0.20). Os núcleos das versões 1.0.56 a 1.0.62 rodam sem imagem. Falta num aparelho: jogo por ISO, versão americana e japonesa.
 - **PT-BR:** lojas, Assembleia, fim de batalha, ao salvar e na versão europeia.
 
-- **1.0.70, no Windows:** cores numa GTX 1660 e FPS no Hall com PPU_VM_INLINE ligado.
+- **1.0.70, no Windows:** testada com i5-10400F e GTX 1660 (Hall de 45 para 60 FPS). Falta uma sessão longa com PPU_VM_INLINE e o frame-times.log.
 
 ## Próximos passos
 
