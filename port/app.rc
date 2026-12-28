@@ -1,0 +1,23 @@
+// Icon and file details of the game executable (built on the player's PC). See app_icon.cmake.
+1 ICON "d2_app.ico"
+
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEOS 0x40004
+FILETYPE 0x1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "Disgaea D2"
+            VALUE "ProductName", "Disgaea D2 PC Port"
+            VALUE "OriginalFilename", "DisgaeaD2Recomp.exe"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

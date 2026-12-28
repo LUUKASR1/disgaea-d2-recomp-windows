@@ -536,6 +536,49 @@ struct Hint {
 };
 Hint hint;
 
+// The threads named in the performance-hint session: the one presenting plus the busiest ones so far.
+// Never the whole process. MediaTek's kernel driver (powerhal_cpu_ctrl, seen on MT6897) copies the list into a fixed
+// 32-entry array without checking its length: a session with the ~46 threads of the game overwrote kernel memory and
+// restarted the device ("kernel_panic", adpf_notify_callback <- adpf_create_session_hint).
+constexpr size_t kMaxHintThreads = 16;
+
+std::vector<int32_t> hint_threads() {
+  std::vector<std::pair<unsigned long long, int32_t>> busy;
+  const int32_t self = int32_t(gettid());
+  if (DIR *dir = opendir("/proc/self/task")) {
+    while (dirent *e = readdir(dir)) {
+      const int tid = std::atoi(e->d_name);
+      if (tid <= 0 || tid == self) continue;
+      char path[64], buf[1024] = {};
+      std::snprintf(path, sizeof path, "/proc/self/task/%d/stat", tid);
+      FILE *f = std::fopen(path, "r");
+      if (!f) continue;
+      const size_t n = std::fread(buf, 1, sizeof buf - 1, f);
+      std::fclose(f);
+      buf[n] = 0;
+      const char *open = std::strchr(buf, '(');
+      char *close = std::strrchr(buf, ')');
+      if (!open || !close || close < open) continue;
+      const char *name = open + 1;
+      if (!std::strncmp(name, "binder", 6) || !std::strncmp(name, "HwBinder", 8) || !std::strncmp(name, "Jit", 3) ||
+          !std::strncmp(name, "Signal", 6) || !std::strncmp(name, "Heap", 4) || !std::strncmp(name, "Reference", 9) ||
+          !std::strncmp(name, "Finalizer", 9) || !std::strncmp(name, "Profile", 7) || !std::strncmp(name, "ADB", 3))
+        continue;
+      unsigned long long ut = 0, st = 0;   // fields 14 and 15; the first token after the name is field 3
+      if (std::sscanf(close + 1, " %*s %*s %*s %*s %*s %*s %*s %*s %*s %*s %*s %llu %llu", &ut, &st) != 2) continue;
+      busy.emplace_back(ut + st, int32_t(tid));
+    }
+    closedir(dir);
+  }
+  std::sort(busy.begin(), busy.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+  std::vector<int32_t> tids{self};
+  for (const auto &b : busy) {
+    if (tids.size() >= kMaxHintThreads) break;
+    tids.push_back(b.second);
+  }
+  return tids;
+}
+
 void hint_frame() {
   const auto now = std::chrono::steady_clock::now();
   if (!hint.tried) {
@@ -546,26 +589,10 @@ void hint_frame() {
     hint.report = lib ? reinterpret_cast<void (*)(void *, int64_t)>(dlsym(lib, "APerformanceHint_reportActualWorkDuration")) : nullptr;
     void *manager = get_manager ? get_manager() : nullptr;
     if (manager && create && hint.report) {
-      std::vector<int32_t> tids;
-      if (DIR *dir = opendir("/proc/self/task")) {
-        while (dirent *e = readdir(dir)) {
-          const int tid = std::atoi(e->d_name);
-          if (tid <= 0) continue;
-          char path[64], name[32] = {};
-          std::snprintf(path, sizeof path, "/proc/self/task/%d/comm", tid);
-          if (FILE *f = std::fopen(path, "r")) { if (!std::fgets(name, sizeof name, f)) name[0] = 0; std::fclose(f); }
-          if (!std::strncmp(name, "binder", 6) || !std::strncmp(name, "HwBinder", 8) || !std::strncmp(name, "Jit", 3) ||
-              !std::strncmp(name, "Signal", 6) || !std::strncmp(name, "Heap", 4) || !std::strncmp(name, "Reference", 9) ||
-              !std::strncmp(name, "Finalizer", 9) || !std::strncmp(name, "Profile", 7) || !std::strncmp(name, "ADB", 3))
-            continue;
-          tids.push_back(tid);
-        }
-        closedir(dir);
-      }
-      if (std::find(tids.begin(), tids.end(), int32_t(gettid())) == tids.end()) tids.push_back(gettid());
+      const std::vector<int32_t> tids = hint_threads();
       hint.session = create(manager, tids.data(), tids.size(), 16666667);
     }
-    D2LOG("[perf] Android performance hints (ADPF): %s\n", hint.session ? "on, 60 FPS target" : "not available on this system");
+    D2LOG("[perf] Android performance hints (ADPF): %s\n", hint.session ? "on, 60 FPS target, key threads only" : "not available on this system");
     hint.last = now;
     return;
   }

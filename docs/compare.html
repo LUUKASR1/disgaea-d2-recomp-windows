@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Disgaea D2 Recomp v1.0.66 — Before &amp; After Comparison</title>
+<title>Disgaea D2 Recomp — Before &amp; After Comparison</title>
 <style>
   :root {
     --bg: #0b0c12;
@@ -99,6 +99,7 @@
     background: #000;
   }
   .compare.win-l { aspect-ratio: 1040 / 640; }
+  .compare.win-n { aspect-ratio: 1040 / 680; }
   .compare.win-t { aspect-ratio: 1040 / 640; }
   .compare img {
     position: absolute;
@@ -170,18 +171,55 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Disgaea D2 Recomp v1.0.66 — Before &amp; After</h1>
+  <h1>Disgaea D2 Recomp — Before &amp; After</h1>
   <p class="sub">Drag each gold divider left or right to compare (mouse &amp; touch). <a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows">Back to GitHub →</a> · <a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest">Download Latest →</a></p>
 
   <div class="changelog">
-    <strong>What's new:</strong> Windows launcher redesigned in the <strong>Disgaea D2 Gothic Obsidian</strong> theme matching Android (crimson/gold buttons, region/title badge, trophy strip, DX12 Picture Fit 16:10/21:9, compile hotfix). Android <strong>v1.0.1</strong> adds software <strong>BC1/BC2/BC3 → RGBA8</strong> texture decoding for Mali / non-BC GPUs (verified locked <strong>58–60 FPS</strong> on Anbernic RG477M with zero skipped draws).
+    <strong>Windows:</strong> new icon for the shortcut, the launcher and the game window (<strong>1.0.71</strong>); exact colors on every graphics card, less processor work in the game, the last ISO is remembered, and a home screen with the game logo, screenshots and news (<strong>1.0.70</strong>).<br>
+    <strong>Android v1.0.2:</strong> runs on Vulkan, including Mali and other GPUs without BC textures (<strong>58–60 FPS</strong> measured on the Anbernic RG477M).
   </div>
 
   <div class="filters">
     <button class="active" data-filter="all">All</button>
     <button data-filter="windows">Windows (DX12)</button>
-    <button data-filter="android">Android (v1.0.1 / Vulkan)</button>
+    <button data-filter="android">Android (Vulkan)</button>
   </div>
+
+  <section class="card" data-platform="windows">
+    <h2><span class="tag win">WINDOWS</span>Colors on the GTX 1660 — 1.0.69 vs fixed</h2>
+    <p class="desc">On some cards the game picked the neighboring palette color, leaving outlines and stains on logos, text and backgrounds. Since 1.0.70 the color is exact on any GPU. The “before” is a player's screenshot from a GTX 1660; the “after” shows the correct picture, captured on another Windows PC (with the scanline filter on and another menu item selected).</p>
+    <div class="compare" data-start="50">
+      <img src="images/1.0.71/win-colors-before.jpg" alt="Before: title screen with stained colors on a GTX 1660">
+      <img class="after" src="images/1.0.71/win-colors-after.jpg" alt="After: title screen with the correct colors">
+      <div class="handle"></div>
+      <span class="badge after-b">AFTER · Correct colors</span>
+      <span class="badge before-b">BEFORE · 1.0.69 on GTX 1660</span>
+    </div>
+  </section>
+
+  <section class="card" data-platform="windows">
+    <h2><span class="tag win">WINDOWS</span>Launcher home — 1.0.69 vs 1.0.70</h2>
+    <p class="desc">The home screen and sidebar now show the game's own logo, read from the player's copy, and the pictures rotate with the news of each version.</p>
+    <div class="compare win-n" data-start="55">
+      <img src="images/1.0.71/win-launcher-1.0.69.jpg" alt="Before: launcher 1.0.69 home">
+      <img class="after" src="images/1.0.71/win-launcher-1.0.70.jpg" alt="After: launcher 1.0.70 home with logo and news">
+      <div class="handle"></div>
+      <span class="badge after-b">AFTER · 1.0.70</span>
+      <span class="badge before-b">BEFORE · 1.0.69</span>
+    </div>
+  </section>
+
+  <section class="card" data-platform="windows">
+    <h2><span class="tag win">WINDOWS</span>Icon — old vs new</h2>
+    <p class="desc">Original artwork, drawn for this project. The small sizes used by the taskbar and the window title have their own simpler version, so “D2” stays readable. It is used by the shortcut, the launcher and the game itself.</p>
+    <div class="compare" data-start="50">
+      <img src="images/1.0.71/win-icon-before.jpg" alt="Before: old purple icon">
+      <img class="after" src="images/1.0.71/win-icon-after.jpg" alt="After: new night-purple icon with golden horns and a red D2">
+      <div class="handle"></div>
+      <span class="badge after-b">AFTER · 1.0.71</span>
+      <span class="badge before-b">BEFORE · up to 1.0.70</span>
+    </div>
+  </section>
 
   <section class="card" data-platform="windows">
     <h2><span class="tag win">WINDOWS</span>Launcher — Old Glass vs New Gothic Obsidian (Matches Android)</h2>
@@ -234,6 +272,7 @@
   <section class="card" data-platform="windows">
     <h2><span class="tag win">WINDOWS</span>Latest Windows Screenshots</h2>
     <div class="grid">
+      <div class="shot"><img src="images/1.0.71/win-launcher-1.0.70-art.jpg" alt="Launcher 1.0.70 home"><span>1.0.70 home · artwork and logo from the player's copy</span></div>
       <div class="shot"><img src="images/1.0.66/win-launcher-empty.jpg" alt="Default Windows obsidian backdrop"><span>Gothic Obsidian default (no game art bundled)</span></div>
       <div class="shot"><img src="images/1.0.66/win-launcher-light.jpg" alt="Windows Light theme"><span>Light theme with crimson &amp; gold accents</span></div>
       <div class="shot"><img src="images/1.0.66/win-trophies-after.jpg" alt="Windows Trophies tab"><span>Trophies tab · Gothic Obsidian</span></div>

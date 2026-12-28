@@ -159,6 +159,7 @@ jobs:
     timeout-minutes: 40
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -193,7 +194,10 @@ jobs:
           field() { python3 -c "import json,sys; print(json.load(open('android/release-apk.json'))[sys.argv[1]])" "$1"; }
           name=$(field asset)
           mkdir -p out
-          gh release download "$(field from_release)" --pattern "$name" --dir out
+          # A new APK comes from the CI run that built the tested file ("from_run"); an unchanged one from its release.
+          run=$(python3 -c "import json; print(json.load(open('android/release-apk.json')).get('from_run',''))")
+          if [ -n "$run" ]; then gh run download "$run" -R "$GITHUB_REPOSITORY" --name DisgaeaD2-Android-full-apk --dir fromrun && cp "fromrun/$name" "out/$name"
+          else gh release download "$(field from_release)" --pattern "$name" --dir out; fi
           echo "$(field sha256)  out/$name" | sha256sum --check
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$tools/apksigner" verify --print-certs "out/$name" | tee cert.txt

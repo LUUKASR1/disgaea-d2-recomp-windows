@@ -108,29 +108,61 @@ def mem_available_mb() -> int:
     return 4096
 
 
-def resolve_pkg_updates(ferr: Path, hdd: Path, up_dir: Path, pkg_args: list[Path]) -> None:
-    pkgs = list(pkg_args)
-    if up_dir.is_dir():
-        pkgs.extend(sorted(up_dir.glob("*.pkg")))
+def install_packages(ferr: Path, hdd: Path, up_dir: Path, pkg_args: list[Path]) -> bool:
+    """Instala cada .pkg em dev_hdd0 e avisa o app com uma linha por pacote: "K estado titulo arquivo detalhe".
+    O que foi instalado sai da pasta updates (era so uma copia feita pelo app). Devolve False se algum falhou."""
+    staged = sorted(up_dir.glob("*.pkg")) if up_dir.is_dir() else []
+    pkgs = [p for p in [*pkg_args, *staged] if p.is_file()]
     if not pkgs:
-        return
+        return True
     alias_crypto()
     sys.path.insert(0, str(ferr / "tools"))
     import import_owned_pkg as pkg_mod
 
-    us_jp: list[Path] = []
-    for p in pkgs:
-        if not p.is_file():
-            continue
-        pack = pkg_mod.Package(p)
-        title, _ver = pack.title, pack.app_ver
-        pack.close()
-        if title in ("NPUB31321", "BLUS31313"):
-            pkg_mod.install(p, hdd)
-        elif title == "BLJS10206":
-            us_jp.append(p)
+    def report(state: str, title: str, path: Path, extra: str = "") -> None:
+        print("K " + "\t".join((state, title, path.name, " ".join(str(extra).split()))), flush=True)
+
+    def done(path: Path) -> None:
+        if path in staged:
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:   # copiado pelo USB: o app le, mas nao apaga; na proxima vez aparece como ja instalado
+                pass
+
+    fine = True
+    us_jp: dict[str, Path] = {}
+    for i, p in enumerate(pkgs):
+        progress(20 + 60 * i // len(pkgs), "pacotes")
+        title = "-"
+        try:
+            pack = pkg_mod.Package(p)
+            title, version = pack.title, pack.app_ver
+            pack.close()
+            if title == "BLJS10206":
+                us_jp[version] = p
+                continue
+            report(pkg_mod.install(p, hdd, replace=True), title, p)
+            done(p)
+        except (OSError, ValueError) as e:
+            fine = False
+            report("error", title, p, e)
+            done(p)   # um arquivo recusado nao atrapalha a proxima montagem; o original continua com o jogador
     if us_jp:
-        pkg_mod.install_jp(us_jp, hdd)
+        missing = [v for v in pkg_mod.JP_UPDATES if v not in us_jp]
+        if missing:
+            for p in us_jp.values():
+                report("waiting", "BLJS10206", p, ", ".join(missing))
+        else:
+            try:
+                pkg_mod.install_jp(list(us_jp.values()), hdd)
+                for p in us_jp.values():
+                    report("installed", "BLJS10206", p)
+                    done(p)
+            except (OSError, ValueError) as e:
+                fine = False
+                for p in us_jp.values():
+                    report("error", "BLJS10206", p, e)
+    return fine
 
 
 def find_ps3_game(dados: Path) -> Path | None:
@@ -581,6 +613,7 @@ def main() -> int:
     ap.add_argument("--traducao", type=Path, default=None)
     ap.add_argument("--pkg", type=Path, action="append", default=[])
     ap.add_argument("--jobs", type=int, default=None)
+    ap.add_argument("--only-packages", action="store_true", help="so instala os .pkg (DLC / atualizacao), sem montar o jogo")
     args = ap.parse_args()
 
     try:
@@ -588,7 +621,10 @@ def main() -> int:
         hdd = args.hdd if args.hdd is not None else (args.dados / "dev_hdd0")
         up_dir = args.updates if args.updates is not None else (args.dados / "updates")
         progress(20, "firmware")
-        resolve_pkg_updates(args.ferr, hdd, up_dir, args.pkg)
+        fine = install_packages(args.ferr, hdd, up_dir, args.pkg)
+        if args.only_packages:
+            progress(1000, "pronto")
+            return 0 if fine else 1
         eboot, info = find_eboot(args.ferr, args.dados, hdd, args.work)
         detail(f"Versao detectada: {info['title']} ({info['region']})")
 

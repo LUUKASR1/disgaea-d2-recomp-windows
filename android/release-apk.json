@@ -1,7 +1,15 @@
 {
-  "version": "1.0.2",
-  "versionCode": 30,
-  "from_release": "v1.0.68",
+  "version": "1.0.3",
+  "versionCode": 31,
+  "from_run": 52403120537,
   "asset": "DisgaeaD2-Android-arm64.apk",
-  "sha256": "e63f9eb8a28575862604ba9411bfd55b50e75aa8ddab7015bd026e102c4931ee"
+  "sha256": "77ce0e3c18b594cf0bceca87b6ed5c4b673c45211542ff08680e6c43ffe876aa",
+  "toolkit": {
+    "from_release": "v1.0.68",
+    "asset": "DisgaeaD2-Android-arm64.apk",
+    "sha256": "e63f9eb8a28575862604ba9411bfd55b50e75aa8ddab7015bd026e102c4931ee",
+    "kept_game_sources": [
+      "port/src/d2_native_options.cpp"
+    ]
+  }
 }

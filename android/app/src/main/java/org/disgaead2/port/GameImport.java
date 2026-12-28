@@ -33,6 +33,8 @@ final class GameImport {
 
     private final Source source;
     String error = "";
+    /** The previous copy, when it could not be erased (files made over USB belong to another user). The new copy is in place anyway. */
+    File leftover;
 
     GameImport(Source source) { this.source = source; }
 
@@ -125,14 +127,37 @@ final class GameImport {
                 if (copied != job.node.size && job.node.size > 0) throw new IOException("size " + job.node.name);
             }
             if (!readable(new File(new File(gameDir, usr.name), "Data"), new File(gameDir, "PARAM.SFO"))) return Result.UNREADABLE;
-            delete(target);
-            if (target.exists() || !part.renameTo(target)) throw new IOException("rename");
+            replace(part, target);
             return Result.OK;
         } catch (IOException | RuntimeException e) {
             error = String.valueOf(e.getMessage());
             return Result.FAILED;
         } finally {
             delete(part);
+        }
+    }
+
+    /**
+     * Puts `part` in the place of `target`. The old copy is first moved aside, never erased first: a folder made over USB
+     * refuses to be erased but can be renamed, because renaming only needs the parent folder, which is the app's.
+     */
+    private void replace(File part, File target) throws IOException {
+        File old = null;
+        if (target.exists()) {
+            for (int i = 0; i < 20 && old == null; i++) {
+                File candidate = new File(target.getPath() + ".old" + (i == 0 ? "" : String.valueOf(i)));
+                delete(candidate);
+                if (!candidate.exists()) old = candidate;
+            }
+            if (old == null || !target.renameTo(old)) throw new IOException("rename " + target.getName());
+        }
+        if (!part.renameTo(target)) {
+            if (old != null) old.renameTo(target);
+            throw new IOException("rename " + part.getName());
+        }
+        if (old != null) {
+            delete(old);
+            if (old.exists()) leftover = old;
         }
     }
 

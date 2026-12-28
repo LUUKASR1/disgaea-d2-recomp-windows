@@ -1283,7 +1283,8 @@ def main():
         env = backend.compiler_environment()
         smoke = HOME / 'toolchain-test'
         smoke.mkdir(parents=True, exist_ok=True)
-        (smoke / 'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.20)\nproject(LauncherSmoke LANGUAGES C CXX)\nfind_package(Python3 COMPONENTS Interpreter REQUIRED)\nadd_executable(smoke hello.cpp)\ntarget_link_libraries(smoke PRIVATE d3dcompiler xinput9_1_0 ole32)\n')
+        (smoke / 'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.20)\nproject(LauncherSmoke LANGUAGES C CXX)\nfind_package(Python3 COMPONENTS Interpreter REQUIRED)\nadd_executable(smoke hello.cpp)\ntarget_link_libraries(smoke PRIVATE d3dcompiler xinput9_1_0 ole32)\n'
+            'include("' + (ROOT / 'payload/port/app_icon.cmake').as_posix() + '")\nd2_add_icon(smoke)\n')
         # Exercise both legacy SDK TLS spelling and C++ TLS, without a GPU.
         (smoke / 'hello.cpp').write_text(r'''#include <windows.h>
 #include <d3dcompiler.h>
@@ -1312,6 +1313,7 @@ int main(int argc, char** argv) {
         }
         return 0;
     }
+    if (!FindResourceW(nullptr, MAKEINTRESOURCEW(1), MAKEINTRESOURCEW(14))) return 8;   // RT_GROUP_ICON: the game's icon
     sdk_tls = 7; cpp_tls = 9;
     bool ok = false;
     std::thread child([&] { ok = sdk_tls == 0 && cpp_tls == 0;

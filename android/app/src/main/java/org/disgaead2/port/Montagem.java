@@ -72,7 +72,8 @@ final class Montagem {
         String wanted = readAsset("dados.txt");
         if (wanted.isEmpty()) return true;
         String built = readFile(new File(filesDir, "libd2game.chave"));
-        return wanted.equals(built);
+        // jogo.txt: earlier toolkits whose game program is still the same, so an app update does not ask for a new build.
+        return wanted.equals(built) || (!built.isEmpty() && java.util.Arrays.asList(readAsset("jogo.txt").split("\\s+")).contains(built));
     }
 
     boolean legacyPronta() {
@@ -102,6 +103,43 @@ final class Montagem {
         if (pkgs != null) {
             for (File f : pkgs) out.add(f.getName());
             java.util.Collections.sort(out);
+        }
+        return out;
+    }
+
+    static final int DLC_NONE = 0, DLC_UNREADABLE = -1;
+
+    /** How many DLC the game will find in dev_hdd0/game/NPUB31321, or DLC_UNREADABLE for a folder the app cannot use. */
+    int dlcCount() {
+        File dir = new File(extDir, "dev_hdd0/game/NPUB31321");
+        if (!dir.exists()) return DLC_NONE;
+        String[] flags = new File(dir, "USRDIR/Data/flag").list();
+        if (flags == null) return dir.canRead() && dir.list() != null && dir.list().length == 0 ? DLC_NONE : DLC_UNREADABLE;
+        int n = 0;
+        for (String f : flags)
+            if (f.matches("flag\\d{8}\\.edat") && new File(dir, "USRDIR/Data/flag/" + f).canRead()) n++;
+        return n > 0 ? n : DLC_UNREADABLE;
+    }
+
+    /** One line of montar.py about a package: state (installed, added, same, waiting, error), title, file and detail. */
+    static final class Pacote {
+        final String estado, titulo, arquivo, detalhe;
+        Pacote(String line) {
+            String[] f = line.split("\t", -1);
+            estado = f[0];
+            titulo = f.length > 1 ? f[1] : "";
+            arquivo = f.length > 2 ? f[2] : "";
+            detalhe = f.length > 3 ? f[3] : "";
+        }
+    }
+
+    /** Installs the .pkg waiting in updates/ right away, without building the game. */
+    List<Pacote> instalaPacotes(Listener cb) throws IOException {
+        List<Pacote> out = new ArrayList<>();
+        try {
+            roda(null, cb, out, "--only-packages");
+        } catch (BuildException e) {
+            if (out.isEmpty()) throw e;   // refused packages are already in the list, with their reason
         }
         return out;
     }
@@ -157,6 +195,18 @@ final class Montagem {
     }
 
     void monta(File gameRoot, Listener cb) throws IOException {
+        roda(gameRoot, cb, new ArrayList<>());
+        if (!gameSo.isFile()) throw new BuildException("e_geral", "libd2game.so");
+        String wanted = readAsset("dados.txt");
+        if (!wanted.isEmpty()) {
+            try (FileOutputStream fos = new FileOutputStream(new File(filesDir, "libd2game.chave"))) {
+                fos.write((wanted + "\n").getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        if (cb != null) cb.onProgress(1000, "pronto", "");
+    }
+
+    private void roda(File gameRoot, Listener cb, List<Pacote> pacotes, String... extra) throws IOException {
         cancelar = false;
         if (!hasToolkitAsset()) throw new BuildException("e_sem_kit", "ferramentas.zip ausente no APK");
         prepareTools(cb);
@@ -188,6 +238,7 @@ final class Montagem {
         cmd.add("--runtime"); cmd.add(runtimeSo.getAbsolutePath());
         cmd.add("--out"); cmd.add(gameSo.getAbsolutePath());
         cmd.add("--traducao"); cmd.add(traducaoDir.getAbsolutePath());
+        cmd.addAll(java.util.Arrays.asList(extra));
 
         ProcessBuilder pb = new ProcessBuilder(cmd);
         pb.directory(workDir);
@@ -244,6 +295,9 @@ final class Montagem {
                     }
                 } else if (line.startsWith("D ")) {
                     if (cb != null) cb.onProgress(lastPct, lastPhase, line.substring(2).trim());
+                } else if (line.startsWith("K ")) {
+                    Log.i("DisgaeaD2-monta", line);
+                    pacotes.add(new Pacote(line.substring(2)));
                 } else if (line.startsWith("E ")) {
                     int sp = line.indexOf(' ', 2);
                     if (sp > 2) {
@@ -268,17 +322,10 @@ final class Montagem {
             this.processo = null;
         }
         if (cancelar) throw new BuildException("e_cancelado", "");
-        if (rc != 0 || errKey != null || !gameSo.isFile()) {
+        if (rc != 0 || errKey != null) {
             String msg = !errDetail.isEmpty() ? errDetail : tail.toString().trim();
             throw new BuildException(errKey != null ? errKey : "e_geral", msg);
         }
-        String wanted = readAsset("dados.txt");
-        if (!wanted.isEmpty()) {
-            try (FileOutputStream fos = new FileOutputStream(new File(filesDir, "libd2game.chave"))) {
-                fos.write((wanted + "\n").getBytes(StandardCharsets.UTF_8));
-            }
-        }
-        if (cb != null) cb.onProgress(1000, "pronto", "");
     }
 
     private String readAsset(String name) {

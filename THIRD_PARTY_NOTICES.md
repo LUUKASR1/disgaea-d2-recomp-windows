@@ -89,3 +89,8 @@ android/third_party/libadrenotools contains the unmodified BSD 2-Clause sources 
 libadrenotools and linkernsbypass (Copyright (c) 2021 Billy Laws; licenses in that folder).
 The Android app uses them only to load a GPU driver package (for example Mesa Turnip) that the
 user imports themselves. No GPU driver is bundled with the app.
+
+## New Rocker font
+
+The letters of the project's icon are drawn with New Rocker (Copyright (c) 2011 Impallari Type), under the SIL Open
+Font License 1.1. The font and its license are in tools/icon.

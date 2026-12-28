@@ -2,9 +2,9 @@ name: Android port (Vulkan surface milestone)
 on:
   push:
     branches: [android-port, eu-preview]
-    paths: ['android/**', '.github/workflows/android-port.yml', 'tools/android_core_probe.sh', 'tools/build_android_core.py', 'port/CMakeLists.txt', 'port/android/**', 'port/vulkan/**', 'port/main.cpp', 'patches/**', 'tools/check_android_shaders.py']
+    paths: ['android/**', '.github/workflows/android-port.yml', 'tools/android_core_probe.sh', 'tools/build_android_core.py', 'port/CMakeLists.txt', 'port/android/**', 'port/vulkan/**', 'port/main.cpp', 'patches/**', 'tools/check_android_shaders.py', 'tools/android_tools_from_release.py', 'tools/import_owned_pkg.py']
   pull_request:
-    paths: ['patches/**', 'port/vulkan/**', 'port/android/**', 'android/**']
+    paths: ['patches/**', 'port/vulkan/**', 'port/android/**', 'android/**', 'tools/android_tools_from_release.py', 'tools/import_owned_pkg.py']
   workflow_dispatch:
 permissions:
   contents: read
@@ -61,3 +61,58 @@ jobs:
             probe.log
             vulkan-probe.log
             patch.log
+
+  full-apk:
+    # The APK players install: the runtime built here plus the on-device compiler of the published APK (checked by hash).
+    name: Full APK (runtime + on-device compiler)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Install pinned SDK and ARM64 toolchain
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+      - name: Take the on-device compiler from the published APK
+        run: python3 tools/android_tools_from_release.py
+      - name: Build libd2runtime.so
+        run: |
+          set -euo pipefail
+          field() { python3 -c "import json,sys; print(json.load(open('patches/SDK-WINDOWS.lock'))[sys.argv[1]])" "$1"; }
+          git clone -q "$(field repository)" _sdk/ps3recomp
+          git -C _sdk/ps3recomp checkout -q --detach "$(field base)"
+          git -C _sdk/ps3recomp apply --whitespace=nowarn "$PWD/patches/$(field patch)"
+          export PATH="$(ls -d "$ANDROID_HOME"/cmake/*/bin | head -1):$PATH"
+          python3 tools/build_android_core.py --sdk _sdk/ps3recomp --work _sdk/work --ndk "$ANDROID_HOME/ndk/28.2.13676358" --runtime-so
+      - name: Build and check the APK
+        run: |
+          set -euo pipefail
+          gradle -p android assembleRelease --no-daemon --stacktrace
+          mkdir -p out
+          name=DisgaeaD2-Android-arm64.apk
+          cp android/app/build/outputs/apk/release/app-release.apk "out/$name"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify --print-certs "out/$name" | tee cert.txt
+          expected=$(keytool -exportcert -keystore android/d2-debug.keystore -storepass android -alias d2debug | sha256sum | cut -d' ' -f1)
+          grep -qi "SHA-256 digest: $expected" cert.txt
+          "$tools/aapt2" dump badging "out/$name" | head -1
+          unzip -l "out/$name" > files.txt
+          cat files.txt | grep -E 'lib/|assets/'
+          for part in libd2android.so libd2runtime.so libd2python.so libd2clang.so libd2lld.so; do grep -q "lib/arm64-v8a/$part" files.txt || { echo "missing $part"; exit 1; }; done
+          for part in ferramentas.zip dados.txt jogo.txt novidades.json; do grep -q "assets/$part" files.txt || { echo "missing $part"; exit 1; }; done
+          # Nothing that comes from the game may be inside.
+          ! grep -Eiq 'libd2game|libd2core|EBOOT|\.dat$|\.pkg$|\.iso$' files.txt
+          (cd out && sha256sum "$name" | tee SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DisgaeaD2-Android-full-apk
+          path: out/

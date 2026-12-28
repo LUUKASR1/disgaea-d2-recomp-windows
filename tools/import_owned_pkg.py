@@ -142,7 +142,30 @@ def file_hash(path):
     return result.hexdigest()
 
 
-def install(source, hdd):
+def set_aside(target):
+    """Move an existing folder out of the way without erasing it (renaming only needs the parent folder)."""
+    for i in range(1, 100):
+        old = target.with_name(f'.{target.name}.old{i}')
+        if not old.exists():
+            target.rename(old)
+            return old
+    raise ValueError('Pasta antiga não pôde ser movida: ' + target.name)
+
+
+def intact(target, receipt):
+    """The receipt of an installed package when every file is still as it was installed; None otherwise."""
+    try:
+        saved = json.loads(receipt.read_text())
+        snapshot = {p.relative_to(target).as_posix(): file_hash(p) for p in target.rglob('*') if p.is_file()}
+    except (OSError, ValueError):
+        return None
+    return saved if saved.get('files') == snapshot else None
+
+
+def install(source, hdd, replace=False):
+    """Install one package. DLC comes in one or in several packages for the same title: each one is added to the
+    folder this tool installed before. Any other existing content is preserved: refused, or with replace=True moved
+    aside. Returns 'installed', 'added' or 'same'."""
     package = Package(source)
     try:
         if package.title == 'BLJS10206':
@@ -150,13 +173,16 @@ def install(source, hdd):
         root = Path(hdd) / 'game'; root.mkdir(parents=True, exist_ok=True)
         target = root / package.title; digest = file_hash(source)
         receipt = Path(hdd) / 'package-receipts' / (package.title + '.json')
+        saved, packages = None, []
         if target.exists():
-            if receipt.is_file():
-                saved = json.loads(receipt.read_text())
-                snapshot = {p.relative_to(target).as_posix(): file_hash(p) for p in target.rglob('*') if p.is_file()}
-                if saved.get('package') == digest and saved.get('files') == snapshot:
-                    print('Verified package already installed: ' + package.title); return
-            raise ValueError('Conteúdo existente diferente; preservado. Use o perfil standalone separado.')
+            saved = intact(target, receipt)
+            if saved:
+                packages = saved.get('packages') or [saved.get('package')]
+                if digest in packages:
+                    print('Verified package already installed: ' + package.title); return 'same'
+            if not saved or package.title != 'NPUB31321':
+                if not replace: raise ValueError('Conteúdo existente diferente; preservado. Use o perfil standalone separado.')
+                print('Previous folder kept as ' + set_aside(target).name); saved, packages = None, []
         staging = Path(tempfile.mkdtemp(prefix='.pkg-pending-', dir=root))
         try:
             for name, offset, size, kind in package.entries:
@@ -166,13 +192,21 @@ def install(source, hdd):
                 with out.open('xb') as f:
                     for position in range(0, size, 1024*1024):
                         f.write(package.read(offset+position, min(1024*1024, size-position)))
-            snapshot = {p.relative_to(staging).as_posix(): file_hash(p) for p in staging.rglob('*') if p.is_file()}
-            staging.rename(target)
+            files = {p.relative_to(staging).as_posix(): file_hash(p) for p in staging.rglob('*') if p.is_file()}
+            if saved:   # another DLC of the same title: its files join the ones already there
+                for name in files:
+                    out = target / name
+                    out.parent.mkdir(parents=True, exist_ok=True)
+                    (staging / name).replace(out)
+                files = {**saved['files'], **files}
+            else: staging.rename(target)
+            packages = [*packages, digest]
             receipt.parent.mkdir(parents=True, exist_ok=True)
             temporary = receipt.with_suffix('.pending')
-            temporary.write_text(json.dumps({'package': digest, 'files': snapshot}), encoding='utf-8')
+            temporary.write_text(json.dumps({'package': digest, 'packages': packages, 'files': files}), encoding='utf-8')
             temporary.replace(receipt)
-            print('Independent PKG import PASS: ' + package.title + ', files=' + str(len(snapshot)))
+            print('Independent PKG import PASS: ' + package.title + ', files=' + str(len(files)))
+            return 'added' if saved else 'installed'
         finally:
             if staging.exists(): shutil.rmtree(staging)
     finally: package.close()

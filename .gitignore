@@ -32,6 +32,9 @@
 /port/*
 !/port/vulkan/
 !/port/CMakeLists.txt
+!/port/app.rc
+!/port/app.ico
+!/port/app_icon.cmake
 !/port/main.cpp
 !/port/d2_d3d12_options.inc
 !/port/stubs.cpp
@@ -73,6 +76,8 @@
 
 !/tools/
 /tools/*
+!/tools/make_icon.py
+!/tools/icon/
 !/tools/d2_save_import.py
 !/codex/AC.host-check.sh
 !/codex/AC.save-import-test.py

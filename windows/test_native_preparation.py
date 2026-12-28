@@ -84,6 +84,38 @@ class NativePreparationTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,'preservado'):pkg.install(source,root/'hdd0')
                 self.assertEqual(flag.read_bytes(),b'Preserve modified content')
 
+    def test_several_dlc_packages_share_one_folder(self):
+        other = package([('PARAM.SFO',sfo(),3),('USRDIR/Data/flag/flag00000002.edat',b'Second DLC',3)])
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); (root/'a.pkg').write_bytes(package()); (root/'b.pkg').write_bytes(other)
+            hdd=root/'hdd0'; flags=hdd/'game/NPUB31321/USRDIR/Data/flag'
+            self.assertEqual([pkg.install(root/n,hdd) for n in ('a.pkg','b.pkg','a.pkg','b.pkg')],['installed','added','same','same'])
+            self.assertEqual(sorted(p.name for p in flags.iterdir()),['flag00000001.edat','flag00000002.edat'])
+            (flags/'flag00000001.edat').write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError,'preservado'):pkg.install(root/'a.pkg',hdd)
+            self.assertEqual(pkg.install(root/'a.pkg',hdd,replace=True),'installed')   # Android: kept aside, not erased
+            self.assertEqual((hdd/'game/.NPUB31321.old1/USRDIR/Data/flag/flag00000001.edat').read_bytes(),b'changed')
+            self.assertEqual((flags/'flag00000001.edat').read_bytes(),b'Synthetic DLC fixture')
+
+    @unittest.skipIf(getattr(sys,'frozen',False),'needs a plain Python to run montar.py')
+    def test_android_installs_packages_without_building(self):
+        import os, shutil, subprocess
+        here=Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); ferr=root/'ferr/tools'; ferr.mkdir(parents=True); up=root/'updates'; up.mkdir()
+            for name in ('import_owned_pkg.py','prepare_owned_self.py'): shutil.copy(here/'tools'/name,ferr)
+            (up/'dlc one.pkg').write_bytes(package()); (up/'other.pkg').write_bytes(b'not a package'*40)
+            copied=root/'dev_hdd0/game/NPUB31321/USRDIR'; copied.mkdir(parents=True)   # copied by hand, no receipt
+            command=[sys.executable,'-B',str(here/'android/aparelho/montar.py'),'--ferr',str(root/'ferr'),'--dados',str(root),
+                     '--hdd',str(root/'dev_hdd0'),'--updates',str(up),'--work',str(root/'work'),'--runtime',str(root/'r.so'),
+                     '--out',str(root/'game.so'),'--only-packages']
+            run=subprocess.run(command,capture_output=True,text=True,encoding='utf-8',env={**os.environ,'PYTHONIOENCODING':'utf-8'})
+            lines=[l[2:].split('\t') for l in run.stdout.splitlines() if l.startswith('K ')]
+            self.assertEqual([l[:3] for l in lines],[['installed','NPUB31321','dlc one.pkg'],['error','-','other.pkg']],run.stdout+run.stderr)
+            self.assertEqual(run.returncode,1)
+            self.assertTrue((root/'dev_hdd0/game/NPUB31321/USRDIR/Data/flag/flag00000001.edat').is_file())
+            self.assertEqual(list(up.iterdir()),[]); self.assertFalse((root/'game.so').exists())
+
     def test_hostile_paths_rejected_before_output(self):
         for name in ('../outside', '/root', 'C:/file', 'USRDIR/CON.txt', 'USRDIR/a.', 'USRDIR\\evil'):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
