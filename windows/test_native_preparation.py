@@ -97,6 +97,7 @@ class NativePreparationTests(unittest.TestCase):
             self.assertEqual((hdd/'game/.NPUB31321.old1/USRDIR/Data/flag/flag00000001.edat').read_bytes(),b'changed')
             self.assertEqual((flags/'flag00000001.edat').read_bytes(),b'Synthetic DLC fixture')
 
+    @unittest.skipIf(getattr(sys,'frozen',False),'needs a plain Python to run montar.py')
     def test_android_installs_packages_without_building(self):
         import os, shutil, subprocess
         here=Path(__file__).resolve().parents[1]
