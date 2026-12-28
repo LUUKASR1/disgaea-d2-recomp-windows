@@ -19,7 +19,13 @@
 
 ### Android
 
-O mesmo app da 1.0.68 (1.0.2, código 30), sem mudanças.
+App **1.0.3** (código 31). Instale por cima: o jogo, o save e o programa já montado continuam valendo, sem montar de novo.
+
+- **O aparelho não reinicia mais ao jogar:** alguns modelos com chip MediaTek, como o Anbernic RG477M, reiniciavam ao apertar Jogar com o "Desempenho máximo" ligado.
+- **DLC mais fácil:** em Dados do jogo, escolha um ou vários arquivos .pkg do conteúdo que você possui. Eles são instalados na hora, sem montar o jogo de novo, e a tela mostra se a DLC está instalada.
+- **Escolher o jogo de novo ficou seguro:** quando a cópia antiga tinha vindo pelo USB, o app perdia a cópia nova e mostrava "Faltam os dados".
+
+Testado: RG477M, 10 partidas seguidas sem reiniciar, a 60 FPS na abertura. Ainda não testado em outros aparelhos MediaTek nem no Odin 2 Portal; a instalação de DLC foi conferida com pacotes de teste, não num aparelho.
 
 # Disgaea D2 Recomp 1.0.71 — Windows and Android
 
@@ -42,4 +48,10 @@ O mesmo app da 1.0.68 (1.0.2, código 30), sem mudanças.
 
 ### Android
 
-The same app as 1.0.68 (1.0.2, code 30), unchanged.
+App **1.0.3** (code 31). Install it over the old one: your game, your save and the game program you already built stay valid, with no new build.
+
+- **The device no longer restarts when you play:** some models with a MediaTek chip, such as the Anbernic RG477M, restarted when pressing Play with "Maximum performance" on.
+- **Easier DLC:** in Game data, pick one or several .pkg files of content you own. They are installed right away, without building the game again, and the screen shows whether the DLC is installed.
+- **Choosing the game again is safe:** when the old copy had been made over USB, the app lost the new one and showed "Game data missing".
+
+Tested: RG477M, 10 starts in a row without a restart, 60 FPS in the opening. Not tested yet on other MediaTek devices or on the Odin 2 Portal; DLC installation was checked with test packages, not on a device.

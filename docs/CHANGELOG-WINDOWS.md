@@ -3,6 +3,10 @@
 - tools/make_icon.py desenha o ícone (arte própria; letras New Rocker, OFL). Abaixo de 48 px fica só o "D2". Até 64 px o .ico guarda bitmap, não PNG: com PNG, a barra de título do launcher (Tk) mostrava um ícone genérico.
 - O jogo nunca teve ícone nas versões públicas: port/app.rc não estava no repositório (.gitignore), e o CMake pulava essa parte em silêncio. Agora port/app_icon.cmake compila app.rc e app.ico na configuração, com caminhos relativos (pasta com acento ou espaço), e, se falhar, o jogo é compilado sem ícone. O --toolchain-test confere o ícone num executável de verdade.
 - docs/compare.html: cores na GTX 1660, tela inicial 1.0.69 x 1.0.70 e ícones.
+- Android 1.0.3: a sessão de desempenho (ADPF) leva no máximo 16 threads, a que apresenta o quadro e as mais ocupadas. O driver powerhal_cpu_ctrl da MediaTek (visto no MT6897) copia a lista para 32 posições sem conferir o tamanho: com as ~46 threads do jogo, escrevia por cima do kernel e o aparelho reiniciava (kernel_panic em adpf_notify_callback).
+- Android: GameImport renomeia a cópia antiga antes de trocar, em vez de apagar; pasta criada pelo USB não aceita ser apagada, e a cópia nova era perdida.
+- Android: montar.py --only-packages instala os .pkg na hora; import_owned_pkg.install() junta várias DLCs do mesmo título e, no Android, põe de lado uma pasta sem recibo.
+- CI: android-port.yml (job full-apk) monta o APK completo com o compilador do APK publicado (tools/android_tools_from_release.py); assets/jogo.txt diz quais programas já montados continuam valendo. android/release-apk.json aponta o APK testado pelo número da execução (from_run).
 
 # 1.0.70 — Cores na GTX 1660, menos CPU, ISO lembrada e tela inicial nova
 
