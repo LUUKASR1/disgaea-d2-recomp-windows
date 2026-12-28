@@ -1,3 +1,9 @@
+# 1.0.71 — Ícone novo no atalho, no launcher e no jogo
+
+- tools/make_icon.py desenha o ícone (arte própria; letras New Rocker, OFL). Abaixo de 48 px fica só o "D2".
+- O jogo nunca teve ícone nas versões públicas: port/app.rc não estava no repositório (.gitignore), e o CMake pulava essa parte em silêncio. Agora port/app_icon.cmake compila app.rc e app.ico na configuração, com caminhos relativos (pasta com acento ou espaço), e, se falhar, o jogo é compilado sem ícone. O --toolchain-test confere o ícone num executável de verdade.
+- docs/compare.html: cores na GTX 1660, tela inicial 1.0.69 x 1.0.70 e ícones.
+
 # 1.0.70 — Cores na GTX 1660, menos CPU, ISO lembrada e tela inicial nova
 
 - D2_PALETTE_INDEX_V1 (graphics/adapt_graphics.py e vulkan/game_translate.inc): o programa 72ECBE66 calcula a entrada da paleta com floor((v - v/256) * 256), que dá um inteiro exato; uma GPU que arredonda um bit para baixo lê a cor anterior (GTX 1660). O índice volta ao inteiro mais um quarto. Um erro de 1 ulp trocava 255 das 256 entradas; agora nenhuma.

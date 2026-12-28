@@ -255,8 +255,7 @@ def main():
     home_logo()
     wordmark(480, 270, 'WIN PORT', (90, 170, 255)).save(WIN / 'logo-winport.png', optimize=True)
     sidebar_logo()
-    icon(256).save(WIN / 'launcher-icon.png', optimize=True)
-    icon(256).save(WIN / 'launcher.ico', sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+    # launcher.ico and launcher-icon.png come from tools/make_icon.py
     wordmark(900, 433, 'A BRIGHTER DARKNESS', CREAM, with_emblem=False).save(DROID / 'home_title.png', optimize=True)
     wordmark(1161, 893, 'ANDROID PORT', (110, 220, 120)).save(DROID / 'home_logo.png', optimize=True)
     night_scene(960, 540, 7, (40, 26, 80), (110, 50, 120)).filter(ImageFilter.GaussianBlur(3)).save(DROID / 'home_art.jpg', quality=88)
