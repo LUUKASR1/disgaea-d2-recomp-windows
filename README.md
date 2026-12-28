@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-<a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest"><b>⬇️ Download Latest (v1.0.69)</b></a> ·
+<a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest"><b>⬇️ Download Latest (v1.0.70)</b></a> ·
 <a href="https://luukasr1.github.io/disgaea-d2-recomp-windows/compare.html"><b>🎚️ Interactive Comparison Sliders</b></a> ·
 <a href="#before--after--gallery">Gallery</a> ·
 <a href="#-compatibility">🎮 Compatibility</a> ·
@@ -39,8 +39,9 @@
 >
 > **No game files, updates, firmware, keys, saves, or compiled game binaries are distributed.** You must supply your own legal copy. Independent community project, not affiliated with the rights holders.
 
-### ✨ Latest Updates (v1.0.69 — Windows back to DirectX 12)
+### ✨ Latest Updates (v1.0.70 — Fixed colors, faster Main Hall and a new home page)
 
+- 🖥️ **Windows (`v1.0.70`):** fixed contour lines and stains in the title screen and menus on cards such as the **GTX 1660**; less work for the processor (Main Hall from **45 to 60 FPS** on an i5-10400F + GTX 1660); the launcher remembers the last ISO; new home page with the game logo from your own copy, pictures and what each version brought.
 - 🖥️ **Windows (`v1.0.69`):** back to the official **DirectX 12** package. `v1.0.64`–`v1.0.68` were published by mistake with the launcher's test package (experimental Vulkan, another data folder, no ISO). On start, the launcher offers to bring the saves made with those versions.
 - 🖥️ **Windows Launcher (`v1.0.68`):** now bundles **`recomplauncher.json`** alongside `DisgaeaD2Launcher.exe` (installer &amp; portable ZIP) and honors `RECOMPLAUNCHER_DATA` when launched via [RecompLauncher](https://recomplauncher.com/game/disgaea-d2-recomp-windows), exposing 10 launcher settings.
 - 🖥️ **Windows Launcher redesigned to match Android (`v1.0.67`):** full **Disgaea D2 Gothic Obsidian** theme with crimson/gold `PLAY` button, obsidian steel controls, crescent-moon gothic fallback artwork (zero copyrighted files shipped), player-supplied `PIC1.PNG` overlay, top-right region/title badge (`US • BLUS31313` / `EU • BLES01939` / `JP • BLJS10206` / `DX12 • WINDOWS`), status dot, and bottom trophy preview strip. Light theme updated to match.
@@ -164,7 +165,8 @@ Built on [Sean13128/disgaea-d2-recomp](https://github.com/Sean13128/disgaea-d2-r
 
 > **Nenhum arquivo do jogo, atualização, firmware, chave, save ou binário compilado é distribuído.** Você precisa da sua própria cópia legal.
 
-### ✨ Novidades (`v1.0.69` — Windows de volta ao DirectX 12)
+### ✨ Novidades (`v1.0.70` — Cores corrigidas, Hall mais rápido e tela inicial nova)
+- **Windows (`v1.0.70`):** corrigidos os contornos e manchas na tela de título e nos menus em placas como a **GTX 1660**; menos trabalho para o processador (Hall de **45 para 60 FPS** num i5-10400F com GTX 1660); o launcher lembra a última ISO; tela inicial nova com o logo da sua própria cópia, imagens e as novidades de cada versão.
 - **Windows (`v1.0.69`):** volta ao pacote oficial, só com **DirectX 12**. As versões `v1.0.64` a `v1.0.68` saíram por engano com o pacote de testes do launcher (Vulkan experimental, outra pasta de dados, sem ISO). Ao abrir, o launcher oferece trazer os saves dessas versões.
 - **Windows Launcher (`v1.0.68`):** agora inclui o manifesto **`recomplauncher.json`** ao lado do `DisgaeaD2Launcher.exe` e suporte a `RECOMPLAUNCHER_DATA` para o [RecompLauncher](https://recomplauncher.com/game/disgaea-d2-recomp-windows).
 - **Windows Launcher igual ao Android (`v1.0.67`):** visual **Disgaea D2 Gothic Obsidian** com botão `PLAY` carmesim e dourado, botões em aço escuro, cenário gótico padrão (sem assets do jogo), overlay com `PIC1.PNG` do próprio disco, badge de região/ID no canto superior direito, indicador de status e faixa de troféus no rodapé. Tema claro atualizado para combinar.
