@@ -435,5 +435,7 @@
   "Ordem do jogo": "Game order",
   "Grau": "Grade",
   "Data da conquista": "Date earned",
-  "Total: {count}": "Total: {count}"
+  "Total: {count}": "Total: {count}",
+  "Encontrei {count} save(s) feitos nas versões 1.0.64 a 1.0.68, que usavam outra pasta. Trazer para esta versão? Os saves atuais ficam guardados em Backups de saves.": "Found {count} save(s) made with versions 1.0.64 to 1.0.68, which used another folder. Bring them to this version? Your current saves are kept in Save backups.",
+  "Saves copiados. Abra o jogo e use Carregar.": "Saves copied. Open the game and use Load."
 }

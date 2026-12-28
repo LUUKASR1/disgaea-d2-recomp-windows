@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -61,6 +62,44 @@ class SaveSlotsTests(unittest.TestCase):
                 save_slots.restore_backup(home, Path(tmp))
             with self.assertRaises(ValueError):
                 save_slots.delete_backup(home, save_directory(home))
+
+
+class FolderPreviewSavesTests(unittest.TestCase):
+    """Saves of 1.0.64 to 1.0.68 (test package, other data folder) are offered once and never lost."""
+    def homes(self, tmp):
+        official, folder = Path(tmp) / 'DisgaeaD2Recomp-Graphics-Preview', Path(tmp) / 'DisgaeaD2Recomp'
+        official.mkdir(); folder.mkdir()
+        return official, folder
+
+    def age(self, home, slot, stamp):
+        os.utime(save_directory(home) / slot / 'DATA.BIN', (stamp, stamp))
+
+    def test_missing_and_newer_saves_come_older_ones_stay(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            official, folder = self.homes(tmp)
+            for home, slot, text, stamp in ((official, 'A', 'antigo', 100), (folder, 'A', 'novo', 200),
+                                            (official, 'B', 'atual', 300), (folder, 'B', 'velho', 200), (folder, 'C', 'so-la', 200)):
+                write_save(home, slot, text); self.age(home, slot, stamp)
+            self.assertEqual(save_slots.folder_preview_saves(official), 2)
+            self.assertEqual(save_slots.bring_folder_preview_saves(official), 2)
+            read = lambda home, slot: (save_directory(home) / slot / 'DATA.BIN').read_text()
+            self.assertEqual([read(official, s) for s in 'ABC'], ['novo', 'atual', 'so-la'])
+            self.assertEqual([read(folder, s) for s in 'ABC'], ['novo', 'velho', 'so-la'])
+            backup = save_slots.list_backups(official)[0][0]
+            self.assertEqual((backup / 'A/DATA.BIN').read_text(), 'antigo')
+            self.assertEqual(sorted(p.name for p in save_directory(official).parent.iterdir()), ['savedata'])
+            self.assertEqual(save_slots.folder_preview_saves(official), 0)
+
+    def test_asked_once_and_only_in_the_official_profile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            official, folder = self.homes(tmp)
+            self.assertEqual(save_slots.folder_preview_saves(official), 0)
+            write_save(folder, 'A', 'x')
+            self.assertEqual(save_slots.folder_preview_saves(official), 1)
+            self.assertEqual(save_slots.folder_preview_saves(folder), 0)
+            save_slots.folder_preview_answered(official)
+            self.assertEqual(save_slots.folder_preview_saves(official), 0)
+            self.assertFalse(save_directory(official).exists())
 
 
 if __name__ == '__main__':

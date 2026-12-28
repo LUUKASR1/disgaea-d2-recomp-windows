@@ -18,6 +18,8 @@ import urllib.request
 import uuid
 import zipfile
 
+from profile_home import GRAPHICS, is_standalone, profile_kind
+
 ROOT = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parents[1]))
 OFFICIAL_RELEASE = (ROOT / 'vendor/official-release.json').is_file()
 # The release number lives in VERSION at the repository root (copied into the package payload).
@@ -413,7 +415,7 @@ class Backend:
 
     @property
     def standalone(self):
-        return self.home.name in ('DisgaeaD2Recomp-Standalone', 'DisgaeaD2Recomp-Graphics-Preview')
+        return is_standalone(self.home)
 
     def run(self, args, env=None, timeout=None, cwd=None, label=None, log_path=None, on_started=None):
         self.home.mkdir(parents=True, exist_ok=True)
@@ -927,7 +929,7 @@ class Backend:
         self.play(iso_path=image, iso_executable=preview / 'build/DisgaeaD2Recomp.exe', iso_root=metadata)
 
     def adopt_standalone_for_graphics(self):
-        if self.home.name != 'DisgaeaD2Recomp-Graphics-Preview' or (self.home / 'build-atual.json').exists(): return
+        if profile_kind(self.home) != GRAPHICS or (self.home / 'build-atual.json').exists(): return
         previous = self.home.parent / 'DisgaeaD2Recomp-Standalone/build-atual.json'
         if not previous.is_file(): return
         config = json.loads(previous.read_text(encoding='utf-8'))
@@ -1073,7 +1075,7 @@ class Backend:
         if iso_path is None and config.get('iso_path'):
             iso_path = Path(config['iso_path'])
             iso_executable = profile_files(config, repo)[0]
-        if self.home.name == 'DisgaeaD2Recomp-Graphics-Preview':
+        if profile_kind(self.home) == GRAPHICS:
             iso_executable = self.graphics_runtime(config)
         if iso_path is None:
             self.check_game_files(config['game_root'])
@@ -1116,7 +1118,7 @@ class Backend:
                             repo, iso_path, player_env, os.environ, profile['clear'])
         session = None
         self.last_capture_report = None
-        if not OFFICIAL_RELEASE and self.capture_enabled and self.home.name == 'DisgaeaD2Recomp-Graphics-Preview':
+        if not OFFICIAL_RELEASE and self.capture_enabled and profile_kind(self.home) == GRAPHICS:
             session = CaptureSession(self.home, VERSION, settings, capture_goal=self.capture_goal)
             env = session.environment(env)
         self.capture_session = session
@@ -1218,7 +1220,7 @@ def main():
                 raise RuntimeError('Arte do launcher ausente: ' + asset)
         if OFFICIAL_RELEASE:
             marker = json.loads((ROOT / 'vendor/official-release.json').read_text(encoding='utf-8'))
-            if VERSION != marker.get('version') or not re.fullmatch(r'\d+\.\d+\.\d+', VERSION) or not _standalone or HOME.name != 'DisgaeaD2Recomp-Graphics-Preview':
+            if VERSION != marker.get('version') or not re.fullmatch(r'\d+\.\d+\.\d+', VERSION) or not _standalone or profile_kind(HOME) != GRAPHICS:
                 raise RuntimeError('Official release identity/profile mismatch')
         (HOME / 'self-test-ok.txt').parent.mkdir(parents=True, exist_ok=True)
         (HOME / 'self-test-ok.txt').write_text('OK')
@@ -1259,7 +1261,7 @@ def main():
         with (HOME / 'native-preparation-test.log').open('w', encoding='utf-8') as output:
             result = unittest.TextTestRunner(stream=output, verbosity=2).run(unittest.defaultTestLoader.loadTestsFromModule(test_native_preparation))
         if not result.wasSuccessful(): raise RuntimeError('Embedded PKG/SELF regressions failed')
-        if HOME.name not in ('DisgaeaD2Recomp-Standalone', 'DisgaeaD2Recomp-Graphics-Preview'): raise RuntimeError('Standalone profile isolation failed')
+        if not is_standalone(HOME): raise RuntimeError('Standalone profile isolation failed')
     elif '--toolchain-test' in sys.argv:
         backend = Backend(lambda text: None)
         env = backend.compiler_environment()

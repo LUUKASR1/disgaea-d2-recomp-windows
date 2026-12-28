@@ -3,6 +3,8 @@ import json
 import os
 from pathlib import Path
 
+from profile_home import is_standalone
+
 SAVE_HELP = '''1. Feche o jogo antes de copiar qualquer save.
 2. Faça uma cópia de segurança da pasta atual.
 3. Copie a pasta completa do seu save compatível para a pasta abaixo, preservando seu nome e os arquivos internos. Não coloque uma pasta savedata dentro de outra.
@@ -16,8 +18,7 @@ Saves do PS3 precisam estar em formato compatível e descriptografado; copiar um
 
 def save_directory(home):
     home = Path(home)
-    standalone = home.name in ('DisgaeaD2Recomp-Standalone', 'DisgaeaD2Recomp-Graphics-Preview')
-    hdd = home / ('hdd0' if standalone else 'auxiliar-rpcs3/dev_hdd0')
+    hdd = home / ('hdd0' if is_standalone(home) else 'auxiliar-rpcs3/dev_hdd0')
     try:
         data = json.loads((home / 'build-atual.json').read_text(encoding='utf-8'))
         configured = data.get('hdd0_root') if isinstance(data, dict) else None

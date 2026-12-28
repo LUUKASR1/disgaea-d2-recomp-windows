@@ -15,6 +15,7 @@ import webbrowser
 from display_settings import DEFAULTS, RESOLUTIONS, RENDER_RESOLUTIONS, REFRESH_RATES, QUALITY_PRESETS, preset_render, load_settings, save_settings
 from launcher_i18n import LANGUAGES, Localizer, Dialogs, load_language, save_language, text_variable_class, widget_bindings
 from controls_guide import build_controls_guide
+from profile_home import GRAPHICS, is_standalone, profile_kind
 from glass_ui import (FONT, ButtonRow, GlassButton, GlassCanvas, GlassRadio, GlassScale, GlassSwitch, GlassUI, NavButton, ScrollThumb, StatusBar, Surface,
                       dark_title_bar, load_theme, save_theme)
 
@@ -139,7 +140,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     filedialog, messagebox = Dialogs(raw_filedialog, translate), Dialogs(raw_messagebox, translate)
     TextVariable = text_variable_class(tk, translate)
     app = tk.Tk()
-    standalone = home.name in ('DisgaeaD2Recomp-Standalone', 'DisgaeaD2Recomp-Graphics-Preview')
+    standalone = is_standalone(home)
     clean = standalone or home.name == 'DisgaeaD2Recomp-ISO-Clean'
     title_source = 'Disgaea D2 • ' + ('Windows • Stable • ' + version if official else ('Standalone • ' if standalone else 'Teste ISO limpo • ' if clean else 'Windows Launcher • ') + version)
     if Path(home).parent.name == 'dados-teste':   # test channel: a separate profile next to the executable
@@ -609,6 +610,20 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
             from save_access import open_save_directory
             open_save_directory(home)
         except OSError as error:
+            messagebox.showerror('Meus saves', str(error))
+
+    def offer_folder_saves():
+        """Once: saves made with 1.0.64 to 1.0.68, which kept them in another folder. Nothing is copied without a yes."""
+        import save_slots
+        try:
+            count = save_slots.folder_preview_saves(home)
+            if not count or busy:
+                return
+            if messagebox.askyesno('Meus saves', 'Encontrei {count} save(s) feitos nas versões 1.0.64 a 1.0.68, que usavam outra pasta. Trazer para esta versão? Os saves atuais ficam guardados em Backups de saves.'.format(count=count)):
+                save_slots.bring_folder_preview_saves(home)
+                messagebox.showinfo('Meus saves', 'Saves copiados. Abra o jogo e use Carregar.')
+            save_slots.folder_preview_answered(home)
+        except (OSError, ValueError) as error:
             messagebox.showerror('Meus saves', str(error))
 
     def manage_saves():
@@ -1105,7 +1120,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     button(space, 'Liberar espaço', free_space)
     button_row(page, ('Abrir pasta local do aplicativo', lambda: open_path(home)), ('Abrir logs do jogo', lambda: open_path(home / 'logs')))
     capture_button = None
-    if not official and home.name == 'DisgaeaD2Recomp-Graphics-Preview':
+    if not official and profile_kind(home) == GRAPHICS:
         diagnostic = card(page)
         label(diagnostic, 'CAPTURAS EXPERIMENTAIS: CENÁRIO, SPRITES E SHADERS', 12, GOLD, True)
         switch(diagnostic, 'Habilitar captura na próxima abertura do jogo', capture_enabled)
@@ -1284,6 +1299,8 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
             companion[0].start()
         except Exception:
             companion.clear()
+    if official and not preview:
+        app.after(600, offer_folder_saves)
     if official and not preview and auto_updates.get():
         app.after(1200, check_updates)
     if preview:

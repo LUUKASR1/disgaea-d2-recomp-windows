@@ -66,6 +66,9 @@ Pendente de avaliação: pull request #7 (Steam Deck/Proton, 16:10 e desempenho)
 1. Atualizar `VERSION`, `docs/CHANGELOG-WINDOWS.md` e `docs/RELEASE-X.Y.Z.md` (português e inglês). Imagens com link fixo num commit, numa seção própria antes de "Novidades".
 2. Pull request para `eu-preview`, esperar o CI, pedir o "sim" e juntar.
 3. `gh workflow run official-release-eu-preview.yml --ref eu-preview -f publish=true -f official=true`
+   - Nunca subir à mão os artefatos de `windows-launcher.yml` (`TESTE-NAO-PUBLICAR`): são o pacote de testes, com Vulkan experimental e outra pasta de dados. Foi o que saiu da 1.0.64 à 1.0.68.
+   - App Android novo: gerar com `tools/build_android_apk.py`, anexar a uma release e atualizar `android/release-apk.json`.
+   - Para testar antes de juntar: o mesmo comando com `--ref <branch>` e sem `publish`.
 4. Baixar os arquivos pelo link público e conferir os hashes e as imagens.
 5. Levar o README para a `main` com um pull request pequeno, feito a partir da `main`.
 6. Atualizar este arquivo.

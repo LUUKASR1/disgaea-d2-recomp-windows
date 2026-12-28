@@ -52,5 +52,19 @@ class OfficialReleaseTests(unittest.TestCase):
             self.assertIn('preview', development.VERSION)
 
 
+    def test_recomplauncher_folder_is_the_official_profile(self):
+        import profile_home, save_access
+        with tempfile.TemporaryDirectory() as temporary:
+            root, data = Path(temporary) / 'package', Path(temporary) / 'any-name'
+            (root / 'vendor').mkdir(parents=True); data.mkdir()
+            with patch.object(profile_home, 'ROOT', root), patch.dict(os.environ, {'RECOMPLAUNCHER_DATA': str(data)}):
+                self.assertFalse(profile_home.is_standalone(data))   # package without the graphics runtime
+                (root / 'vendor/graphics.json').write_text('{}')
+                self.assertEqual(profile_home.profile_kind(data), profile_home.GRAPHICS)
+                # The folder recomplauncher.json declares for saves.
+                self.assertEqual(save_access.save_directory(data), data / 'hdd0/home/00000001/savedata')
+                self.assertFalse(profile_home.is_standalone(Path(temporary) / 'other'))
+
+
 if __name__ == '__main__':
     unittest.main()
