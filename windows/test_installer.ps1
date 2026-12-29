@@ -37,11 +37,11 @@ function Assert-PreservedData {
 $arguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /LANG=brazilianportuguese /TASKS=desktopicon /DIR=`"$installDirectory`""
 Invoke-InstallerProcess $installer $arguments 'Install'
 $launcher = Join-Path $installDirectory 'DisgaeaD2Launcher.exe'
-if ((Get-FileHash $launcher).Hash -ne (Get-FileHash $(if ($OfficialRelease) { 'dist/DisgaeaD2Launcher.exe' } else { 'dist/DisgaeaD2Launcher/DisgaeaD2Launcher.exe' })).Hash) {
+if ((Get-FileHash $launcher).Hash -ne (Get-FileHash 'dist/DisgaeaD2Launcher/DisgaeaD2Launcher.exe').Hash) {
     throw 'Installed executable differs from tested package'
 }
-if (!$OfficialRelease -and !(Test-Path (Join-Path $installDirectory '_internal/vendor/cmake/bin/cmake.exe'))) { throw 'CMake payload missing' }
-if (!$OfficialRelease -and !(Test-Path (Join-Path $installDirectory '_internal/windows/perfil.json'))) { throw 'Profile missing' }
+if (!(Test-Path (Join-Path $installDirectory '_internal/vendor/cmake/bin/cmake.exe'))) { throw 'CMake payload missing' }
+if (!(Test-Path (Join-Path $installDirectory '_internal/windows/perfil.json'))) { throw 'Profile missing' }
 $startShortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Disgaea D2 Recomp/DisgaeaD2Launcher.lnk'
 $desktopShortcut = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'DisgaeaD2Launcher.lnk'
 if (!(Test-Path $startShortcut) -or !(Test-Path $desktopShortcut)) { throw 'Installer shortcuts missing' }

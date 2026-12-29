@@ -17,7 +17,7 @@ release files.
 **Files to sign:** `DisgaeaD2Launcher.exe` and `DisgaeaD2Launcher-Setup-Windows-x64.exe` (Inno Setup installer).
 
 **Build:** fully automated on GitHub-hosted runners with GitHub Actions
-(`.github/workflows/official-release-eu-preview.yml`). The launcher is packaged with PyInstaller. Each release publishes
+(`.github/workflows/official-release-eu-preview.yml`). The launcher is a plain folder: a small executable built from `windows/host`, the official Python and the scripts. Each release publishes
 SHA-256 checksums and the source commit in `release-build.json`.
 
 **Code signing policy:** `CODE_SIGNING_POLICY.md` in the repository root, linked from the README.

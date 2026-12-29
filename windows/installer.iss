@@ -63,11 +63,7 @@ Name: "desktopicon"; Description: "{cm:DesktopShortcut}"; GroupDescription: "{cm
 
 [Files]
 Source: "..\recomplauncher.json"; DestDir: "{app}"; Flags: ignoreversion
-#ifdef OfficialRelease
-Source: "..\dist\DisgaeaD2Launcher.exe"; DestDir: "{app}"; Flags: ignoreversion
-#else
 Source: "..\dist\DisgaeaD2Launcher\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-#endif
 
 [Icons]
 Name: "{userprograms}\Disgaea D2 Recomp\DisgaeaD2Launcher"; Filename: "{app}\DisgaeaD2Launcher.exe"; WorkingDir: "{app}"

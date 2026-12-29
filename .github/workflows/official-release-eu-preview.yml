@@ -55,13 +55,20 @@ jobs:
         with:
           name: Official-${{ env.RELEASE }}-Launcher-UI
           path: launcher-previews/
-      - name: Package official single-file launcher
-        run: python tools/package_launcher.py --onefile --official
+      - name: Package the official launcher (plain folder, official Python)
+        run: python tools/package_launcher.py --folder --official
+      - name: Python files keep the signature of the Python Software Foundation
+        shell: pwsh
+        run: |
+          foreach ($name in @('python312.dll', '_ssl.pyd', '_ctypes.pyd', '_tkinter.pyd')) {
+            $signature = Get-AuthenticodeSignature "dist/DisgaeaD2Launcher/_internal/$name"
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Python Software Foundation') { throw "$name : $($signature.Status) $($signature.SignerCertificate.Subject)" }
+          }
       - name: Test frozen launcher, native preparation and portable compilation
         timeout-minutes: 15
         shell: pwsh
         run: |
-          $exe = (Resolve-Path dist/DisgaeaD2Launcher.exe).Path
+          $exe = (Resolve-Path dist/DisgaeaD2Launcher/DisgaeaD2Launcher.exe).Path
           foreach ($argument in @('--self-test', '--parallel-lift-test', '--native-preparation-test', '--toolchain-test')) {
             $process = Start-Process $exe -ArgumentList $argument -PassThru
             if (!$process.WaitForExit(780000)) { Stop-Process -Id $process.Id -Force; throw "$argument timed out" }
@@ -94,21 +101,44 @@ jobs:
           import hashlib, json, os, shutil, zipfile
           release = os.environ['RELEASE']
           out = Path('official-assets'); out.mkdir()
-          for source in ('dist/DisgaeaD2Launcher.exe', 'dist-installer/DisgaeaD2Launcher-Setup-Windows-x64.exe'):
-              data = Path(source).read_bytes()
-              assert data[:2] == b'MZ' and len(data) > 1_000_000
-              shutil.copy2(source, out / Path(source).name)
+          setup = Path('dist-installer/DisgaeaD2Launcher-Setup-Windows-x64.exe')
+          data = setup.read_bytes()
+          assert data[:2] == b'MZ' and len(data) > 1_000_000
+          shutil.copy2(setup, out / setup.name)
+          package = Path('dist/DisgaeaD2Launcher')
+          assert (package / 'DisgaeaD2Launcher.exe').read_bytes()[:2] == b'MZ' and (package / '_internal/python312.dll').is_file()
           with zipfile.ZipFile(out / f'DisgaeaD2Launcher-{release}-Windows-x64.zip', 'w', zipfile.ZIP_DEFLATED) as z:
-              for source, name in [('dist/DisgaeaD2Launcher.exe', 'DisgaeaD2Launcher.exe'), ('recomplauncher.json', 'recomplauncher.json'), (f'docs/RELEASE-{release}.md', 'README.md'), ('LICENSE', 'LICENSE'), ('NOTICE.md', 'NOTICE.md'), ('THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.md')]:
+              for source, name in [(p, p.relative_to(package).as_posix()) for p in sorted(package.rglob('*')) if p.is_file()] + [('recomplauncher.json', 'recomplauncher.json'), (f'docs/RELEASE-{release}.md', 'README.md'), ('LICENSE', 'LICENSE'), ('NOTICE.md', 'NOTICE.md'), ('THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.md')]:
                   z.write(source, name)
           (out / 'release-build.json').write_text(json.dumps({'version': release, 'source_commit': os.environ['GITHUB_SHA'], 'renderer': 'd3d12', 'game_content_bundled': False}, indent=2))
           sums = ''.join(hashlib.sha256(p.read_bytes()).hexdigest() + '  ' + p.name + '\n' for p in sorted(out.iterdir()))
           (out / 'SHA256SUMS.txt').write_text(sums)
       - uses: actions/upload-artifact@v4
+        # Before the scans: a flagged package is still needed to find out why. Publishing needs the whole job to pass.
         with:
           name: DisgaeaD2-${{ env.RELEASE }}-Official-Verified-Assets
           path: official-assets/
           if-no-files-found: error
+      - name: Windows Defender on the public files
+        shell: pwsh
+        run: |
+          $defender = Get-ChildItem "$env:ProgramData/Microsoft/Windows Defender/Platform/*/MpCmdRun.exe", "$env:ProgramFiles/Windows Defender/MpCmdRun.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$defender) { Write-Output '::warning::Windows Defender is not on this runner'; exit 0 }
+          & $defender.FullName -SignatureUpdate
+          Get-MpComputerStatus | Format-List AMServiceEnabled, AntivirusSignatureVersion, AntivirusSignatureLastUpdated
+          foreach ($path in @('official-assets', 'dist/DisgaeaD2Launcher')) {
+            & $defender.FullName -Scan -ScanType 3 -File (Resolve-Path $path).Path -DisableRemediation
+            if ($LASTEXITCODE -eq 2) { throw "Windows Defender flagged $path" }
+            if ($LASTEXITCODE -ne 0) { Write-Output "::warning::Windows Defender could not scan $path (exit $LASTEXITCODE)" }
+          }
+          exit 0
+      - name: VirusTotal on the public files
+        env:
+          VT_API_KEY: ${{ secrets.VT_API_KEY }}
+        shell: bash
+        run: |
+          if [ -z "$VT_API_KEY" ]; then echo '::warning::VT_API_KEY is not set: VirusTotal was not asked'; exit 0; fi
+          python tools/virustotal_check.py official-assets/*.zip official-assets/*.exe dist/DisgaeaD2Launcher/DisgaeaD2Launcher.exe
 
   publish:
     # Only when started by hand with publish=true: the assets above were built and tested from this exact commit.
@@ -134,9 +164,9 @@ jobs:
         run: |
           set -euo pipefail
           cd verified-assets
-          expected="DisgaeaD2Launcher.exe DisgaeaD2Launcher-Setup-Windows-x64.exe DisgaeaD2Launcher-${RELEASE}-Windows-x64.zip SHA256SUMS.txt release-build.json"
+          expected="DisgaeaD2Launcher-Setup-Windows-x64.exe DisgaeaD2Launcher-${RELEASE}-Windows-x64.zip SHA256SUMS.txt release-build.json"
           for name in $expected; do test -s "$name" || { echo "missing $name"; exit 1; }; done
-          test "$(ls | wc -l)" = 5
+          test "$(ls | wc -l)" = 4
           sha256sum --check --ignore-missing SHA256SUMS.txt
           python3 - <<'PY'
           import json, os
@@ -275,8 +305,8 @@ jobs:
         run: |
           set -euo pipefail
           (cd verified-assets
-           for name in DisgaeaD2Launcher.exe DisgaeaD2Launcher-Setup-Windows-x64.exe DisgaeaD2Launcher-${RELEASE}-Windows-x64.zip SHA256SUMS.txt release-build.json; do test -s "$name" || { echo "missing $name"; exit 1; }; done
-           test "$(ls | wc -l)" = 5
+           for name in DisgaeaD2Launcher-Setup-Windows-x64.exe DisgaeaD2Launcher-${RELEASE}-Windows-x64.zip SHA256SUMS.txt release-build.json; do test -s "$name" || { echo "missing $name"; exit 1; }; done
+           test "$(ls | wc -l)" = 4
            sha256sum --check --ignore-missing SHA256SUMS.txt)
           (cd android-assets && test "$(ls *.apk | wc -l)" = 1 && sha256sum --check SHA256SUMS.txt)
           mv android-assets/SHA256SUMS.txt android-assets/SHA256SUMS-Android.txt
