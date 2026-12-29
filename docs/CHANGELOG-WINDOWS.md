@@ -1,6 +1,6 @@
 # 1.0.72 — O som não para mais no meio do jogo
 
-- port/src/d2_mixer_wait.cpp: o misturador da Sony (libmixer) entrega o trabalho a duas threads, _sys_mixerSurBusReq e _sys_MixerChStripMain, que esperam numa condição sem conferir nada antes. Se uma delas é interrompida entre avisar que terminou e voltar a esperar, o próximo sinal se perde e as duas partes esperam uma pela outra para sempre: o som inteiro para. Com o misturador preso, cada som novo ainda faz a thread do jogo dormir até 64 vezes 100 µs. Agora o sinal que não acha ninguém fica guardado, só para essas duas threads. Vale para Windows e Android.
+- port/src/d2_mixer_wait.cpp: o misturador da Sony (libmixer) entrega o trabalho a duas threads, _sys_mixerSurBusReq e _sys_MixerChStripMain, que esperam numa condição sem conferir nada antes. Se uma delas é interrompida entre avisar que terminou e voltar a esperar, o próximo sinal se perde e as duas partes esperam uma pela outra para sempre: o som inteiro para. Com o misturador preso, cada som novo ainda faz a thread do jogo dormir até 64 vezes 100 µs. Agora os sinais são contados, e só essas duas threads conferem a conta antes de esperar: nenhum se perde e nenhum vale duas vezes. Vale para Windows e Android.
 - port/tests/BD.mixer-test.cpp: a troca com as travas de verdade do SDK e uma interrupção provocada. Antes, travava em menos de 25 blocos; agora, 20.000 sem parar.
 - Visto num celular com Mali-G615 MC2 (1.0.2): "[cellAtrac] WARNING ... no Decode for 32.00s".
 

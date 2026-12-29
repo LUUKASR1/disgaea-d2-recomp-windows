@@ -26,9 +26,9 @@ int64_t lv2_syscall_unimplemented(ppu_context*) { return -1; }
 int ppu_thread_exists(uint64_t) { return 1; }
 void d2_register_mixer_wait(void);
 #ifdef _WIN32                                              // sys_timer.c, which would bring the rest of the runtime in
-static int64_t now_us() { return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
-int64_t lv2_usec_deadline(uint64_t us) { return now_us() + (int64_t)us; }
-int lv2_deadline_passed(int64_t deadline) { return now_us() >= deadline; }
+static int64_t qpc(bool frequency) { LARGE_INTEGER v; frequency ? QueryPerformanceFrequency(&v) : QueryPerformanceCounter(&v); return v.QuadPart; }
+int64_t lv2_usec_deadline(uint64_t us) { return qpc(false) + (int64_t)(us * (uint64_t)qpc(true) / 1000000); }
+int lv2_deadline_passed(int64_t deadline) { return qpc(false) >= deadline; }
 #endif
 }
 
@@ -42,7 +42,7 @@ static int64_t call(int tid, int number, uint64_t a = 0, uint64_t b = 0, uint64_
 enum { MIXER = 1, BUS = 2, STRIP = 3 };
 static uint32_t bm, bc, bm2, bc2, sm, sc, sm2, sc2;   // the game's mutexes and conditions
 static std::atomic<int> request{0}, done{0}, seq{0}, busy{0}, ready{0}, quit{0};
-static std::atomic<long> blocks{0};
+static std::atomic<long> blocks{0}, asked{0}, served{0};
 
 static bool calm = false;
 static void preempted(std::minstd_rand& r, int one_in, int us)
@@ -58,7 +58,7 @@ static void bus_helper()                                   // 00305208
     ready++;
     while (!quit) {
         lock(BUS, bm); call(BUS, SYS_COND_WAIT, bc); unlock(BUS, bm);
-        lock(BUS, bm2); done = request.load(); call(BUS, SYS_COND_SIGNAL, bc2); unlock(BUS, bm2);
+        lock(BUS, bm2); done = request.load(); served++; call(BUS, SYS_COND_SIGNAL, bc2); unlock(BUS, bm2);
         preempted(r, 50, 300);                             // here a signal used to be lost
     }
 }
@@ -87,7 +87,7 @@ static void mixer()                                        // 00307FC0..00308230
         seq++; call(MIXER, SYS_COND_SIGNAL, sc);
         if (got == CELL_OK) unlock(MIXER, sm);
         for (int bus = 0; bus < 4; bus++) {
-            request = bus;
+            request = bus; asked++;
             lock(MIXER, bm); call(MIXER, SYS_COND_SIGNAL, bc); unlock(MIXER, bm);
             lock(MIXER, bm2);
             if (done != request) call(MIXER, SYS_COND_WAIT, bc2);
@@ -134,6 +134,7 @@ int main(int argc, char** argv)
         const long now = blocks;
         still = now == seen ? still + 1 : 0;
         seen = now;
+        if (!old && served > asked + 1) { std::fprintf(stderr, "FAILED: %ld bus requests served %ld times\n", (long)asked, (long)served); std::_Exit(1); }
         if (still == 20) {
             std::fprintf(stderr, "%s: the mixer stopped for good after %ld blocks\n", old ? "old behaviour" : "FAILED", seen);
             std::_Exit(old ? 0 : 1);
