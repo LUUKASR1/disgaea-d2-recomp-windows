@@ -5,9 +5,9 @@ name: Pinned SDK on Windows (bootstrap, runtime build, lifter tests)
 on:
   push:
     branches: [eu-preview, main]
-    paths: ['patches/SDK-WINDOWS.lock', 'patches/SDK-TESTS-SKIP.txt', 'patches/ps3recomp-d2-windows.diff', 'tools/bootstrap_windows.py', 'tools/package_launcher.py', '.github/workflows/sdk-windows.yml']
+    paths: ['patches/SDK-WINDOWS.lock', 'patches/SDK-TESTS-SKIP.txt', 'patches/ps3recomp-d2-windows.diff', 'tools/bootstrap_windows.py', 'tools/package_launcher.py', 'port/src/d2_mixer_wait.cpp', 'port/tests/BD.mixer-test.cpp', '.github/workflows/sdk-windows.yml']
   pull_request:
-    paths: ['patches/SDK-WINDOWS.lock', 'patches/SDK-TESTS-SKIP.txt', 'patches/ps3recomp-d2-windows.diff', 'tools/bootstrap_windows.py', 'tools/package_launcher.py', '.github/workflows/sdk-windows.yml']
+    paths: ['patches/SDK-WINDOWS.lock', 'patches/SDK-TESTS-SKIP.txt', 'patches/ps3recomp-d2-windows.diff', 'tools/bootstrap_windows.py', 'tools/package_launcher.py', 'port/src/d2_mixer_wait.cpp', 'port/tests/BD.mixer-test.cpp', '.github/workflows/sdk-windows.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -50,6 +50,15 @@ jobs:
             -DCMAKE_RC_COMPILER=x86_64-w64-mingw32-windres \
             "-DCMAKE_C_FLAGS=-D_WIN32_WINNT=0x0A00 -fms-extensions" "-DCMAKE_CXX_FLAGS=-D_WIN32_WINNT=0x0A00 -fms-extensions"
           cmake --build sdk-build
+      - name: Sound mixer hand-over (port/src/d2_mixer_wait.cpp) with the real Windows locks
+        shell: bash
+        run: |
+          mkdir mixer-test && cd mixer-test
+          rt=../sdk/runtime; inc="-I../sdk/include -I$rt/syscalls -I$rt/ppu -I$rt/memory -I$rt/platform -D_WIN32_WINNT=0x0A00 -fms-extensions"
+          x86_64-w64-mingw32-clang -O2 -w $inc -c $rt/syscalls/sys_cond.c $rt/syscalls/sys_mutex.c
+          x86_64-w64-mingw32-clang++ -std=c++20 -O2 $inc ../port/tests/BD.mixer-test.cpp ../port/src/d2_mixer_wait.cpp *.o -static -o mixer-test.exe
+          for i in 1 2 3; do timeout 60 ./mixer-test.exe old || true; done     # for the log: how soon the sound used to stop
+          for i in 1 2 3; do timeout 200 ./mixer-test.exe; done
       - name: Lifter suites (instruction conformance included)
         shell: bash
         env:

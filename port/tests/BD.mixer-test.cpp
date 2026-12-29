@@ -24,6 +24,11 @@ void ppu_thread_note_block(uint64_t) {}
 int64_t lv2_syscall_unimplemented(ppu_context*) { return -1; }
 int ppu_thread_exists(uint64_t) { return 1; }
 void d2_register_mixer_wait(void);
+#ifdef _WIN32                                              // sys_timer.c, which would bring the rest of the runtime in
+static int64_t now_us() { return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+int64_t lv2_usec_deadline(uint64_t us) { return now_us() + (int64_t)us; }
+int lv2_deadline_passed(int64_t deadline) { return now_us() >= deadline; }
+#endif
 }
 
 static int64_t call(int tid, int number, uint64_t a = 0, uint64_t b = 0, uint64_t c = 0)
