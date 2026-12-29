@@ -1,6 +1,41 @@
 {
   "versoes": [
     {
+      "versao": "1.0.5",
+      "codigo": 33,
+      "data": "2026-12-29",
+      "notas": {
+        "en": [
+          "Much faster on phones: the HD image mode did five times more work than needed, and the processor and the graphics chip waited for each other. In the hall, a POCO X6 Pro went from 24 to about 59 FPS.",
+          "A late frame no longer waits for an extra screen refresh, and the env.txt file is no longer used.",
+          "Phones often slow the processor down to save battery. If the game stutters, turn battery saver off and use the phone's performance mode.",
+          "Diagnostic mode (System tab): writes a performance report to the log, and can compare settings for you.",
+          "The game you already built keeps working: no need to build it again."
+        ],
+        "pt-BR": [
+          "Bem mais rápido no celular: o modo de imagem HD fazia cinco vezes mais trabalho que o necessário, e o processador e a placa gráfica esperavam um pelo outro. No Hall, um POCO X6 Pro foi de 24 para cerca de 59 FPS.",
+          "Um quadro atrasado não espera mais uma atualização extra da tela, e o arquivo env.txt não é mais usado.",
+          "O celular costuma segurar o processador para economizar bateria. Se o jogo engasgar, desligue a economia de bateria e use o modo de desempenho do aparelho.",
+          "Modo diagnóstico (aba Sistema): grava no log um relatório de desempenho e pode comparar ajustes para você.",
+          "O jogo que você já montou continua valendo: não precisa montar de novo."
+        ],
+        "es": [
+          "Mucho más rápido en el móvil: el modo de imagen HD hacía cinco veces más trabajo del necesario, y el procesador y el chip gráfico se esperaban el uno al otro. En el salón, un POCO X6 Pro pasó de 24 a unos 59 FPS.",
+          "Un fotograma atrasado ya no espera una actualización extra de la pantalla, y el archivo env.txt ya no se usa.",
+          "El móvil suele frenar el procesador para ahorrar batería. Si el juego va a tirones, desactiva el ahorro de batería y usa el modo de rendimiento del dispositivo.",
+          "Modo diagnóstico (pestaña Sistema): escribe en el registro un informe de rendimiento y puede comparar ajustes por ti.",
+          "El juego que ya montaste sigue sirviendo."
+        ],
+        "ja": [
+          "スマートフォンで大幅に高速化：HD画質モードが必要な5倍の処理をしており、CPUとGPUが互いに待っていました。ホールではPOCO X6 Proが24から約59 FPSになりました。",
+          "遅れたフレームが画面更新を余分に待たなくなり、env.txtは使われなくなりました。",
+          "スマートフォンは省電力のためCPUを抑えることがあります。カクつく場合は省電力をオフにし、端末のパフォーマンスモードを使ってください。",
+          "診断モード（システムタブ）：性能レポートをログに記録し、設定の比較もできます。",
+          "構築済みのゲームはそのまま使えます。"
+        ]
+      }
+    },
+    {
       "versao": "1.0.4",
       "codigo": 32,
       "data": "2026-12-28",
