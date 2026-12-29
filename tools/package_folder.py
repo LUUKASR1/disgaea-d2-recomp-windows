@@ -120,7 +120,7 @@ def build(root, staging, payload, vendor, name):
 
     build_directory = staging / 'host'
     configure = ['cmake', '-S', str(root / 'windows/host'), '-B', str(build_directory), '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
-                 '-DCMAKE_C_COMPILER=cl', '-DPYTHON_LIBS=' + (base / 'libs').as_posix(),
+                 '-DCMAKE_C_COMPILER=cl', '-DPYTHON_LIB=' + (base / 'libs' / ('python' + digits + '.lib')).as_posix(),
                  '-DICON=' + (root / 'windows/assets/launcher.ico').as_posix()]
     environment = visual_studio()
     for command in (configure, ['cmake', '--build', str(build_directory)]):
