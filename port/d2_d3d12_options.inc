@@ -496,6 +496,9 @@ static void set_fullscreen(bool on)
             if (backdrop) {
                 SetWindowPos(backdrop, nullptr, mx, my, mw, mh, SWP_NOZORDER | SWP_NOACTIVATE);
                 ShowWindow(backdrop, SW_SHOWNOACTIVATE);
+                /* Windows leaves owned windows out of the taskbar (issue #53) unless they ask for a button. Set before the
+                 * owner, so there is no moment in which the button has a reason to go. */
+                SetWindowLongPtrA(game, GWL_EXSTYLE, GetWindowLongPtrA(game, GWL_EXSTYLE) | WS_EX_APPWINDOW);
                 SetWindowLongPtrA(game, GWLP_HWNDPARENT, (LONG_PTR)backdrop); /* owned: always above the black window */
             }
         }
@@ -504,6 +507,7 @@ static void set_fullscreen(bool on)
     } else {
         SetWindowLongPtrA(game, GWL_STYLE, previous_style ? previous_style : (LONG_PTR)(WS_OVERLAPPEDWINDOW | WS_VISIBLE));
         SetWindowLongPtrA(game, GWLP_HWNDPARENT, 0);
+        SetWindowLongPtrA(game, GWL_EXSTYLE, GetWindowLongPtrA(game, GWL_EXSTYLE) & ~(LONG_PTR)WS_EX_APPWINDOW);
         if (backdrop) ShowWindow(backdrop, SW_HIDE);
         SetWindowPlacement(game, &previous);
         SetWindowPos(game, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
