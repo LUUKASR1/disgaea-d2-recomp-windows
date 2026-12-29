@@ -15,7 +15,7 @@ import urllib.request
 import uuid
 
 API = 'https://www.virustotal.com/api/v3/'
-KEY = os.environ.get('VT_API_KEY', '')
+KEY = os.environ.get('VT_API_KEY', '').strip()
 ALLOWED = 1
 LARGE = {'Microsoft', 'Kaspersky', 'BitDefender', 'ESET-NOD32', 'Avast', 'AVG', 'Symantec', 'McAfee', 'McAfeeD', 'Sophos',
          'TrendMicro', 'TrendMicro-HouseCall', 'Malwarebytes', 'Avira', 'F-Secure', 'GData', 'Emsisoft', 'CrowdStrike', 'SentinelOne'}
