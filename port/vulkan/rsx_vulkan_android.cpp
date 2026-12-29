@@ -543,6 +543,13 @@ Hint hint;
 std::mutex g_busy_lock;
 std::vector<int32_t> g_busy_tids;
 std::atomic<bool> g_busy_ready{false};
+constexpr int64_t kFrameNs = 16666667;
+int64_t g_hint_target = kFrameNs;   // render thread only
+
+// Ways to place the heavy threads. kPairOnce is what every player gets; the others only run inside the comparison test
+// (namespace compare), which measures them one after another in the same scene of the same phone.
+enum Plan { kNoSteering, kPairOnce, kThreeKept, kPairTogether, kPlans };
+std::atomic<int> g_plan{kPairOnce};
 
 // The threads named in the performance-hint session: the one presenting plus the busiest ones so far.
 // Never the whole process. MediaTek's kernel driver (powerhal_cpu_ctrl, seen on MT6897) copies the list into a fixed
@@ -588,6 +595,7 @@ std::vector<int32_t> hint_threads() {
 }
 
 void hint_frame() {
+  static int64_t session_target = kFrameNs;
   const auto now = std::chrono::steady_clock::now();
   if (!hint.tried) {
     hint.tried = true;
@@ -602,23 +610,26 @@ void hint_frame() {
     hint.manager = manager;
     if (manager && create && hint.report) {
       const std::vector<int32_t> tids = hint_threads();
-      hint.session = create(manager, tids.data(), tids.size(), 16666667);
+      hint.session = create(manager, tids.data(), tids.size(), kFrameNs);
     }
     D2LOG("[perf] Android performance hints (ADPF): %s\n", hint.session ? "on, 60 FPS target, key threads only" : "not available on this system");
     hint.last = now;
     return;
   }
-  if (hint.session && hint.close && g_busy_ready.exchange(false)) {
+  if (hint.session && hint.close && (g_busy_ready.exchange(false) || session_target != g_hint_target)) {
     std::vector<int32_t> tids{int32_t(gettid())};
     {
       std::lock_guard<std::mutex> hold(g_busy_lock);
       for (int32_t t : g_busy_tids)
         if (t != tids[0] && tids.size() < kMaxHintThreads) tids.push_back(t);
     }
-    if (void *next = hint.create(hint.manager, tids.data(), tids.size(), 16666667)) {   // null when a thread just ended: keep the old one
+    if (tids.size() == 1) tids = hint_threads();   // asked before the first measurement
+    const bool same_target = session_target == g_hint_target;
+    session_target = g_hint_target;   // refused or not, ask once
+    if (void *next = hint.create(hint.manager, tids.data(), tids.size(), g_hint_target)) {   // null when a thread just ended: keep the old one
       hint.close(hint.session);
       hint.session = next;
-      D2LOG("[perf] performance hints now follow the %zu busiest threads\n", tids.size());
+      if (same_target) D2LOG("[perf] performance hints now follow the %zu busiest threads\n", tids.size());
     }
   }
   if (hint.session && hint.report) {
@@ -628,12 +639,11 @@ void hint_frame() {
   hint.last = now;
 }
 
-// Every 2 s: which threads did the most work? Three carry the game and weigh about the same (its main thread, this renderer
-// and its sound mixer), and the first two wait for each other within every frame, so any of them on a slow core costs frames.
-// The busiest goes to the fastest core and the other two to the next cluster; phones with only two clusters (4 fast + 4
-// slow, most mid-range ones) have no middle, so all three share the fast one. The system may undo the choice at any time
-// (it parks cores and moves apps between groups), so it is checked on every pass. The same list keeps the
-// performance-hint session on the right threads.
+// Every 2 s: which threads did the most work? The busiest goes to the fastest core and the second to the next cluster, so
+// neither drifts to the slow cores. Phones with only two clusters (4 fast + 4 slow, most mid-range ones) have no middle:
+// both threads go to the fast cluster. The same list keeps the performance-hint session on the right threads.
+// Keeping three threads there and undoing what the system changes (kThreeKept) looked right in theory and was measured
+// slower on a Mali-G615 MC6 phone: 55 instead of 59 FPS in the hall.
 void steer_loop() {
   pthread_setname_np(pthread_self(), "core steering");
   std::vector<std::pair<int, unsigned>> cores;
@@ -671,7 +681,6 @@ void steer_loop() {
   // A thread that lost its place gets every fast core instead of one cluster: the system had a reason to move it.
   cpu_set_t any_fast;
   CPU_OR(&any_fast, &first_set, &second_set);
-  const size_t max_steered = n_prime + n_mid >= 4 ? 3 : 2;   // leave a fast core for the vertex helpers
 
   struct Steered { int tid; bool prime; cpu_set_t want; };
   std::vector<Steered> steered;
@@ -679,9 +688,10 @@ void steer_loop() {
   std::vector<int32_t> hinted;
   bool first_blocked = false, logged = false;
   unsigned undone = 0;
+  int plan = g_plan.load();
   auto release = [&](int tid) { sched_setaffinity(tid, sizeof all, &all); };
   auto place = [&](int tid, bool prime) {
-    if (prime && !first_blocked) {
+    if (prime && !first_blocked && plan != kPairTogether) {
       if (sched_setaffinity(tid, sizeof first_set, &first_set) == 0) { steered.push_back({tid, true, first_set}); return 0; }
       if (errno == EINVAL) first_blocked = true;   // some systems reserve the fastest core
     }
@@ -730,6 +740,13 @@ void steer_loop() {
       }
     }
     if (!steer) continue;
+    if (const int next = g_plan.load(); next != plan) {
+      for (const auto &t : steered) release(t.tid);
+      steered.clear();
+      plan = next;
+    }
+    if (plan == kNoSteering) continue;
+    const size_t max_steered = plan == kThreeKept && n_prime + n_mid >= 4 ? 3 : 2;   // leave a fast core for the vertex helpers
     const auto ticks_of = [&](int tid) {
       for (const auto &b : busy) if (b.second == tid) return b.first;
       return 0ull;
@@ -740,19 +757,27 @@ void steer_loop() {
       if (i < 2 || busy[i].first * 8 >= 2ull * static_cast<unsigned long long>(sysconf(_SC_CLK_TCK))) pick.push_back(busy[i].second);
     // Keep the thread on the fastest core unless another one is noticeably busier (>15%).
     int prime_tid = pick[0];
+    if (plan == kPairOnce) {
+      bool keep = false;
+      for (const auto &t : steered)
+        if (t.prime && t.tid != pick[0] && ticks_of(t.tid) && busy[0].first * 100 <= ticks_of(t.tid) * 115) keep = true;
+      if (keep) continue;
+    }
     for (const auto &t : steered)
       if (t.prime && std::find(pick.begin(), pick.end(), t.tid) != pick.end() && busy[0].first * 100 <= ticks_of(t.tid) * 115) prime_tid = t.tid;
     bool same = steered.size() == pick.size();
     for (const auto &t : steered)
       if (std::find(pick.begin(), pick.end(), t.tid) == pick.end() || t.prime != (t.tid == prime_tid)) same = false;
     if (same) {
+      if (plan == kPairOnce) continue;
       for (auto &t : steered) {
         cpu_set_t now;
         CPU_ZERO(&now);
         if (sched_getaffinity(t.tid, sizeof now, &now) != 0 || CPU_EQUAL(&now, &t.want)) continue;
         if (++undone <= 3 || undone % 100 == 0) D2LOG("[perf] the system moved thread %d off its core (%u times): it may now use every fast core\n", t.tid, undone);
-        t.want = any_fast;
-        if (sched_setaffinity(t.tid, sizeof any_fast, &any_fast) == 0) sched_getaffinity(t.tid, sizeof t.want, &t.want);   // a parked core may be missing
+        const cpu_set_t &back = plan == kPairTogether ? second_set : any_fast;
+        t.want = back;
+        if (sched_setaffinity(t.tid, sizeof back, &back) == 0) sched_getaffinity(t.tid, sizeof t.want, &t.want);   // a parked core may be missing
       }
       continue;
     }
@@ -773,7 +798,7 @@ void steer_loop() {
 }
 
 // Pinning every thread to the fast cores starved the vertex-fetch helpers, so by default we only steer the
-// busiest thread to the prime core and the next two to the mid/performance cluster, leaving worker
+// single busiest thread to the prime core and the second busiest to the mid/performance cluster, leaving worker
 // threads free. D2_PERF_AFFINITY=0 disables it; D2_PERF_AFFINITY=all uses the legacy all-threads pin.
 void on_present(bool want) {
   enabled = want;
@@ -846,6 +871,77 @@ void settings(const D2AndroidConfig &c, uint32_t w, uint32_t h, uint32_t rw, uin
   cap_sleep_ms = 0;
 }
 
+// Comparison test (System tab of the in-game options): the same scene with each way of placing the threads, 15 s each,
+// forwards and then backwards so that a phone that heats up does not favour whoever ran first. The first 4 s of each turn
+// are not counted: the threads are moved up to 2 s after the plan changes and the clocks need a moment to settle.
+namespace compare {
+struct Variant { const char *name; int plan; int64_t target; };
+constexpr Variant kVariants[] = {
+    {"A no steering", perf::kNoSteering, perf::kFrameNs},
+    {"B two threads, once (default)", perf::kPairOnce, perf::kFrameNs},
+    {"C three threads, kept", perf::kThreeKept, perf::kFrameNs},
+    {"D two threads in one cluster", perf::kPairTogether, perf::kFrameNs},
+    {"E default + higher clock request", perf::kPairOnce, 13000000},
+};
+constexpr int kCount = int(std::size(kVariants)), kTurns = kCount * 2;
+constexpr double kWait = 15, kTurn = 15, kSkip = 4;
+int turn = -2;   // -2 = not running, -1 = waiting for the player to close the menu
+Clock::time_point at{};
+Window total[kCount], now_window;
+uint64_t draws0 = 0;
+bool counting = false;
+
+int variant_of(int t) { return t < kCount ? t : kTurns - 1 - t; }
+void choose(int plan, int64_t target) { perf::g_plan = plan; perf::g_hint_target = target; }
+
+void frame(double ms, bool usable) {
+  const auto now = Clock::now();
+  if (d2_android_compare_asked()) {
+    if (turn != -2) { D2LOG("[diag] compare: cancelled\n"); choose(perf::kPairOnce, perf::kFrameNs); turn = -2; return; }
+    D2LOG("[diag] compare: starts in %.0f s | %s\n", kWait, config.c_str());
+    turn = -1; at = now;
+    for (auto &w : total) w = {};
+    return;
+  }
+  if (turn == -2) return;
+  const double in = std::chrono::duration<double>(now - at).count();
+  if (turn == -1) { if (in < kWait) return; }
+  else {
+    if (in >= kSkip && !counting) { counting = true; now_window = {}; draws0 = g.draws; }
+    else if (counting && usable) { now_window.add(ms); total[variant_of(turn)].add(ms); }
+    if (in < kTurn) return;
+    int status; float headroom;
+    thermal(&status, &headroom);
+    D2LOG("[diag] compare %d/%d %s: %.1f FPS, 95%% under %d ms, worst %.0f ms, draws=%.0f thermal=%d headroom=%.2f\n", turn + 1, kTurns,
+          kVariants[variant_of(turn)].name, now_window.fps(), now_window.percentile(0.95), now_window.max,
+          now_window.frames ? double(g.draws - draws0) / now_window.frames : 0.0, status, headroom);
+  }
+  turn++;
+  at = now;
+  counting = false;
+  if (turn < kTurns) { choose(kVariants[variant_of(turn)].plan, kVariants[variant_of(turn)].target); return; }
+  for (int i = 0; i < kCount; i++)
+    D2LOG("[diag] compare result %s: %.1f FPS, 95%% under %d ms\n", kVariants[i].name, total[i].fps(), total[i].percentile(0.95));
+  choose(perf::kPairOnce, perf::kFrameNs);
+  turn = -2;
+  d2_android_compare_finished();
+}
+
+// What the player sees while it runs; empty = nothing.
+void label(char *out, size_t cap, bool pt) {
+  static Clock::time_point done{};
+  static int was = -2;
+  const auto now = Clock::now();
+  if (was == kTurns - 1 && turn == -2) done = now;
+  was = turn;
+  out[0] = 0;
+  const int left = int(kWait - std::chrono::duration<double>(now - at).count() + 0.99);
+  if (turn == -1) std::snprintf(out, cap, pt ? "TESTE EM %d s: feche o menu e fique parado" : "TEST IN %d s: close the menu and stand still", std::max(0, left));
+  else if (turn >= 0) std::snprintf(out, cap, pt ? "TESTE %d/%d: fique parado" : "TEST %d/%d: stand still", turn + 1, kTurns);
+  else if (done != Clock::time_point{} && now - done < std::chrono::seconds(12)) std::snprintf(out, cap, "%s", pt ? "TESTE PRONTO: envie o log" : "TEST DONE: send the log");
+}
+}  // namespace compare
+
 void frame(bool diag) {
   static Clock::time_point last{}, since{};
   static bool was = false;
@@ -854,6 +950,7 @@ void frame(bool diag) {
   const bool usable = last != Clock::time_point{} && ms < 2000.0;   // not the time spent in the background
   last = now;
   if (diag != was) { was = diag; since = now; detail = {}; tr::diag_sums = {}; cap_sleep_ms = 0; }
+  compare::frame(ms, usable);
   if (!usable) return;
   normal.add(ms);
   if (normal.frames >= 1800) {
@@ -989,6 +1086,14 @@ void rsx_vulkan_backend_present(void) {
     report::settings(settings, w, h, rw, rh, filters_on);
     tr::ui_begin(rw, rh);
     if (settings.show_fps) draw_fps_counter(rw, rh, settings.show_fps, settings.fps_pos);
+    {
+      char text[96];
+      report::compare::label(text, sizeof text, settings.lang == 0);
+      if (text[0]) {
+        const float k = std::max(0.6f, float(rh) / 720.f), size = 26.f * k;
+        tr::ui_text_outline((float(rw) - tr::ui_text_width(text, size)) / 2.f, 14.f * k, text, size, {1.f, 0.9f, 0.4f, 1.f}, {0.03f, 0.01f, 0.09f, 1.f}, 2.f * k);
+      }
+    }
     draw_system_dialog(rw, rh, settings.lang == 0);
     const bool presented = tr::submit(*g.renderer, rw, rh, g.clear, tr::guest_w, tr::guest_h);
     if (presented) {

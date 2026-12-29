@@ -40,6 +40,8 @@ enum D2AndroidUiEvent {
 D2AndroidConfig d2_android_config_snapshot(void);
 void d2_android_options_tick(void);
 bool d2_android_diag(void);           // diagnostic mode, cheap enough to ask on every draw
+bool d2_android_compare_asked(void);       // the player started (or cancelled) the comparison test since the last call
+void d2_android_compare_finished(void);
 void d2_android_thread_report(char* out, size_t cap);   // d2_core_entry.cpp: busiest threads since the last call
 extern "C" void d2_android_touch_event(int action, int x, int y);
 extern "C" int d2_android_ui_event_pop(int* kind, int* arg);

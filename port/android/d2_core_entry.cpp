@@ -114,16 +114,14 @@ void d2_android_thread_report(char* out, size_t cap) {
             for (int c = 0; c < 32; c++) if (CPU_ISSET(c, &may)) mask |= 1u << c;
         put(" %s(%d)=%.0f%%@cpu%d/%x", rows[i].name.c_str(), rows[i].tid, rows[i].pct, rows[i].core, mask);
     }
-    for (const char* which : {"cur", "max"}) {   // "max" below the chip's own limit = the system is holding the clock down
-        put(" | MHz %s", which);
-        for (int c = 0; c < 10; c++) {
-            char path[96];
-            std::snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_%s_freq", c, which);
-            if (FILE* f = std::fopen(path, "r")) {
-                long khz = 0;
-                if (std::fscanf(f, "%ld", &khz) == 1) put(" %ld", khz / 1000);
-                std::fclose(f);
-            }
+    put("%s", " | MHz");
+    for (int c = 0; c < 10; c++) {
+        char path[96];
+        std::snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_cur_freq", c);
+        if (FILE* f = std::fopen(path, "r")) {
+            long khz = 0;
+            if (std::fscanf(f, "%ld", &khz) == 1) put(" %ld", khz / 1000);
+            std::fclose(f);
         }
     }
 }

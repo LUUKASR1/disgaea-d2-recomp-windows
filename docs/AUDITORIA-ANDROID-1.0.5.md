@@ -48,7 +48,11 @@ O limite era a GPU. Duas causas, corrigidas depois desta medição:
 
 A espera do renderizador pela GPU caiu de 24 ms para 0,1 ms. Temperatura: folga de 0,64 a 0,74 (antes chegava a 0,94, com 1,0 no limite). A lista do ADPF foi renovada aos 16 s e aos 76 s sem reiniciar o aparelho (mesmo chip MT6897 do RG477M).
 
-**O que sobrou:** em 15 s da batalha o jogo ficou entre 52 e 57 FPS com a GPU em 8 ms. Três threads pesam parecido (jogo, renderizador e a terceira, provavelmente o misturador de som do jogo), só duas eram mantidas nos núcleos rápidos e elas se revezavam; aos 55 s a mais ocupada estava no cpu3, um núcleo lento. Agora as três ficam nos rápidos, e a escolha é conferida a cada 2 s porque o sistema pode desfazê-la. Testado só em simulação (4+3+1, 4+4, 6+2 e núcleo principal reservado); **falta medir no aparelho**. O registro passou a trazer o nome das threads, os núcleos permitidos a cada uma e o clock máximo liberado pelo sistema.
+**O que sobrou:** quedas na batalha para 50 a 57 FPS com a GPU em 8 ms. O jogo (`ppu main`) e o renderizador esperam um pelo outro dentro de cada quadro; a terceira thread pesada é o sintetizador de som (`spu _synth2`, cerca de 30% de um núcleo o tempo todo).
+
+**Tentativa que não deu certo (terceiro APK):** manter as três threads nos núcleos rápidos e refazer a escolha quando o sistema a desfaz. Medido no mesmo aparelho: Hall 55 FPS em média (antes 59), batalha igual (58). O jogador também notou. Desfeito: a distribuição voltou a ser a do segundo APK. A queda na batalha não vinha do núcleo lento.
+
+**Teste comparativo:** com o modo diagnóstico ligado, Sistema > "Testar Desempenho" mede cinco ajustes na mesma cena, 15 s cada, ida e volta (sem escolher núcleos; duas threads, o padrão; três threads; duas no mesmo grupo de núcleos; padrão com pedido de clock maior). O resultado sai em `[diag] compare result`. A próxima mudança nos núcleos só entra com esse resultado.
 
 ## Modo diagnóstico
 
