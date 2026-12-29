@@ -158,8 +158,9 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
             else if (maskAct == android.view.MotionEvent.ACTION_UP) act = 2;
             else if (maskAct == android.view.MotionEvent.ACTION_CANCEL) act = 4;
             else return true;
-            int gx = Math.max(0, Math.min(1279, Math.round(ev.getX() * 1280f / Math.max(1, v.getWidth()))));
-            int gy = Math.max(0, Math.min(719, Math.round(ev.getY() * 720f / Math.max(1, v.getHeight()))));
+            float[] at = gamePoint(ev.getX(), ev.getY(), Math.max(1, v.getWidth()), Math.max(1, v.getHeight()), fitMode());
+            int gx = Math.max(0, Math.min(1279, Math.round(at[0])));
+            int gy = Math.max(0, Math.min(719, Math.round(at[1])));
             NativeBridge.touchEvent(act, gx, gy);
             return true;
         });
@@ -753,6 +754,7 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
                 else if ("mouse".equals(k)) ed.putBoolean(KEY_MOUSE, n != 0);
                 else if ("skipmovies".equals(k)) ed.putBoolean(KEY_SKIP_MOVIES, n != 0);
                 else if ("gametext".equals(k)) ed.putBoolean(KEY_GAME_TEXT, n != 0);
+                else if ("diag".equals(k)) ed.putBoolean(KEY_DIAG, n != 0);
                 else if ("trophylock".equals(k)) ed.putBoolean(KEY_TROPHY_LOCK, n != 0);
                 else if ("tcmode".equals(k)) ed.putInt(KEY_TC_MODE, Math.max(0, Math.min(2, n)));
                 else if ("tcsize".equals(k)) ed.putInt(KEY_TC_SIZE, n);
@@ -983,7 +985,7 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
     private File gameRoot() { return gameRoot(getExternalFilesDir(null)); }
 
     private static final String KEY_SCALE = "scale_pct", KEY_FPS = "show_fps", KEY_EARLY = "early_flip", KEY_TROPHY_LOCK = "trophy_lock", KEY_GPU_DRIVER = "gpu_driver", KEY_PERF = "perf_mode";
-    private static final String KEY_UPSCALER = "upscaler", KEY_OUTRES = "out_res", KEY_FIT = "picture_fit", KEY_FPS_CAP = "fps_cap", KEY_FPS_MODE = "fps_mode", KEY_FPS_POS = "fps_pos", KEY_MOUSE = "mouse", KEY_SKIP_MOVIES = "skip_movies", KEY_GAME_TEXT = "game_text", KEY_SPEED = "game_speed", KEY_VSYNC = "vsync";
+    private static final String KEY_UPSCALER = "upscaler", KEY_OUTRES = "out_res", KEY_FIT = "picture_fit", KEY_FPS_CAP = "fps_cap", KEY_FPS_MODE = "fps_mode", KEY_FPS_POS = "fps_pos", KEY_MOUSE = "mouse", KEY_SKIP_MOVIES = "skip_movies", KEY_GAME_TEXT = "game_text", KEY_SPEED = "game_speed", KEY_VSYNC = "vsync", KEY_DIAG = "diag_mode";
     private static final int[] SCALES = {50, 60, 67, 75, 100};
     private static final int[] SPEEDS = {100, 150, 200, 300};
     private static final int[] FPS_CAPS = {0, 30, 60, 120};
@@ -991,6 +993,17 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
 
     private SurfaceView surfaceView;
     private int viewW, viewH;
+
+    /** Point of the game's 1280x720 picture under a touch. The picture is 16:9: centred with bars (fit 0), stretched (1) or cropped (2). */
+    static float[] gamePoint(float x, float y, float w, float h, int fit) {
+        float pw = w, ph = h;
+        if (fit != 1 && Math.abs(w / h - 16f / 9f) > 0.03f) {
+            boolean wide = w / h > 16f / 9f, cover = fit == 2;
+            if (wide != cover) pw = h * 16f / 9f;
+            else ph = w * 9f / 16f;
+        }
+        return new float[]{(x - (w - pw) / 2f) * 1280f / pw, (y - (h - ph) / 2f) * 720f / ph};
+    }
 
     // External/display resolution (Tela, 1080p, 720p, 540p). Internal resolution scales the scene offscreen inside Vulkan.
     private void applyBufferSize() {
@@ -1000,6 +1013,10 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
         if (m == 1) { tw = 1920; th = 1080; }
         else if (m == 2) { tw = 1280; th = 720; }
         else if (m == 3) { tw = 960; th = 540; }
+        if (m != 0 && viewW > viewH) {   // the system stretches this buffer over the whole view: give it the shape of the view
+            if ((long) viewW * 9 >= (long) viewH * 16) tw = Math.round(th * (float) viewW / viewH) & ~1;
+            else th = Math.round(tw * (float) viewH / viewW) & ~1;
+        }
         if (viewH > viewW && tw > th) { int tmp = tw; tw = th; th = tmp; }
         surfaceView.getHolder().setFixedSize(Math.max(64, tw), Math.max(64, th));
     }
@@ -1050,6 +1067,9 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
     private boolean skipMovies() { return getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_SKIP_MOVIES, false); }
     private boolean gameTextPt() { return getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_GAME_TEXT, true); }
 
+    private boolean diagMode() { return getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_DIAG, false); }
+    private String diagLabel() { return getString(diagMode() ? R.string.diag_on : R.string.diag_off); }
+
     private String earlyLabel() { return getString(earlyFlip() ? R.string.early_on : R.string.early_off); }
 
     private String resolutionLabel() { return getString(R.string.internal_resolution, scalePct()); }
@@ -1096,7 +1116,7 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
     private String moviesLabel() { return getString(skipMovies() ? R.string.movies_skip : R.string.movies_show); }
     private String gameTextLabel() { return getString(gameTextPt() ? R.string.game_text_pt : R.string.game_text_orig); }
 
-    // The core reads d2_android.cfg and env.txt from external files dir (chdir base in d2_core_entry.cpp).
+    // The core reads d2_android.cfg from external files dir (chdir base in d2_core_entry.cpp).
     private void writeSettings() {
         File dir = getExternalFilesDir(null);
         try (OutputStream out = new FileOutputStream(new File(dir, "d2_android.cfg"))) {
@@ -1123,30 +1143,26 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
                     + "\ntchaptic=" + (tcHaptic() ? 1 : 0)
                     + "\ntclstick=" + (tcLeftStick() ? 1 : 0)
                     + "\ntcrstick=" + (tcRightStick() ? 1 : 0)
+                    + "\ndiag=" + (diagMode() ? 1 : 0)
                     + "\nlang=" + (gameTextPt() ? "pt" : "en") + "\n");
             for (String key : FILTER_KEYS) text.append(key).append('=').append(filterLevel(key)).append('\n');
             out.write(text.toString().getBytes(StandardCharsets.UTF_8));
         } catch (java.io.IOException ignored) { }
-        try (OutputStream out = new FileOutputStream(new File(dir, "env.txt"))) {
-            StringBuilder env = new StringBuilder("RECOMP_LOG=0\nRECOMP_HITCH_LOG=0\n");
-            if (!vsyncEnabled() || speedPct() > 100) env.append("D2_GCM_IMMEDIATE=1\n");
-            File trp = findTrophyFile(gameRoot(), 0);
-            if (trp == null && trpExtra().isFile()) trp = trpExtra();
-            if (trp != null && trp.isFile()) env.append("D2_TROPHY_TRP=").append(trp.getAbsolutePath()).append('\n');
-            if (gameTextPt()) {
-                File ov = new File(dir, "traducao/overlay");
-                File menu = new File(dir, "traducao/menu.bin");
-                if (!menu.isFile()) menu = new File(dir, "traducao/menu_pt.bin/menu.bin");
-                if (ov.isDirectory()) {
-                    env.append("PS3_DISC_OVERLAY=").append(ov.getAbsolutePath()).append('\n');
-                    File cache = new File(ov, "cache");
-                    cache.mkdirs();
-                    env.append("PS3_HDD1_ROOT=").append(cache.getAbsolutePath()).append('\n');
-                }
-                if (menu.isFile()) env.append("D2_MENU_TEXT=").append(menu.getAbsolutePath()).append('\n');
-            }
-            out.write(env.toString().getBytes(StandardCharsets.UTF_8));
-        } catch (java.io.IOException ignored) { }
+    }
+
+    /**
+     * What the core needs to know before it starts and cannot find by itself. Goes straight to the process environment.
+     * Versions up to 1.0.4 wrote an env.txt for this on every start: remove what is left of it.
+     */
+    private void passCoreEnvironment() {
+        File old = new File(getExternalFilesDir(null), "env.txt");
+        if (old.isFile()) old.delete();
+        File trp = findTrophyFile(gameRoot(), 0);
+        if (trp == null && trpExtra().isFile()) trp = trpExtra();
+        try {
+            if (trp != null && trp.isFile()) android.system.Os.setenv("D2_TROPHY_TRP", trp.getAbsolutePath(), true);
+            else android.system.Os.unsetenv("D2_TROPHY_TRP");
+        } catch (android.system.ErrnoException ignored) { }
     }
 
     private File logFile() { return new File(getExternalFilesDir(null), "d2core.log"); }
@@ -2002,6 +2018,12 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PERF, !perfMode()).apply();
             perf.setText(perfLabel()); writeSettings();
         });
+        final Button diag = paneBtn(diagLabel(), 0xFF262B36, 0xFF181B23);
+        diag.setOnClickListener(v -> {
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_DIAG, !diagMode()).apply();
+            diag.setText(diagLabel()); writeSettings();
+        });
+        paneNote(getString(R.string.diag_note));
         final Button mouse = paneBtn(mouseLabel(), 0xFF262B36, 0xFF181B23);
         mouse.setOnClickListener(v -> {
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_MOUSE, !mouseEnabled()).apply();
@@ -2341,7 +2363,7 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
                 }
                 kept.add(line);
             }
-            StringBuilder out = new StringBuilder();
+            StringBuilder out = new StringBuilder(deviceLine());
             if (from > 0) out.append("(log truncated: only the last 6 MB)\n");
             int head = Math.min(headLines, kept.size());
             for (int i = 0; i < head; i++) out.append(kept.get(i)).append('\n');
@@ -2352,7 +2374,7 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
                 int shown = 0, skipped = 0;
                 for (int i = head; i < tailStart; i++) {
                     String line = kept.get(i);
-                    boolean key = line.startsWith("[vulkan]") || line.startsWith("[profile]") || line.contains("rror")
+                    boolean key = line.startsWith("[vulkan]") || line.startsWith("[perf]") || line.startsWith("[profile]") || line.contains("rror")
                             || line.contains("fail") || line.contains("exhausted") || line.contains("unsupported")
                             || line.contains("texture") || line.contains("surface") || line.startsWith("[cellAudio] AAudio paused")
                             || line.startsWith("[cellAudio] AAudio resumed") || line.startsWith("[d2] trophy")
@@ -2360,6 +2382,10 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
                     if (line.startsWith("[vulkan][slow]")) {   // only the real stalls: hundreds of 35 ms lines would fill the cap
                         int p = line.indexOf("period=");
                         key = p >= 0 && parseMs(line, p + 7) >= 150;
+                    }
+                    if (line.startsWith("[diag]") || line.startsWith("[fps]") || line.startsWith("[config]")) {   // the performance report: always
+                        out.append(line).append('\n');
+                        continue;
                     }
                     if (key && shown < 260 && !line.startsWith("[vulkan][pace]")) { out.append(line).append('\n'); shown++; }
                     else skipped++;
@@ -2372,6 +2398,13 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
         } catch (java.io.IOException e) {
             return "(log: " + e + ")";
         }
+    }
+
+    /** First line of a shared log: app version and device, so a report says where it comes from. */
+    private String deviceLine() {
+        String soc = android.os.Build.VERSION.SDK_INT >= 31 ? android.os.Build.SOC_MANUFACTURER + " " + android.os.Build.SOC_MODEL : android.os.Build.HARDWARE;
+        return "app " + appVersionName() + " | " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL + " | " + soc
+                + " | Android " + android.os.Build.VERSION.RELEASE + "\n";
     }
 
     private static double parseMs(String line, int from) {
@@ -2533,6 +2566,7 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
             return;
         }
         writeSettings();
+        passCoreEnvironment();
         applyGpuDriver();
         try { SaveSlots.autoBackup(getExternalFilesDir(null)); } catch (java.io.IOException | RuntimeException ignored) { }
         String error = split
@@ -3647,6 +3681,13 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
                     writeSettings();   // applied by the running game within a couple of seconds
                 });
                 addRow(content, perf);
+                final Button diag = glassButton(diagLabel(), false, accent);
+                diag.setOnClickListener(v -> {
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_DIAG, !diagMode()).apply();
+                    diag.setText(diagLabel());
+                    writeSettings();
+                });
+                addRow(content, diag);
                 final Button gpuDriver = glassButton(gpuDriverLabel(), false, accent);
                 gpuDriver.setOnClickListener(v -> {
                     java.util.List<String> options = new java.util.ArrayList<>();

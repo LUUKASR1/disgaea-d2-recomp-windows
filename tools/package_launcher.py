@@ -11,8 +11,9 @@ import urllib.request
 onefile = '--onefile' in sys.argv
 official = '--official' in sys.argv
 test_channel = '--test-channel' in sys.argv
-if official and not onefile:
-    raise RuntimeError('Official releases require --onefile.')
+folder = '--folder' in sys.argv   # plain folder without PyInstaller (package_folder.py): every official package
+if official and not folder:
+    raise RuntimeError('Official releases require --folder.')
 package_name = 'DisgaeaD2Launcher-HUD-Output-Preview' if onefile and not official else 'DisgaeaD2Launcher'
 if test_channel:
     package_name = 'DisgaeaD2Launcher-Teste'
@@ -44,7 +45,7 @@ if (root / 'docs' / ('RELEASE-' + release + '.md')).is_file():
     shutil.copy2(root / 'docs' / ('RELEASE-' + release + '.md'), payload / 'NOVIDADES.md')
 vendor = staging / 'vendor'
 (vendor / 'bin').mkdir(parents=True)
-if onefile:
+if onefile or folder:
     (vendor / 'standalone.json').write_text(json.dumps({'version': 1}), encoding='utf-8')
     (vendor / 'graphics.json').write_text(json.dumps({'version': 1}), encoding='utf-8')
 if test_channel:
@@ -83,6 +84,11 @@ header.parent.mkdir(parents=True)
 header.write_bytes(data)
 (vendor / 'JSON-LICENSE.MIT').write_bytes(fetch('https://raw.githubusercontent.com/nlohmann/json/v3.11.3/LICENSE.MIT'))
 (vendor / 'json-sha256.txt').write_text(hashlib.sha256(data).hexdigest() + '\n')
+if folder:
+    sys.path.insert(0, str(root / 'tools'))
+    from package_folder import build
+    print('Launcher ready:', build(root, staging, payload, vendor, package_name), '. No game executable was packaged.')
+    sys.exit(0)
 # Windows version resource: an executable with no company/product/description metadata is one of the signals that make
 # antivirus heuristics distrust a PyInstaller launcher.
 version_file = staging / 'version-info.txt'

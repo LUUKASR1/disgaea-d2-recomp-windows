@@ -76,6 +76,7 @@ static aaudio_data_callback_result_t aa_data_callback(AAudioStream* stream, void
 static void* aa_watch_thread(void* arg)
 {
     (void)arg;
+    pthread_setname_np(pthread_self(), "audio watch");
     unsigned long long p_blocks = 0, p_refused = 0, p_silent = 0, p_cb = 0, p_under = 0;
     while (s_aa_watch_run) {
         for (int i = 0; i < 25 && s_aa_watch_run; i++) { struct timespec ts = {0, 200000000L}; nanosleep(&ts, NULL); }

@@ -190,7 +190,12 @@ def apply_window(hwnd, settings):
     user.AdjustWindowRectEx.restype = w.BOOL
     user.SetWindowPos.argtypes = [w.HWND, w.HWND, c.c_int, c.c_int, c.c_int, c.c_int, w.UINT]
     user.SetWindowPos.restype = w.BOOL
+    user.SendMessageTimeoutW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, c.POINTER(c.c_size_t)]
+    user.SendMessageTimeoutW.restype = w.LPARAM
     settings = validate_settings(settings)
+    # The window exists a moment before the game puts it in full screen, and only then does it answer messages. Without this
+    # wait the title bar was still there when it was read below, and the resize arrived after the game's full screen.
+    user.SendMessageTimeoutW(hwnd, 0, 0, 0, 0, 15000, c.byref(c.c_size_t()))   # WM_NULL
     # Match the game's DPI context for monitor coordinates and client sizing.
     user.GetWindowDpiAwarenessContext.argtypes = [w.HWND]
     user.GetWindowDpiAwarenessContext.restype = w.HANDLE
@@ -203,6 +208,15 @@ def apply_window(hwnd, settings):
             raise c.WinError(c.get_last_error())
         style = user.GetWindowLongW(hwnd, -16)
         exstyle = user.GetWindowLongW(hwnd, -20)
+        if settings['mode'] != 'borderless' and style & 0x00C00000 != 0x00C00000:
+            # No title bar: the player left the game in full screen and it is already there. Resizing it to the launcher's
+            # window size left a window without borders in the middle of the screen.
+            rect = w.RECT()
+            user.GetWindowRect.argtypes = [w.HWND, c.POINTER(w.RECT)]
+            user.GetWindowRect.restype = w.BOOL
+            if not user.GetWindowRect(hwnd, c.byref(rect)):
+                raise c.WinError(c.get_last_error())
+            return rect.right - rect.left, rect.bottom - rect.top
         if settings['mode'] == 'borderless':
             c.set_last_error(0)
             if not user.SetWindowLongW(hwnd, -16, (style & ~0x00CF0000) | 0x80000000) and c.get_last_error():

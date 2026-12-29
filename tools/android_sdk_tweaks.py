@@ -171,6 +171,39 @@ SAVE_FILES = {
         'static s32 savedata_enter(void)\n{')],
 }
 
+# Whether a late frame may be shown as soon as it is ready or has to wait for the vblank after the next one. The SDK reads
+# that from D2_GCM_IMMEDIATE (off by default); on Android port/android/d2_android_options.cpp decides.
+FLIP_FILES = {
+    'libs/video/cellGcmSys.c': [(
+        'static int d2_gcm_immediate(void)\n{\n    static int enabled=-1;',
+        'extern int d2_flip_immediate_now(void);\n'
+        'static int d2_gcm_immediate(void)\n{\n    return d2_flip_immediate_now();\n}\n'
+        'static __attribute__((unused)) int d2_gcm_immediate_env(void)\n{\n    static int enabled=-1;')],
+}
+
+# Thread names in the diagnostic report: the SDK names its threads only on Windows. The kernel keeps 15 characters, so the
+# prefixes that say nothing here are dropped.
+NAME_FILES = {
+    'include/ps3emu/thread_name.h': [(
+        '#else\nstatic inline void ps3_thread_name(const char* fmt, ...) { (void)fmt; }',
+        '#elif defined(__ANDROID__) /* d2_thread_names */\n'
+        '#include <string.h>\n#include <sys/prctl.h>\n'
+        'static inline void ps3_thread_name(const char* fmt, ...)\n{\n'
+        '    char s[64];\n    va_list ap;\n    va_start(ap, fmt);\n    vsnprintf(s, sizeof s, fmt, ap);\n    va_end(ap);\n'
+        '    const char* n = s;\n'
+        '    if (!strncmp(n, "ppu ", 4) && strcmp(n, "ppu main")) n += 4;\n'
+        '    if (!strncmp(n, "_sys_", 5)) n += 5;\n'
+        '    prctl(PR_SET_NAME, n, 0, 0, 0);\n}\n'
+        '#else\nstatic inline void ps3_thread_name(const char* fmt, ...) { (void)fmt; }')],
+    # Threads the SDK names only in their Windows version; here they would inherit the name of whoever started them.
+    'libs/audio/cellAudio.c': [(
+        'static void* audio_mix_thread_func(void* arg)\n{\n    (void)arg;\n',
+        'static void* audio_mix_thread_func(void* arg)\n{\n    (void)arg;\n    ps3_thread_name("audio out"); /* d2_thread_names */\n')],
+    'runtime/spu/spu_workload.c': [(
+        'static void* spu_async_thread(void* p) { spu_async_run(',
+        'static void* spu_async_thread(void* p) { ps3_thread_name("spu job"); /* d2_thread_names */ spu_async_run(')],
+}
+
 AVC_FILES = {
     'libs/codec/avc_decoder.cpp': [(
         '#else\nstruct AvcDecoder {};',
@@ -235,5 +268,10 @@ def apply(destination):
     print('Ajustes Android do SDK (relogio do jogo para em segundo plano): ' + apply_clock_tweaks(destination), flush=True)
     print('Ajustes Android do SDK (controle sem SDL): ' + apply_pad_tweaks(destination), flush=True)
     print('Ajustes Android do SDK (trava de saves para os slots): ' + apply_clock_tweaks(destination, SAVE_FILES, 'd2_save_host_lock'), flush=True)
+    status = apply_clock_tweaks(destination, FLIP_FILES, 'd2_flip_immediate_now')
+    if 'nao encontrado' in status:
+        raise SystemExit('SDK mudou: ritmo dos quadros (d2_gcm_immediate) nao encontrado.')
+    print('Ajustes Android do SDK (quadro atrasado nao espera um ciclo a mais): ' + status, flush=True)
+    print('Ajustes Android do SDK (nomes das threads): ' + apply_clock_tweaks(destination, NAME_FILES, 'd2_thread_names'), flush=True)
     print('Ajustes Android do SDK (video MediaCodec): ' + apply_clock_tweaks(destination, AVC_FILES, 'd2_android_avc.inc'), flush=True)
     print('Ajustes Android do SDK (split runtime/game): ' + apply_clock_tweaks(destination, SPLIT_FILES, 'D2_ANDROID_SPLIT'), flush=True)

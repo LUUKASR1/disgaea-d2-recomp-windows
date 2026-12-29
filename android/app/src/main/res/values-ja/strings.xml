@@ -143,6 +143,9 @@
     <string name="gpu_driver_none_selected">カスタムドライバーが選択されていません。</string>
     <string name="perf_on">最大パフォーマンス：オン</string>
     <string name="perf_off">最大パフォーマンス：オフ</string>
+    <string name="diag_on">診断モード：オン</string>
+    <string name="diag_off">診断モード：オフ</string>
+    <string name="diag_note">5秒ごとに動作状況をログに記録します。オンにして重い場面を1分ほど遊び、ログを共有してください。</string>
     <string name="choose_game">ゲームフォルダを選択</string>
     <string name="no_game">ゲーム: 未コピー</string>
     <string name="game_ready">ゲーム: 準備完了</string>

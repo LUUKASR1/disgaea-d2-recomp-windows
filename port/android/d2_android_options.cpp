@@ -111,6 +111,11 @@ int d2_android_ui_event_pop(int* kind, int* arg)
     return 1;
 }
 
+// Asked on every draw, so it does not take the lock.
+std::atomic<bool> g_diag{false};
+std::atomic<bool> g_compare_ask{false}, g_compare_on{false};   // comparison test: asked for in the menu, running
+void publish_live_locked() { g_diag.store(g_cfg.diag, std::memory_order_relaxed); }
+
 void load_cfg_locked()
 {
     D2AndroidConfig st;
@@ -135,6 +140,7 @@ void load_cfg_locked()
             else if (std::sscanf(line, "skipmovies=%u", &v) == 1) st.skip_movies = v != 0;
             else if (std::sscanf(line, "gametext=%u", &v) == 1) st.game_text_pt = v != 0;
             else if (std::sscanf(line, "trophylock=%u", &v) == 1) st.trophy_lock = v != 0;
+            else if (std::sscanf(line, "diag=%u", &v) == 1) st.diag = v != 0;
             else if (std::sscanf(line, "lang=%31s", sval) == 1) {
                 if (std::strcmp(sval, "pt") == 0 || std::strcmp(sval, "0") == 0) st.lang = 0u;
                 else st.lang = 1u;
@@ -156,24 +162,27 @@ void load_cfg_locked()
     }
     if (std::getenv("D2_EARLY_FLIP_OFF")) st.early_flip = false;
     g_cfg = st;
+    publish_live_locked();
     d2_trophy_lock_set(st.trophy_lock ? 1 : 0);
 }
 
 void save_cfg_locked()
 {
+    publish_live_locked();
     if (FILE* f = std::fopen("d2_android.cfg", "w")) {
         std::fprintf(f,
             "scale=%u\nbufscale=%u\noutres=%u\nupscaler=%u\nfit=%u\nfpscap=%u\nspeed=%u\nvsync=%u\nearlyflip=%u\nshowfps=%u\nfpspos=%u\n"
             "perfmode=%u\nmouse=%u\nskipmovies=%u\ngametext=%u\ntrophylock=%u\nlang=%s\n"
             "tcmode=%u\ntcsize=%u\ntcalpha=%u\ntchaptic=%u\ntclstick=%u\ntcrstick=%u\n"
-            "sharpen=%u\nscanlines=%u\ncrtmask=%u\nvignette=%u\nvivid=%u\naa=%u\n",
+            "sharpen=%u\nscanlines=%u\ncrtmask=%u\nvignette=%u\nvivid=%u\naa=%u\ndiag=%u\n",
             g_cfg.scale_pct, g_cfg.buffer_pct, g_cfg.out_res, g_cfg.upscaler, g_cfg.picture_fit, g_cfg.fps_cap, g_cfg.speed_pct, g_cfg.vsync ? 1u : 0u,
             g_cfg.early_flip ? 1u : 0u, g_cfg.show_fps, g_cfg.fps_pos, g_cfg.perf_mode ? 1u : 0u,
             g_cfg.mouse ? 1u : 0u, g_cfg.skip_movies ? 1u : 0u, g_cfg.game_text_pt ? 1u : 0u,
             g_cfg.trophy_lock ? 1u : 0u, g_cfg.lang ? "en" : "pt",
             g_cfg.tc_mode, g_cfg.tc_size, g_cfg.tc_alpha, g_cfg.tc_haptic ? 1u : 0u,
             g_cfg.tc_lstick ? 1u : 0u, g_cfg.tc_rstick ? 1u : 0u,
-            g_cfg.sharpen, g_cfg.scanlines, g_cfg.crt_mask, g_cfg.vignette, g_cfg.vivid, g_cfg.aa);
+            g_cfg.sharpen, g_cfg.scanlines, g_cfg.crt_mask, g_cfg.vignette, g_cfg.vivid, g_cfg.aa,
+            g_cfg.diag ? 1u : 0u);
         std::fclose(f);
         struct stat st{};
         if (::stat("d2_android.cfg", &st) == 0) g_cfg_mtime = st.st_mtime;
@@ -208,6 +217,7 @@ enum Act {
     A_NONE = -1, A_BUFSCALE, A_OUTRES, A_UPSCALER, A_FIT, A_FPSCAP, A_VSYNC, A_SPEED, A_EARLY, A_PERF, A_SKIP_MOVIES,
     A_MOUSE, A_TC_MODE, A_TC_SIZE, A_TC_ALPHA, A_TC_HAPTIC, A_TC_LSTICK, A_TC_RSTICK,
     A_FPS, A_FPS_POS, A_GAME_TEXT, A_LANG, A_SAVES, A_LAUNCHER, A_QUIT, A_TROPHY_GALLERY, A_RESET_VIDEO,
+    A_DIAG, A_COMPARE,
     A_AA, A_SHARPEN, A_VIVID, A_VIGNETTE, A_SCAN, A_MASK, A_RESET_IMAGE,
     A_CH_TOG0 = 300, A_CH_EXP = 304, A_CH_OFF = 305, A_CH_PRESET = 306, A_CH_LOCK = 307, A_CH_UNIT = 308,
     A_CH_GEN0 = 320, A_CH_SAVE = 335, A_CH_ANY0 = 400
@@ -372,6 +382,8 @@ void activate(int act, int dir, D2AndroidConfig& cfg)
     case A_TC_RSTICK: cfg.tc_rstick = !cfg.tc_rstick; break;
     case A_FPS: cycle_u(cfg.show_fps, 3); break;
     case A_FPS_POS: cycle_u(cfg.fps_pos, 4); break;
+    case A_DIAG: cfg.diag = !cfg.diag; break;
+    case A_COMPARE: g_compare_ask = true; g_compare_on = !g_compare_on; save = false; break;
     case A_GAME_TEXT: cfg.game_text_pt = !cfg.game_text_pt; break;
     case A_LANG: cfg.lang ^= 1u; break;
     case A_SAVES: push_ui_event(D2_UI_OPEN_SAVES); save = false; break;
@@ -544,6 +556,11 @@ void fill_page(D2NativePage& p, const D2AndroidConfig& cfg)
             N("Troca entre tradução PT-BR e texto original (reiniciar)．", "Switch between PT-BR and original text (restart)．"));
         add(A_LANG, N("Idioma dos Avisos", "Notice Language"), cfg.lang ? "English" : N("Português", "Portugues"),
             N("Idioma desta página．", "Language of this screen．"));
+        add(A_DIAG, N("Modo Diagnóstico", "Diagnostic Mode"), on(cfg.diag),
+            N("Grava um relatório de desempenho no log．", "Writes a performance report to the log．"));
+        if (cfg.diag)
+            run(A_COMPARE, g_compare_on ? N("Cancelar Teste", "Cancel Test") : N("Testar Desempenho (3 min)", "Performance Test (3 min)"),
+                N("Compara 5 ajustes． Feche o menu e fique parado no lugar．", "Compares 5 setups． Close the menu and stand still．"), cfg.perf_mode);
         run(A_SAVES, N("Gerenciar Saves", "Manage Saves"),
             N("Abre o gerenciador de slots e backups no Android．", "Opens Android save slot and backup manager．"));
         run(A_LAUNCHER, N("Voltar ao Launcher", "Open Launcher"),
@@ -686,6 +703,19 @@ void d2_android_touch_event(int action, int x, int y)
         ps3_pad_set_aux(0, d2mouse::kCentred);
     }
 }
+
+// Pacing of the game's frames (cellGcm_take_flip_pending): 1 = a frame that missed its 60 Hz beat is shown as soon as it is
+// ready, still at most one per beat; 0 = it waits for the beat after that. Waiting turned 17 ms of work into 33 ms (37 FPS
+// instead of 59). Until 1.0.4 this was only 1 when the game was opened with VSync off, through env.txt. Tearing is not
+// affected: that is the swapchain's present mode. D2_GCM_IMMEDIATE=0 in debug.txt brings the old wait back.
+extern "C" int d2_flip_immediate_now(void)
+{
+    static const int on = [] { const char* e = std::getenv("D2_GCM_IMMEDIATE"); return e && e[0] == '0' ? 0 : 1; }();
+    return on;
+}
+bool d2_android_compare_asked(void) { return g_compare_ask.exchange(false); }
+void d2_android_compare_finished(void) { g_compare_on = false; }
+bool d2_android_diag(void) { return g_diag.load(std::memory_order_relaxed); }
 
 void d2_android_options_tick(void)
 {

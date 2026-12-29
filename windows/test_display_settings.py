@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -216,9 +217,49 @@ class WindowsDisplayTests(unittest.TestCase):
             self.assertGreater(rect.right, 320)
             display.apply_window(hwnd, dict(display.DEFAULTS, mode='borderless'))
             self.assertEqual(user.GetWindowLongW(hwnd, -16) & 0x00CF0000, 0)
+            # The game already in its own full screen: the launcher's window size must not touch it.
+            before = w.RECT(); self.assertTrue(user.GetClientRect(hwnd, ctypes.byref(before)))
+            self.assertEqual(display.apply_window(hwnd, display.DEFAULTS), (before.right, before.bottom))
+            after = w.RECT(); self.assertTrue(user.GetClientRect(hwnd, ctypes.byref(after)))
+            self.assertEqual((after.right, after.bottom), (before.right, before.bottom))
             self.assertEqual(len(notifications), 1)
         finally:
             user.DestroyWindow(hwnd); user.UnregisterClassW(wc.lpszClassName, instance)
+
+    def test_window_that_enters_full_screen_before_answering_is_left_alone(self):
+        """The game creates its window with a title bar, enters full screen and only then starts answering messages."""
+        from ctypes import wintypes as w
+        user = ctypes.WinDLL('user32', use_last_error=True)
+        user.CreateWindowExW.argtypes = [w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, w.HWND, w.HMENU, w.HINSTANCE, w.LPVOID]; user.CreateWindowExW.restype = w.HWND
+        user.DestroyWindow.argtypes = [w.HWND]
+        user.SetWindowLongW.argtypes = [w.HWND, ctypes.c_int, w.LONG]
+        user.SetWindowPos.argtypes = [w.HWND, w.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, w.UINT]
+        user.GetWindowRect.argtypes = [w.HWND, ctypes.POINTER(w.RECT)]
+        user.PeekMessageW.argtypes = [ctypes.POINTER(w.MSG), w.HWND, w.UINT, w.UINT, w.UINT]
+        user.DispatchMessageW.argtypes = [ctypes.POINTER(w.MSG)]
+        created, done, window = threading.Event(), threading.Event(), []
+
+        def game():
+            hwnd = user.CreateWindowExW(0, 'STATIC', 'Owned display fixture', 0x00CF0000, 0, 0, 320, 240, None, None, None, None)
+            window.append(hwnd); created.set()
+            time.sleep(0.7)   # shaders, options...: no messages answered yet
+            user.SetWindowLongW(hwnd, -16, 0)
+            user.SetWindowPos(hwnd, None, 0, 0, 500, 300, 0x0020 | 0x0004 | 0x0010)
+            message = w.MSG()
+            while not done.is_set():
+                while user.PeekMessageW(ctypes.byref(message), None, 0, 0, 1):
+                    user.DispatchMessageW(ctypes.byref(message))
+                time.sleep(0.01)
+            user.DestroyWindow(hwnd)
+
+        thread = threading.Thread(target=game); thread.start()
+        try:
+            self.assertTrue(created.wait(10)); self.assertTrue(window[0])
+            self.assertEqual(display.apply_window(window[0], display.DEFAULTS), (500, 300))
+            rect = w.RECT(); self.assertTrue(user.GetWindowRect(window[0], ctypes.byref(rect)))
+            self.assertEqual((rect.right - rect.left, rect.bottom - rect.top), (500, 300))
+        finally:
+            done.set(); thread.join(10)
 
     def test_gui_pages_and_settings_without_game(self):
         from launcher_gui import run_gui

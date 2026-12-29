@@ -343,7 +343,8 @@ double ms(Clock::time_point a, Clock::time_point b) {
 }
 uint64_t const_epoch = 0; // bumps whenever the renderer's per-frame constant blocks may be reset
 #ifdef __ANDROID__
-bool m2_timing_on() { static const bool on = std::getenv("D2_VULKAN_PACE_LOG") != nullptr; return on; }
+// Two clock reads per draw: only while the diagnostic mode is on.
+bool m2_timing_on() { static const bool on = std::getenv("D2_VULKAN_PACE_LOG") != nullptr; return on || d2_android_diag(); }
 #else
 bool m2_timing_on() { return true; }
 #endif
@@ -717,6 +718,9 @@ struct FetchPool {
     }
   }
   void loop() {
+#ifdef __ANDROID__
+    pthread_setname_np(pthread_self(), "vertex helper");
+#endif
     uint64_t seen = 0;
     for (;;) {
       {
@@ -776,6 +780,14 @@ struct Stream {
 } stream;
 double t_record = 0, t_geom = 0, t_draw = 0, t_fetch = 0, t_consts = 0, t_tex = 0;
 uint64_t verts_total = 0, frames_timed = 0;
+#ifdef __ANDROID__
+// Diagnostic mode: sums since the last report (rsx_vulkan_android.cpp prints and clears them).
+struct DiagSums {
+  uint64_t frames = 0, draws = 0, verts = 0, gpu_frames = 0;
+  double record = 0, tex = 0, geom = 0, draw = 0, gpu = 0;
+  double wait_begin = 0, wait_upload = 0, wait_draw = 0, wait_acquire = 0, wait_present = 0;
+} diag_sums;
+#endif
 
 void record(Renderer &r, const rsx_state *st, bool indexed, u32 prim, u32 first, u32 count) {
   const bool timed = m2_timing_on();
@@ -1271,6 +1283,16 @@ bool submit(Renderer &r, uint32_t w, uint32_t h, const std::array<float, 4> &cle
     double w4[4];
     r.takeWaitStats(w4);
     for (int k = 0; k < 4; k++) wait_sum[k] += w4[k];
+#ifdef __ANDROID__
+    const double w_begin = r.takeBeginWait();
+    if (d2_android_diag()) {
+      DiagSums &d = diag_sums;
+      d.frames++; d.draws += recs.size(); d.verts += frame_verts;
+      d.record += f_record; d.tex += f_texup; d.geom += ms(g0, g1); d.draw += ms(g1, g2);
+      d.wait_begin += w_begin; d.wait_upload += w4[0]; d.wait_draw += w4[1]; d.wait_acquire += w4[2]; d.wait_present += w4[3];
+      if (const double g = r.gpuFrameMs(); g >= 0) { d.gpu += g; d.gpu_frames++; }
+    }
+#endif
   }
   t_geom += ms(g0, g1);
   t_draw += ms(g1, g2);
@@ -1325,8 +1347,8 @@ bool submit(Renderer &r, uint32_t w, uint32_t h, const std::array<float, 4> &cle
     last = Clock::now();
     have_last = true;
     last_uploads = cnt.tex_uploads;
-    f_record = 0; f_texup = 0;
   }
+  f_record = 0; f_texup = 0;
   if (ok) { verts_total += frame_verts; frame_verts = 0; frames_timed++; recs.clear(); verts.clear(); indices.clear(); frame_no++; stream.valid = false; stream.carry.clear(); evict_textures(r); }
   return ok;
 }
@@ -1361,6 +1383,12 @@ void flush_textures(Renderer &r) {
 }
 
 void print_counters() {
+#ifdef __ANDROID__
+  if (frames_timed && !m2_timing_on())   // the other columns are only measured in the diagnostic mode: do not print zeros
+    std::fprintf(stderr, "[vulkan][m2] per frame (avg of %llu): geometry upload %.2f ms, draw+present %.2f ms, vertices %.0f\n",
+                 (unsigned long long)frames_timed, t_geom / frames_timed, t_draw / frames_timed, double(verts_total) / frames_timed);
+  else
+#endif
   if (frames_timed)
     std::fprintf(stderr,
                  "[vulkan][m2] per frame (avg of %llu): record %.2f ms (vertex fetch %.2f, constants+textures %.2f of which textures %.2f), geometry upload %.2f ms, draw+present %.2f ms, vertices %.0f\n",

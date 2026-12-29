@@ -104,6 +104,7 @@ struct Config {
 
 static Config cfg;
 static HWND game = nullptr, panel = nullptr, backdrop = nullptr;
+static bool backdrop_on = false; /* full screen on a monitor that is not 16:9 */
 static WNDPROC game_proc = nullptr;
 static bool is_open = false;
 static int page = 0, hover = A_NONE, listening = -1;
@@ -463,11 +464,21 @@ static LRESULT CALLBACK backdrop_proc(HWND h, UINT m, WPARAM w, LPARAM l)
         return 1;
     }
     if (m == WM_SETCURSOR) { SetCursor(nullptr); return TRUE; }
+    if (m == WM_MOUSEACTIVATE) return MA_NOACTIVATEANDEAT; /* a click on the bars never puts them in front of the game */
     return DefWindowProcW(h, m, w, l);
 }
 
+/* Keeps the black window right behind the game. It follows the game instead of owning it: Windows takes an owned window out
+ * of the taskbar, WS_EX_APPWINDOW included when the window is already on the screen (issue #53). */
+static void place_backdrop()
+{
+    if (!backdrop || !backdrop_on) return;
+    if (IsIconic(game)) { ShowWindow(backdrop, SW_HIDE); return; }
+    SetWindowPos(backdrop, game, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW);
+}
+
 /* Borderless fullscreen. The game image keeps its 16:9 shape: when the monitor is wider, the game window is centred
- * and a black window behind it (its owner) fills the rest of the monitor. */
+ * and a black window behind it fills the rest of the monitor. */
 static void set_fullscreen(bool on)
 {
     static WINDOWPLACEMENT previous = {sizeof(WINDOWPLACEMENT)};
@@ -490,20 +501,20 @@ static void set_fullscreen(bool on)
                 wc.hInstance = GetModuleHandleW(nullptr);
                 wc.lpszClassName = L"d2_letterbox";
                 RegisterClassExW(&wc);
-                backdrop = CreateWindowExW(WS_EX_TOOLWINDOW, L"d2_letterbox", L"", WS_POPUP, mx, my, mw, mh, nullptr, nullptr,
+                backdrop = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"d2_letterbox", L"", WS_POPUP, mx, my, mw, mh, nullptr, nullptr,
                                            GetModuleHandleW(nullptr), nullptr);
             }
             if (backdrop) {
                 SetWindowPos(backdrop, nullptr, mx, my, mw, mh, SWP_NOZORDER | SWP_NOACTIVATE);
-                ShowWindow(backdrop, SW_SHOWNOACTIVATE);
-                SetWindowLongPtrA(game, GWLP_HWNDPARENT, (LONG_PTR)backdrop); /* owned: always above the black window */
+                backdrop_on = true;
             }
         }
         SetWindowLongPtrA(game, GWL_STYLE, (previous_style & ~(LONG_PTR)WS_OVERLAPPEDWINDOW) | WS_VISIBLE);
         SetWindowPos(game, HWND_TOP, mx + (mw - gw) / 2, my + (mh - gh) / 2, gw, gh, SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+        place_backdrop();
     } else {
         SetWindowLongPtrA(game, GWL_STYLE, previous_style ? previous_style : (LONG_PTR)(WS_OVERLAPPEDWINDOW | WS_VISIBLE));
-        SetWindowLongPtrA(game, GWLP_HWNDPARENT, 0);
+        backdrop_on = false;
         if (backdrop) ShowWindow(backdrop, SW_HIDE);
         SetWindowPlacement(game, &previous);
         SetWindowPos(game, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
@@ -2234,6 +2245,9 @@ static LRESULT CALLBACK game_hook(HWND h, UINT m, WPARAM w, LPARAM l)
     switch (m) {
     case WM_MOVE: case WM_SIZE:
         fps_place(false);
+        break;
+    case WM_WINDOWPOSCHANGED: /* brought forward, minimised or restored */
+        place_backdrop();
         break;
     case WM_KEYDOWN:
         for (int i = 0; i < kPadKeys; i++) if ((int)w == cfg.keys[i]) use_device(DEV_KEYS);

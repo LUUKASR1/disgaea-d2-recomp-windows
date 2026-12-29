@@ -157,6 +157,7 @@
 !/docs/compare.html
 !/windows/
 /windows/*
+!/windows/host/
 !/windows/*.py
 !/windows/*.bat
 !/windows/perfil.json

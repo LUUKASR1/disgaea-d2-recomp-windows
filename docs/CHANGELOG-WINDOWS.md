@@ -1,3 +1,16 @@
+# 1.0.73 — Pacote sem PyInstaller, tela cheia na barra de tarefas
+
+- tools/package_folder.py e windows/host: o launcher é uma pasta comum. DisgaeaD2Launcher.exe é o WinMain.c do pythonw.exe mais o caminho de _internal/start.py; python312.dll e os .pyd são os arquivos assinados do python.org; a biblioteca padrão, os pacotes e os scripts ficam em _internal. O executável feito pelo PyInstaller, sozinho, levava 10 de 70 no VirusTotal (1.0.68).
+- O executável novo ainda não tem assinatura. A Microsoft marca Wacatac!ml em algumas compilações do mesmo código e em outras não: é palpite sobre programa novo e sem assinatura. Trata-se com aviso de falso positivo e assinatura, não com outra compilação. Compilado com /Brepro e sem número de versão: o arquivo só muda quando o código dele muda.
+- Todos os arquivos do pacote têm a mesma data antiga (2020). O ZIP e o Inno Setup guardam a hora da máquina do GitHub (UTC) sem fuso; no Brasil, por algumas horas, os arquivos ficavam no futuro e o Ninja reconfigurava o jogo sem parar.
+- O arquivo único DisgaeaD2Launcher.exe deixa de ser publicado; ficam o ZIP e o instalador.
+- official-release-eu-preview.yml: antes de publicar, confere a assinatura do Python e pergunta ao VirusTotal (tools/virustotal_check.py, segredo VT_API_KEY) sobre ZIP, instalador e executável. Falha se um antivírus grande marcar, ou mais de um pequeno. O Defender do runner fica sem a nuvem e não pega nem os arquivos que o VirusTotal marcou: não serve de prova.
+- port/d2_d3d12_options.inc: fora de 16:9, a tela cheia usava uma janela preta como dona do jogo, e o Windows tira da barra de tarefas toda janela com dona (#53). WS_EX_APPWINDOW não bastou num Windows 11 de verdade. Agora a janela preta não é dona: ela segue o jogo por trás (WM_WINDOWPOSCHANGED).
+- windows/display_settings.py: se o jogo já abriu em tela cheia, o launcher não aplica mais o tamanho de janela por cima; ficava uma janela sem bordas no meio da tela.
+
+- Android 1.0.5 (código 33): FSR em dois passos (o EASU era refeito 5 vezes por pixel), dois quadros em voo, quadro atrasado sem esperar um ciclo a mais, imagem com a proporção certa fora de 16:9, env.txt sem uso, Modo Diagnóstico e teste comparativo. Detalhes e medições em docs/AUDITORIA-ANDROID-1.0.5.md.
+- tools/virustotal_check.py pede uma análise nova quando a última tem mais de 6 horas: o veredito de um arquivo muda quando o fabricante corrige.
+
 # 1.0.72 — O som não para mais no meio do jogo
 
 - port/src/d2_mixer_wait.cpp: o misturador da Sony (libmixer) entrega o trabalho a duas threads, _sys_mixerSurBusReq e _sys_MixerChStripMain, que esperam numa condição sem conferir nada antes. Se uma delas é interrompida entre avisar que terminou e voltar a esperar, o próximo sinal se perde e as duas partes esperam uma pela outra para sempre: o som inteiro para. Com o misturador preso, cada som novo ainda faz a thread do jogo dormir até 64 vezes 100 µs. Agora os sinais são contados, e só essas duas threads conferem a conta antes de esperar: nenhum se perde e nenhum vale duas vezes. Vale para Windows e Android.

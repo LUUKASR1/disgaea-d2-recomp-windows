@@ -24,6 +24,8 @@
 #include "d2_split_bridge.h"
 #endif
 
+#include "d2_android_options.h"
+
 int d2_game_main(int argc, char** argv);   /* port/main.cpp's main() */
 extern "C" int vm_inline_ok;
 extern "C" int vm_inline_st_ok;
@@ -46,72 +48,81 @@ extern "C" __attribute__((visibility("default"))) int d2_core_save_lock(void) { 
 extern "C" __attribute__((visibility("default"))) void d2_core_save_unlock(void) { d2_save_host_unlock(); }
 
 
-/* Preview diagnostic: every 5 s, the busiest threads of the process (CPU % of one core, which core they last ran on)
- * and the current frequency of each CPU core. Shows whether one thread (the game's PPU thread, the renderer...) is the
- * bottleneck or everything is waiting. */
-static void thread_report() {
-    const long hz = sysconf(_SC_CLK_TCK);
-    std::map<int, unsigned long long> last;
-    auto last_t = std::chrono::steady_clock::now();
-    for (;;) {
-        std::this_thread::sleep_for(std::chrono::seconds(5));
-        const auto now = std::chrono::steady_clock::now();
-        const double elapsed = std::chrono::duration<double>(now - last_t).count();
-        last_t = now;
-        struct Row { double pct; int tid; std::string name; int core; };
-        std::vector<Row> rows;
-        double total = 0;
-        if (DIR* d = opendir("/proc/self/task")) {
-            while (dirent* e = readdir(d)) {
-                const int tid = std::atoi(e->d_name);
-                if (tid <= 0) continue;
-                char path[64];
-                std::snprintf(path, sizeof path, "/proc/self/task/%d/stat", tid);
-                FILE* f = std::fopen(path, "r");
-                if (!f) continue;
-                char buf[1024] = {};
-                const size_t n = std::fread(buf, 1, sizeof buf - 1, f);
-                std::fclose(f);
-                buf[n] = 0;
-                char* open = std::strchr(buf, '(');
-                char* close = std::strrchr(buf, ')');
-                if (!open || !close || close < open) continue;
-                std::string name(open + 1, close);
-                // After ") ": state is field 3; utime = field 14, stime = field 15, processor = field 39.
-                unsigned long long ut = 0, st = 0;
-                int core = -1;
-                char* p = close + 2;
-                int field = 3;
-                for (char* tok = std::strtok(p, " "); tok; tok = std::strtok(nullptr, " "), field++) {
-                    if (field == 14) ut = std::strtoull(tok, nullptr, 10);
-                    else if (field == 15) st = std::strtoull(tok, nullptr, 10);
-                    else if (field == 39) { core = std::atoi(tok); break; }
-                }
-                const unsigned long long ticks = ut + st;
-                const auto it = last.find(tid);
-                const double pct = (it == last.end() || elapsed <= 0) ? 0.0
-                                   : 100.0 * double(ticks - it->second) / double(hz) / elapsed;
-                last[tid] = ticks;
-                total += pct;
-                if (pct >= 3.0) rows.push_back({pct, tid, name, core});
+/* Diagnostic mode: the busiest threads of the process since the last call (CPU % of one core, which core they last ran
+ * on) and the current frequency of each CPU core. Shows whether one thread (the game's PPU thread, the renderer...) is
+ * the bottleneck or everything is waiting. Called from the render thread only. */
+void d2_android_thread_report(char* out, size_t cap) {
+    static const long hz = sysconf(_SC_CLK_TCK);
+    static std::map<int, unsigned long long> last;
+    static auto last_t = std::chrono::steady_clock::now();
+    const auto now = std::chrono::steady_clock::now();
+    const double elapsed = std::chrono::duration<double>(now - last_t).count();
+    last_t = now;
+    struct Row { double pct; int tid; std::string name; int core; };
+    std::vector<Row> rows;
+    double total = 0;
+    if (DIR* d = opendir("/proc/self/task")) {
+        while (dirent* e = readdir(d)) {
+            const int tid = std::atoi(e->d_name);
+            if (tid <= 0) continue;
+            char path[64];
+            std::snprintf(path, sizeof path, "/proc/self/task/%d/stat", tid);
+            FILE* f = std::fopen(path, "r");
+            if (!f) continue;
+            char buf[1024] = {};
+            const size_t n = std::fread(buf, 1, sizeof buf - 1, f);
+            std::fclose(f);
+            buf[n] = 0;
+            char* open = std::strchr(buf, '(');
+            char* close = std::strrchr(buf, ')');
+            if (!open || !close || close < open) continue;
+            std::string name(open + 1, close);
+            // After ") ": state is field 3; utime = field 14, stime = field 15, processor = field 39.
+            unsigned long long ut = 0, st = 0;
+            int core = -1;
+            char* save = nullptr;
+            int field = 3;
+            for (char* tok = strtok_r(close + 2, " ", &save); tok; tok = strtok_r(nullptr, " ", &save), field++) {
+                if (field == 14) ut = std::strtoull(tok, nullptr, 10);
+                else if (field == 15) st = std::strtoull(tok, nullptr, 10);
+                else if (field == 39) { core = std::atoi(tok); break; }
             }
-            closedir(d);
+            const unsigned long long ticks = ut + st;
+            const auto it = last.find(tid);
+            const double pct = (it == last.end() || elapsed <= 0) ? 0.0
+                               : 100.0 * double(ticks - it->second) / double(hz) / elapsed;
+            last[tid] = ticks;
+            total += pct;
+            if (pct >= 3.0) rows.push_back({pct, tid, name, core});
         }
-        std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.pct > b.pct; });
-        std::fprintf(stderr, "[threads] 5s: process %.0f%% of one core |", total);
-        for (size_t i = 0; i < rows.size() && i < 8; i++)
-            std::fprintf(stderr, " %s(%d)=%.0f%%@cpu%d", rows[i].name.c_str(), rows[i].tid, rows[i].pct, rows[i].core);
-        std::fprintf(stderr, "\n[cpufreq] MHz:");
-        for (int c = 0; c < 8; c++) {
-            char path[96];
-            std::snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_cur_freq", c);
-            if (FILE* f = std::fopen(path, "r")) {
-                long khz = 0;
-                if (std::fscanf(f, "%ld", &khz) == 1) std::fprintf(stderr, " %d:%ld", c, khz / 1000);
-                std::fclose(f);
-            }
+        closedir(d);
+    }
+    std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.pct > b.pct; });
+    size_t at = 0;
+    auto put = [&](const char* fmt, auto... v) {
+        if (at + 1 >= cap) return;
+        const int n = std::snprintf(out + at, cap - at, fmt, v...);
+        if (n > 0) at = std::min(cap - 1, at + size_t(n));
+    };
+    put("process=%.0f%%", total);
+    for (size_t i = 0; i < rows.size() && i < 6; i++) {
+        // Core it last ran on / cores it may use (bit mask).
+        cpu_set_t may;
+        CPU_ZERO(&may);
+        unsigned mask = 0;
+        if (sched_getaffinity(rows[i].tid, sizeof may, &may) == 0)
+            for (int c = 0; c < 32; c++) if (CPU_ISSET(c, &may)) mask |= 1u << c;
+        put(" %s(%d)=%.0f%%@cpu%d/%x", rows[i].name.c_str(), rows[i].tid, rows[i].pct, rows[i].core, mask);
+    }
+    put("%s", " | MHz");
+    for (int c = 0; c < 10; c++) {
+        char path[96];
+        std::snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_cur_freq", c);
+        if (FILE* f = std::fopen(path, "r")) {
+            long khz = 0;
+            if (std::fscanf(f, "%ld", &khz) == 1) put(" %ld", khz / 1000);
+            std::fclose(f);
         }
-        std::fprintf(stderr, "\n");
     }
 }
 
@@ -344,10 +355,13 @@ int d2_core_run(const char* eboot_path, const char* vfs_root, const char* log_pa
         if (chdir(base.c_str()) != 0) perror("chdir");
     }
 
-    /* Quiet defaults on Android for low overhead (Disgaea 3 style); diagnostics stay opt-in via env.txt or D2_ANDROID_DIAG=1. */
+    /* Quiet defaults for low overhead. The app passes its own settings directly (process environment + d2_android.cfg);
+     * env.txt, which it used to rewrite on every start, is no longer read. With the diagnostic mode on, a debug.txt placed
+     * next to the log by hand may add NAME=value lines for deeper traces (D2_PROFILE=1, D2_VULKAN_PACE_LOG=1...). */
     setenv("RECOMP_LOG", "0", 0);
     setenv("RECOMP_HITCH_LOG", "0", 0);
-    load_env_file("env.txt");
+    const bool diag = cfg_flag_enabled("d2_android.cfg", "diag", false);
+    if (diag) load_env_file("debug.txt");
 
     /* Enable lifted PPU inline load/store fast-paths (ppu_recomp.h's PPU_MM_SNAP / vm_*_mm).
      * ppu_loader.cpp's static VmInlineInit runs at dlopen() time before env.txt is loaded and
@@ -373,25 +387,25 @@ int d2_core_run(const char* eboot_path, const char* vfs_root, const char* log_pa
      * Automatically saves/restores caller FPCR around spu_run_with_halt. Opt-out via SPU_FLOAT_RZ=0. */
     setenv("SPU_FLOAT_RZ", "1", 0);
 
-    /* Auto-load PT-BR translation overlay & menu writes when present next to the app files. */
+    /* PT-BR translation (overlay and menu texts) when it is next to the app files and the player wants it. */
     struct stat st{};
-    if (!std::getenv("D2_MENU_TEXT")) {
+    const bool translated = cfg_flag_enabled("d2_android.cfg", "gametext", true);
+    if (translated && !std::getenv("D2_MENU_TEXT")) {
         if (stat("traducao/menu.bin", &st) == 0 && S_ISREG(st.st_mode))
             setenv("D2_MENU_TEXT", (base + "/traducao/menu.bin").c_str(), 0);
         else if (stat("traducao/menu_pt.bin/menu.bin", &st) == 0 && S_ISREG(st.st_mode))
             setenv("D2_MENU_TEXT", (base + "/traducao/menu_pt.bin/menu.bin").c_str(), 0);
     }
-    if (!std::getenv("PS3_DISC_OVERLAY") && stat("traducao/overlay", &st) == 0)
+    if (translated && stat("traducao/overlay", &st) == 0) {
         setenv("PS3_DISC_OVERLAY", (base + "/traducao/overlay").c_str(), 0);
-
-    const bool diag = std::getenv("D2_ANDROID_DIAG") != nullptr;
-    if (diag) {
-        setenv("AUDIO_RATE", "1", 0);
-        setenv("AUDIO_PEAK", "1", 0);
+        /* The game's disc cache keeps copies of what it read: the translated files need a cache of their own. */
+        mkdir((base + "/traducao/overlay/cache").c_str(), 0775);
+        setenv("PS3_HDD1_ROOT", (base + "/traducao/overlay/cache").c_str(), 0);
     }
+
+    if (diag) setenv("AUDIO_RATE", "1", 0);
     if (std::getenv("D2_CPU_PIN")) pin_to_fast_cores();
-    if (diag || std::getenv("D2_THREAD_REPORT")) std::thread(thread_report).detach();
-    if (diag || std::getenv("D2_PROFILE")) std::thread(profiler_thread).detach();
+    if (std::getenv("D2_PROFILE")) std::thread(profiler_thread).detach();
     __android_log_print(ANDROID_LOG_INFO, "d2core", "starting: eboot=%s vfs=%s", eboot_path ? eboot_path : "(null)",
                         vfs_root ? vfs_root : "(null)");
     char program[] = "d2core";
