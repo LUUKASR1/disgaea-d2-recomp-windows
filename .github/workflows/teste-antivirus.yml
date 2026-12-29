@@ -1,0 +1,54 @@
+name: teste antivirus
+on:
+  push:
+    branches: ['teste/antivirus']
+permissions: {contents: read, actions: read}
+jobs:
+  defender:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Build the variants
+        shell: cmd
+        working-directory: av
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          mkdir out
+          rc /nologo v.rc & rc /nologo noicon.rc & rc /nologo icononly.rc
+          set PY=%pythonLocation%
+          cl /nologo /O2 /MD pyw.c v.res /Feout\B-pythonw-md.exe /link /SUBSYSTEM:WINDOWS /LIBPATH:"%PY%\libs" python312.lib user32.lib
+          cl /nologo /O2 /MD pyw.c v.res /Feout\C-pythonw-md-manifest.exe /link /SUBSYSTEM:WINDOWS /MANIFEST:EMBED /MANIFESTINPUT:host.manifest /LIBPATH:"%PY%\libs" python312.lib user32.lib
+          cl /nologo /O2 /MT pyw.c v.res /Feout\D-pythonw-mt.exe /link /SUBSYSTEM:WINDOWS /LIBPATH:"%PY%\libs" python312.lib user32.lib
+          cl /nologo /O2 /MD pyw.c noicon.res /Feout\E-pythonw-noicon.exe /link /SUBSYSTEM:WINDOWS /LIBPATH:"%PY%\libs" python312.lib user32.lib
+          cl /nologo /O2 /MD pyw.c icononly.res /Feout\F-pythonw-icononly.exe /link /SUBSYSTEM:WINDOWS /LIBPATH:"%PY%\libs" python312.lib user32.lib
+          cl /nologo /O2 /MD /DUNICODE /D_UNICODE /DPYTHON_DLL=L\"python312.dll\" host.c v.res /Feout\G-loader-md.exe /link /SUBSYSTEM:WINDOWS user32.lib shell32.lib
+          cl /nologo /O2 /MT /DUNICODE /D_UNICODE /DPYTHON_DLL=L\"python312.dll\" host.c v.res /Feout\H-loader-mt.exe /link /SUBSYSTEM:WINDOWS user32.lib shell32.lib
+          dir out
+      - name: Controls
+        shell: bash
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          gh run download 52495250282 -R "$GITHUB_REPOSITORY" -n DisgaeaD2-1.0.73-Official-Verified-Assets -D ctl
+          python -c "import zipfile,glob; z=zipfile.ZipFile(glob.glob('ctl/*.zip')[0]); open('av/out/A-flagged-on-virustotal.exe','wb').write(z.read('DisgaeaD2Launcher.exe'))"
+          cp ctl/*Setup*.exe av/out/S73-setup.exe
+          curl -sSL -o av/out/S72-setup-flagged.exe https://github.com/$GITHUB_REPOSITORY/releases/download/v1.0.72/DisgaeaD2Launcher-Setup-Windows-x64.exe
+          sha256sum av/out/*
+      - name: Defender with the cloud
+        shell: pwsh
+        run: |
+          Set-MpPreference -MAPSReporting Advanced -SubmitSamplesConsent SendSafeSamples -CloudBlockLevel HighPlus -CloudExtendedTimeout 50 -DisableBlockAtFirstSeen $false -DisableRealtimeMonitoring $false -DisableIOAVProtection $false
+          Remove-MpPreference -ExclusionPath (Get-MpPreference).ExclusionPath -ErrorAction SilentlyContinue
+          Get-MpPreference | Format-List MAPSReporting, CloudBlockLevel, DisableRealtimeMonitoring, ExclusionPath
+          Get-MpComputerStatus | Format-List RealTimeProtectionEnabled, AntivirusSignatureVersion, AMRunningMode
+          $mp = Get-ChildItem "$env:ProgramData/Microsoft/Windows Defender/Platform/*/MpCmdRun.exe", "$env:ProgramFiles/Windows Defender/MpCmdRun.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+          & $mp.FullName -ValidateMapsConnection
+          foreach ($file in Get-ChildItem av/out) {
+            $text = & $mp.FullName -Scan -ScanType 3 -File $file.FullName -DisableRemediation | Out-String
+            "{0,-34} exit {1}  {2}" -f $file.Name, $LASTEXITCODE, ($text -split "`n" | Select-String 'Threat  ' | Out-String).Trim()
+          }
+          exit 0
+      - uses: actions/upload-artifact@v4
+        with: {name: variantes, path: av/out/}
