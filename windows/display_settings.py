@@ -190,7 +190,12 @@ def apply_window(hwnd, settings):
     user.AdjustWindowRectEx.restype = w.BOOL
     user.SetWindowPos.argtypes = [w.HWND, w.HWND, c.c_int, c.c_int, c.c_int, c.c_int, w.UINT]
     user.SetWindowPos.restype = w.BOOL
+    user.SendMessageTimeoutW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, c.POINTER(c.c_size_t)]
+    user.SendMessageTimeoutW.restype = w.LPARAM
     settings = validate_settings(settings)
+    # The window exists a moment before the game puts it in full screen, and only then does it answer messages. Without this
+    # wait the title bar was still there when it was read below, and the resize arrived after the game's full screen.
+    user.SendMessageTimeoutW(hwnd, 0, 0, 0, 0, 15000, c.byref(c.c_size_t()))   # WM_NULL
     # Match the game's DPI context for monitor coordinates and client sizing.
     user.GetWindowDpiAwarenessContext.argtypes = [w.HWND]
     user.GetWindowDpiAwarenessContext.restype = w.HANDLE
