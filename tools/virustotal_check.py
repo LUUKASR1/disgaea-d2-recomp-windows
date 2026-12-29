@@ -17,6 +17,7 @@ import uuid
 API = 'https://www.virustotal.com/api/v3/'
 KEY = os.environ.get('VT_API_KEY', '').strip()
 ALLOWED = 1
+FRESH = 6 * 3600   # seconds
 LARGE = {'Microsoft', 'Kaspersky', 'BitDefender', 'ESET-NOD32', 'Avast', 'AVG', 'Symantec', 'McAfee', 'McAfeeD', 'Sophos',
          'TrendMicro', 'TrendMicro-HouseCall', 'Malwarebytes', 'Avira', 'F-Secure', 'GData', 'Emsisoft', 'CrowdStrike', 'SentinelOne'}
 
@@ -36,6 +37,20 @@ def ask(path, data=None, kind=None):
             time.sleep(wait)
 
 
+def refresh(known):
+    """The verdict of a file changes as the engines are corrected: ask for a new analysis when the last one is old."""
+    attributes = known['data']['attributes']
+    if time.time() - attributes.get('last_analysis_date', 0) < FRESH:
+        return known
+    identity = 'files/' + attributes['sha256']
+    analysis = ask(identity + '/analyse', b'')['data']['id']
+    for _ in range(60):
+        time.sleep(30)
+        if ask('analyses/' + analysis)['data']['attributes']['status'] == 'completed':
+            return ask(identity)
+    return known
+
+
 def scan(file):
     data = Path(file).read_bytes()
     digest = hashlib.sha256(data).hexdigest()
@@ -45,6 +60,8 @@ def scan(file):
         body = (('--%s\r\nContent-Disposition: form-data; name="file"; filename="%s"\r\nContent-Type: application/octet-stream\r\n\r\n'
                  % (boundary, Path(file).name)).encode() + data + ('\r\n--%s--\r\n' % boundary).encode())
         ask(ask('files/upload_url')['data'], body, 'multipart/form-data; boundary=' + boundary)
+    else:
+        known = refresh(known)
     for _ in range(60):
         known = known or ask('files/' + digest)
         attributes = known['data']['attributes'] if known else {}

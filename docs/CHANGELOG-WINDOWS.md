@@ -8,6 +8,9 @@
 - port/d2_d3d12_options.inc: fora de 16:9, a tela cheia usava uma janela preta como dona do jogo, e o Windows tira da barra de tarefas toda janela com dona (#53). WS_EX_APPWINDOW não bastou num Windows 11 de verdade. Agora a janela preta não é dona: ela segue o jogo por trás (WM_WINDOWPOSCHANGED).
 - windows/display_settings.py: se o jogo já abriu em tela cheia, o launcher não aplica mais o tamanho de janela por cima; ficava uma janela sem bordas no meio da tela.
 
+- Android 1.0.5 (código 33): FSR em dois passos (o EASU era refeito 5 vezes por pixel), dois quadros em voo, quadro atrasado sem esperar um ciclo a mais, imagem com a proporção certa fora de 16:9, env.txt sem uso, Modo Diagnóstico e teste comparativo. Detalhes e medições em docs/AUDITORIA-ANDROID-1.0.5.md.
+- tools/virustotal_check.py pede uma análise nova quando a última tem mais de 6 horas: o veredito de um arquivo muda quando o fabricante corrige.
+
 # 1.0.72 — O som não para mais no meio do jogo
 
 - port/src/d2_mixer_wait.cpp: o misturador da Sony (libmixer) entrega o trabalho a duas threads, _sys_mixerSurBusReq e _sys_MixerChStripMain, que esperam numa condição sem conferir nada antes. Se uma delas é interrompida entre avisar que terminou e voltar a esperar, o próximo sinal se perde e as duas partes esperam uma pela outra para sempre: o som inteiro para. Com o misturador preso, cada som novo ainda faz a thread do jogo dormir até 64 vezes 100 µs. Agora os sinais são contados, e só essas duas threads conferem a conta antes de esperar: nenhum se perde e nenhum vale duas vezes. Vale para Windows e Android.
