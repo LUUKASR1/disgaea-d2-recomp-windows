@@ -358,6 +358,7 @@ if(ANDROID AND D2_ANDROID_RUNTIME_ONLY)
         stubs.cpp
         src/d2_psn.cpp
         src/d2_trophy_lock.cpp
+        src/d2_mixer_wait.cpp
         src/d2_trophy_list.cpp
         src/d2_shader_trace.cpp
         src/d2_draw_trace.cpp
@@ -373,6 +374,7 @@ else()
         stubs.cpp
         src/d2_psn.cpp
         src/d2_trophy_lock.cpp
+        src/d2_mixer_wait.cpp
         src/d2_trophy_list.cpp
         src/d2_movie.cpp
         src/d2_shader_trace.cpp

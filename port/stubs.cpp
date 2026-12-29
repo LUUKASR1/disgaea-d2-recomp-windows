@@ -32,6 +32,7 @@ extern "C" void d2_register_audio(void);
 extern "C" void d2_register_debug_warp(void);
 extern "C" void d2_register_cheats(void);
 extern "C" void d2_register_trophy_lock(void);
+extern "C" void d2_register_mixer_wait(void);
 extern "C" void d2_menu_text_load(void);
 #ifdef _WIN32
 extern "C" void d2_companion_start(void);
@@ -50,6 +51,7 @@ extern "C" void ps3_load_prx_modules(void)
     d2_register_psn_offline();
     d2_dyn_register_game_hooks();
     d2_register_trophy_lock();
+    d2_register_mixer_wait();
     d2_menu_text_load();
 #else
 #if D2_GAME_VERSION == 130
@@ -73,6 +75,7 @@ extern "C" void ps3_load_prx_modules(void)
     d2_register_debug_warp();
     d2_register_cheats();
     d2_register_trophy_lock();
+    d2_register_mixer_wait();
     d2_menu_text_load();     // the image is loaded, the guest has not started
 #ifdef _WIN32
     d2_companion_start();   // pipe for the launcher's cheats window and trophy pop-up

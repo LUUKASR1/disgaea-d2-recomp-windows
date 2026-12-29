@@ -1,6 +1,29 @@
 {
   "versoes": [
     {
+      "versao": "1.0.4",
+      "codigo": 32,
+      "data": "2026-12-28",
+      "notas": {
+        "en": [
+          "Fixed: on busy or slower devices the game could lose all of its sound for the rest of the session, usually during a battle, and get slower at the same time.",
+          "The game you already built keeps working: no need to build it again."
+        ],
+        "pt-BR": [
+          "Corrigido: em aparelhos mais lentos ou ocupados, o jogo podia perder todo o som até ser fechado, quase sempre numa batalha, e ficar mais lento ao mesmo tempo.",
+          "O jogo que você já montou continua valendo: não precisa montar de novo."
+        ],
+        "es": [
+          "Corregido: en dispositivos más lentos u ocupados, el juego podía perder todo el sonido hasta cerrarlo, casi siempre en una batalla, y volverse más lento a la vez.",
+          "El juego que ya montaste sigue sirviendo."
+        ],
+        "ja": [
+          "修正：負荷の高い端末で、戦闘中などにゲームの音がすべて止まり、同時に動作が遅くなることがありました。",
+          "構築済みのゲームはそのまま使えます。"
+        ]
+      }
+    },
+    {
       "versao": "1.0.3",
       "codigo": 31,
       "data": "2026-12-28",
