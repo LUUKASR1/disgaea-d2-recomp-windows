@@ -90,9 +90,11 @@ int64_t mixer_cond_create(ppu_context* ctx)   // a reused id must not inherit an
 }
 }  // namespace
 
+/* Call after lv2_init_syscalls(), which fills the whole table. */
 extern "C" void d2_register_mixer_wait(void)
 {
     lv2_syscall_register(&g_lv2_syscalls, SYS_COND_CREATE, mixer_cond_create);
     lv2_syscall_register(&g_lv2_syscalls, SYS_COND_WAIT, mixer_cond_wait);
     lv2_syscall_register(&g_lv2_syscalls, SYS_COND_SIGNAL, mixer_cond_signal);
+    std::fprintf(stderr, "[D2 audio] mixer hand-over guard on\n");
 }
