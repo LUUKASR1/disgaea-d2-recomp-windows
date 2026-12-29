@@ -14,7 +14,7 @@ App **1.0.5** (código 33). Instale por cima: o jogo, o save e o programa já mo
 
 - **Bem mais rápido no celular:** o modo de imagem HD fazia cinco vezes mais trabalho que o necessário, e o processador e a placa gráfica esperavam um pelo outro. Num POCO X6 Pro, o Hall foi de 24 para cerca de 59 FPS.
 - **Menos engasgos:** um quadro atrasado não espera mais uma atualização extra da tela.
-- **Proporção certa da imagem** em telas que não são 16:9, com toque no lugar certo.
+- **Proporção certa da imagem** em telas que não são 16:9.
 - **O arquivo `env.txt` não é mais usado.** O app apaga o que ficou da versão anterior.
 - **Modo Diagnóstico** (aba Sistema): grava no log um relatório de desempenho. Com ele ligado, **Testar Desempenho** compara cinco ajustes em 3 minutos.
 
@@ -31,7 +31,7 @@ App **1.0.5** (código 33). Instale por cima: o jogo, o save e o programa já mo
 
 ## O que foi testado
 
-- **Android:** no RG477M, a instalação por cima da 1.0.4 manteve os saves, e o jogo ficou em 60 FPS no Hall por cerca de 3 minutos, sem reiniciar o aparelho. A batalha foi testada só no POCO X6 Pro, com versões de teste anteriores, e teve quedas curtas para 50 a 57 FPS. O app final muda em relação ao testado no RG477M apenas no texto das novidades. Não testamos em aparelhos com Mali-G615 MC2.
+- **Android:** no RG477M, a instalação por cima da 1.0.4 manteve os saves, e o jogo ficou em 60 FPS no Hall por cerca de 3 minutos, sem reiniciar o aparelho. A batalha foi testada só no POCO X6 Pro, com versões de teste anteriores, e teve quedas curtas para 50 a 57 FPS. O app final muda em relação ao testado no RG477M apenas no texto das novidades. A posição do toque em telas que não são 16:9 ainda não foi conferida num aparelho. Não testamos em aparelhos com Mali-G615 MC2.
 - **Windows:** num PC com Windows 11, o jogo compilou, abriu em tela cheia e em janela, trocou com Alt+Tab e ficou perto de 60 FPS no Hall. Não testamos batalha nem som nesta versão.
 
 # Disgaea D2 Recomp 1.0.73 — Windows and Android
@@ -50,7 +50,7 @@ App **1.0.5** (code 33). Install it over the old one: your game, your save and t
 
 - **Much faster on phones:** the HD image mode did five times more work than needed, and the processor and the graphics chip waited for each other. On a POCO X6 Pro, the hall went from 24 to about 59 FPS.
 - **Less stutter:** a late frame no longer waits for an extra screen refresh.
-- **Correct picture shape** on displays that are not 16:9, with touch in the right place.
+- **Correct picture shape** on displays that are not 16:9.
 - **The `env.txt` file is no longer used.** The app deletes the one left by the previous version.
 - **Diagnostic Mode** (System tab): writes a performance report to the log. With it on, **Performance Test** compares five setups in 3 minutes.
 
@@ -67,5 +67,5 @@ App **1.0.5** (code 33). Install it over the old one: your game, your save and t
 
 ## What was tested
 
-- **Android:** on the RG477M, installing over 1.0.4 kept the saves, and the game held 60 FPS in the hall for about 3 minutes without restarting the device. Battle was tested only on the POCO X6 Pro, with earlier test builds, and had short drops to 50 to 57 FPS. The final app differs from the one tested on the RG477M only in the news text. Not tested on devices with a Mali-G615 MC2.
+- **Android:** on the RG477M, installing over 1.0.4 kept the saves, and the game held 60 FPS in the hall for about 3 minutes without restarting the device. Battle was tested only on the POCO X6 Pro, with earlier test builds, and had short drops to 50 to 57 FPS. The final app differs from the one tested on the RG477M only in the news text. The touch position on displays that are not 16:9 has not been checked on a device yet. Not tested on devices with a Mali-G615 MC2.
 - **Windows:** on a Windows 11 PC, the game compiled, opened in full screen and in a window, switched with Alt+Tab and stayed near 60 FPS in the hall. Battle and sound were not tested in this version.
