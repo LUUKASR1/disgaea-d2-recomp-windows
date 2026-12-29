@@ -42,6 +42,18 @@ def _applies(marker):
     return Marker(marker.strip()).evaluate({'extra': ''})
 
 
+def visual_studio():
+    """The environment of the newest Visual C++ (x64), whatever its version: CMake's own generators know only some."""
+    vswhere = Path(os.environ['ProgramFiles(x86)']) / 'Microsoft Visual Studio/Installer/vswhere.exe'
+    where = subprocess.check_output([str(vswhere), '-latest', '-products', '*', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+                                     '-property', 'installationPath'], text=True).strip()
+    script = Path(where) / 'VC/Auxiliary/Build/vcvars64.bat'
+    listing = subprocess.check_output('call "%s" >nul && set' % script, shell=True, text=True, errors='replace')
+    values = dict(line.split('=', 1) for line in listing.splitlines() if '=' in line)
+    values['PATH'] = values.pop('Path', values.get('PATH', ''))
+    return values
+
+
 def compile_tree(directory):
     # Unchecked: the sources beside them never change, and nothing is written in the folder while it is used.
     if not compileall.compile_dir(directory, quiet=1, legacy=False, force=True, stripdir=str(directory.parent),
@@ -106,10 +118,13 @@ def build(root, staging, payload, vendor, release, name):
 
     build_directory = staging / 'host'
     numbers = ','.join(release.split('.') + ['0'])
-    subprocess.run(['cmake', '-S', str(root / 'windows/host'), '-B', str(build_directory), '-A', 'x64', '-DPYTHON_DLL=' + dll,
-                    '-DRELEASE=' + release, '-DNUMBERS=' + numbers, '-DICON=' + (root / 'windows/assets/launcher.ico').as_posix()], check=True)
-    subprocess.run(['cmake', '--build', str(build_directory), '--config', 'Release'], check=True)
-    shutil.copy2(build_directory / 'Release/DisgaeaD2Launcher.exe', out / (name + '.exe'))
+    configure = ['cmake', '-S', str(root / 'windows/host'), '-B', str(build_directory), '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
+                 '-DCMAKE_C_COMPILER=cl', '-DPYTHON_DLL=' + dll, '-DRELEASE=' + release, '-DNUMBERS=' + numbers,
+                 '-DICON=' + (root / 'windows/assets/launcher.ico').as_posix()]
+    environment = visual_studio()
+    for command in (configure, ['cmake', '--build', str(build_directory)]):
+        subprocess.run([shutil.which(command[0], path=environment['PATH']), *command[1:]], env=environment, check=True)
+    shutil.copy2(build_directory / 'DisgaeaD2Launcher.exe', out / (name + '.exe'))
     print('Bundled packages:', json.dumps(listed))
     print('Host executable:', os.path.getsize(out / (name + '.exe')), 'bytes')
     return out
