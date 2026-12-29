@@ -1,45 +1,26 @@
-/* DisgaeaD2Launcher.exe: starts the launcher with the Python that ships in the _internal folder.
+/* DisgaeaD2Launcher.exe: Python's own pythonw.exe (PC/WinMain.c) that always starts _internal\start.py.
  *
- * It carries no payload and unpacks nothing: it loads the official, signed python312.dll and hands it
- * _internal\start.py followed by the arguments it received. The launcher uses the same file as its Python interpreter
- * for the build scripts (see worker_mode() in windows/launcher.py). */
+ * It carries no payload and unpacks nothing; the launcher also uses it as its Python interpreter for the build scripts
+ * (see worker_mode() in windows/launcher.py).
+ *
+ * Keep it linked to python312.dll and to the shared C runtime. With a static runtime, or with the DLL loaded by hand,
+ * Microsoft's heuristics called the same code Trojan:Win32/Wacatac (2 of 74 engines on VirusTotal); like this, 0 of 74. */
 #include <windows.h>
-#include <shellapi.h>
+#include <stdlib.h>
 #include <wchar.h>
 
-typedef int (*py_main)(int, wchar_t **);
+__declspec(dllimport) int Py_Main(int argc, wchar_t **argv);
 
-static int fail(const wchar_t *what)
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, LPWSTR line, int show)
 {
-    wchar_t text[1024];
-    _snwprintf_s(text, 1024, _TRUNCATE, L"%s\n\nCopie a pasta inteira do launcher, com \"_internal\".\nCopy the whole launcher folder, including \"_internal\".", what);
-    MessageBoxW(NULL, text, L"Disgaea D2 Launcher", MB_ICONERROR);
-    return 1;
-}
-
-int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR line, int show)
-{
-    static wchar_t exe[32768], dll[32768], start[32768];
-    int count = 0;
+    static wchar_t script[32768];
+    wchar_t **args = calloc(__argc + 2, sizeof(wchar_t *)), *name;
     (void)instance; (void)previous; (void)line; (void)show;
-    if (!GetModuleFileNameW(NULL, exe, 32768)) return fail(L"GetModuleFileName");
-    wcscpy_s(start, 32768, exe);
-    wchar_t *name = wcsrchr(start, L'\\');
-    if (!name) return fail(exe);
+    if (!args || !GetModuleFileNameW(NULL, script, 32768) || (name = wcsrchr(script, L'\\')) == NULL) return 1;
+    args[0] = _wcsdup(script);
     name[1] = 0;
-    _snwprintf_s(dll, 32768, _TRUNCATE, L"%s_internal\\" PYTHON_DLL, start);
-    wcscat_s(start, 32768, L"_internal\\start.py");
-
-    HMODULE python = LoadLibraryExW(dll, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
-    py_main run = python ? (py_main)GetProcAddress(python, "Py_Main") : NULL;
-    if (!run) return fail(dll);
-
-    wchar_t **given = CommandLineToArgvW(GetCommandLineW(), &count);
-    if (!given) return fail(L"CommandLineToArgv");
-    wchar_t **args = (wchar_t **)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(wchar_t *) * (count + 2));
-    if (!args) return fail(L"HeapAlloc");
-    args[0] = exe;
-    args[1] = start;
-    for (int i = 1; i < count; i++) args[i + 1] = given[i];
-    return run(count + 1 > 2 ? count + 1 : 2, args);
+    wcscat_s(script, 32768, L"_internal\\start.py");
+    args[1] = script;
+    for (int i = 1; i < __argc; i++) args[i + 1] = __wargv[i];
+    return Py_Main(__argc + 1, args);
 }

@@ -87,7 +87,7 @@ header.write_bytes(data)
 if folder:
     sys.path.insert(0, str(root / 'tools'))
     from package_folder import build
-    print('Launcher ready:', build(root, staging, payload, vendor, release, package_name), '. No game executable was packaged.')
+    print('Launcher ready:', build(root, staging, payload, vendor, package_name), '. No game executable was packaged.')
     sys.exit(0)
 # Windows version resource: an executable with no company/product/description metadata is one of the signals that make
 # antivirus heuristics distrust a PyInstaller launcher.

@@ -60,8 +60,8 @@ jobs:
       - name: Python files keep the signature of the Python Software Foundation
         shell: pwsh
         run: |
-          foreach ($name in @('python312.dll', '_ssl.pyd', '_ctypes.pyd', '_tkinter.pyd')) {
-            $signature = Get-AuthenticodeSignature "dist/DisgaeaD2Launcher/_internal/$name"
+          foreach ($name in @('python312.dll', '_internal/_ssl.pyd', '_internal/_ctypes.pyd', '_internal/_tkinter.pyd')) {
+            $signature = Get-AuthenticodeSignature "dist/DisgaeaD2Launcher/$name"
             if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Python Software Foundation') { throw "$name : $($signature.Status) $($signature.SignerCertificate.Subject)" }
           }
       - name: Test frozen launcher, native preparation and portable compilation
@@ -106,7 +106,7 @@ jobs:
           assert data[:2] == b'MZ' and len(data) > 1_000_000
           shutil.copy2(setup, out / setup.name)
           package = Path('dist/DisgaeaD2Launcher')
-          assert (package / 'DisgaeaD2Launcher.exe').read_bytes()[:2] == b'MZ' and (package / '_internal/python312.dll').is_file()
+          assert (package / 'DisgaeaD2Launcher.exe').read_bytes()[:2] == b'MZ' and (package / 'python312.dll').is_file()
           with zipfile.ZipFile(out / f'DisgaeaD2Launcher-{release}-Windows-x64.zip', 'w', zipfile.ZIP_DEFLATED) as z:
               for source, name in [(p, p.relative_to(package).as_posix()) for p in sorted(package.rglob('*')) if p.is_file()] + [('recomplauncher.json', 'recomplauncher.json'), (f'docs/RELEASE-{release}.md', 'README.md'), ('LICENSE', 'LICENSE'), ('NOTICE.md', 'NOTICE.md'), ('THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.md')]:
                   z.write(source, name)

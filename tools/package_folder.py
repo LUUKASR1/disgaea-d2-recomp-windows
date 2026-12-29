@@ -61,7 +61,7 @@ def compile_tree(directory):
         raise RuntimeError('Could not compile ' + str(directory))
 
 
-def build(root, staging, payload, vendor, release, name):
+def build(root, staging, payload, vendor, name):
     base = Path(sys.base_prefix)
     digits = '%d%d' % sys.version_info[:2]
     dll = 'python' + digits + '.dll'
@@ -71,9 +71,10 @@ def build(root, staging, payload, vendor, release, name):
     inside = out / '_internal'
     inside.mkdir(parents=True)
 
-    # Python itself, untouched files of the python.org build.
-    for file in (dll, 'python3.dll', 'vcruntime140.dll', 'vcruntime140_1.dll', 'LICENSE.txt'):
-        shutil.copy2(base / file, inside / ('PYTHON-LICENSE.txt' if file == 'LICENSE.txt' else file))
+    # Python itself, untouched files of the python.org build. These DLLs sit next to the executable, which links to them.
+    for file in (dll, 'python3.dll', 'vcruntime140.dll', 'vcruntime140_1.dll'):
+        shutil.copy2(base / file, out / file)
+    shutil.copy2(base / 'LICENSE.txt', inside / 'PYTHON-LICENSE.txt')
     for file in (base / 'DLLs').iterdir():
         if file.is_file() and not SKIP_DLLS.match(file.name):
             shutil.copy2(file, inside / file.name)
@@ -93,7 +94,8 @@ def build(root, staging, payload, vendor, release, name):
             elif file.is_file():
                 archive.write(file, relative.as_posix())
     # Isolated: neither the registry nor another Python on the PC changes what the launcher imports.
-    (inside / ('python' + digits + '._pth')).write_text('python%s.zip\n.\nwindows\nsite-packages\n' % digits, encoding='utf-8')
+    (out / ('python' + digits + '._pth')).write_text(
+        ''.join('_internal\\%s\n' % part for part in ('python%s.zip' % digits, '.', 'windows', 'site-packages')), encoding='utf-8')
 
     packages = inside / 'site-packages'
     site = Path(sysconfig.get_path('purelib')).resolve()
@@ -117,9 +119,8 @@ def build(root, staging, payload, vendor, release, name):
     shutil.copy2(root / 'windows/host/start.py', inside / 'start.py')
 
     build_directory = staging / 'host'
-    numbers = ','.join(release.split('.') + ['0'])
     configure = ['cmake', '-S', str(root / 'windows/host'), '-B', str(build_directory), '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
-                 '-DCMAKE_C_COMPILER=cl', '-DPYTHON_DLL=' + dll, '-DRELEASE=' + release, '-DNUMBERS=' + numbers,
+                 '-DCMAKE_C_COMPILER=cl', '-DPYTHON_LIBS=' + (base / 'libs').as_posix(),
                  '-DICON=' + (root / 'windows/assets/launcher.ico').as_posix()]
     environment = visual_studio()
     for command in (configure, ['cmake', '--build', str(build_directory)]):
