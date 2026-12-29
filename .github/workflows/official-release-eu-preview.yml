@@ -110,6 +110,9 @@ jobs:
           with zipfile.ZipFile(out / f'DisgaeaD2Launcher-{release}-Windows-x64.zip', 'w', zipfile.ZIP_DEFLATED) as z:
               for source, name in [(p, p.relative_to(package).as_posix()) for p in sorted(package.rglob('*')) if p.is_file()] + [('recomplauncher.json', 'recomplauncher.json'), (f'docs/RELEASE-{release}.md', 'README.md'), ('LICENSE', 'LICENSE'), ('NOTICE.md', 'NOTICE.md'), ('THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.md')]:
                   z.write(source, name)
+          with zipfile.ZipFile(out / f'DisgaeaD2Launcher-{release}-Windows-x64.zip') as z:   # see FILE_DATE in tools/package_folder.py
+              recent = [i.filename for i in z.infolist() if i.filename.startswith('_internal/') and i.date_time[0] > 2020]
+              assert not recent, ('Files dated by the build machine', recent[:5])
           (out / 'release-build.json').write_text(json.dumps({'version': release, 'source_commit': os.environ['GITHUB_SHA'], 'renderer': 'd3d12', 'game_content_bundled': False}, indent=2))
           sums = ''.join(hashlib.sha256(p.read_bytes()).hexdigest() + '  ' + p.name + '\n' for p in sorted(out.iterdir()))
           (out / 'SHA256SUMS.txt').write_text(sums)

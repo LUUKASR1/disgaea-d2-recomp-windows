@@ -15,6 +15,7 @@ import sys
 import sysconfig
 import zipfile
 
+FILE_DATE = 1577880000   # 2020-01-01 12:00 UTC
 PACKAGES = ('capstone', 'pycryptodome', 'construct', 'tabulate', 'tqdm', 'py7zr')   # what the launcher and tools import
 SKIP_STDLIB = {'site-packages', 'test', 'idlelib', 'ensurepip', 'turtledemo', 'lib2to3', '__pycache__', 'venv', 'pydoc_data'}
 SKIP_DLLS = re.compile(r'(_test|_ctypes_test|xxlimited|sqlite3|_sqlite3|_msi|winsound|py\.ico|pyc\.ico|pyd\.ico|.*\.cat$|.*_d\.)', re.I)
@@ -126,6 +127,11 @@ def build(root, staging, payload, vendor, name):
     for command in (configure, ['cmake', '--build', str(build_directory)]):
         subprocess.run([shutil.which(command[0], path=environment['PATH']), *command[1:]], env=environment, check=True)
     shutil.copy2(build_directory / 'DisgaeaD2Launcher.exe', out / (name + '.exe'))
+    # One old date for every file. ZIP and Inno Setup store the build machine's clock without a time zone (UTC on GitHub), so
+    # west of it the files came from the future for some hours, and Ninja configured the game again and again, for ever.
+    for file in out.rglob('*'):
+        if file.is_file():
+            os.utime(file, (FILE_DATE, FILE_DATE))
     print('Bundled packages:', json.dumps(listed))
     print('Host executable:', os.path.getsize(out / (name + '.exe')), 'bytes')
     return out
