@@ -20,7 +20,7 @@
 
 App **1.0.4** (código 32). Instale por cima: o jogo, o save e o programa já montado continuam valendo, sem montar de novo.
 
-TESTADO_PT
+Testado: a troca entre as threads do som foi repetida milhares de vezes com interrupções provocadas, no Windows e no Linux. Antes, o som parava em todas as rodadas; agora, em nenhuma. Ainda não confirmado no celular onde o problema apareceu.
 
 # Disgaea D2 Recomp 1.0.72 — Windows and Android
 
@@ -44,4 +44,4 @@ TESTADO_PT
 
 App **1.0.4** (code 32). Install it over the old one: your game, your save and the game program you already built stay valid, with no new build.
 
-TESTADO_EN
+Tested: the hand-over between the sound threads was repeated thousands of times with forced interruptions, on Windows and Linux. Before, the sound stopped in every run; now, in none. Not confirmed yet on the phone where the problem appeared.
