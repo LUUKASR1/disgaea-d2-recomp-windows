@@ -5,7 +5,7 @@
  *
  * It is linked to python312.dll and to the shared C runtime, like pythonw.exe itself. It is not signed yet, and some
  * engines guess about small unsigned programs: Microsoft's "Wacatac!ml" came and went between builds of this same code.
- * The answer to that is a false positive report and a signature (docs/SIGNPATH-APPLICATION.md), not another build. */
+ * The answer to that is a false positive report and a signature, not another build. */
 #include <windows.h>
 #include <stdlib.h>
 #include <wchar.h>

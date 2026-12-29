@@ -1,23 +1,26 @@
 # Code signing policy / Política de assinatura de código
 
-Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+> Status: release files are **not** code signed. The SignPath Foundation declined the application because the project is
+> about a third-party game. This file describes how signing will work if the project gets a certificate.
+>
+> Os arquivos publicados **não** têm assinatura digital. A SignPath Foundation recusou o pedido por se tratar de um jogo de
+> terceiros. Este arquivo descreve como a assinatura vai funcionar se o projeto conseguir um certificado.
 
-> Status: the project is applying to the SignPath Foundation open-source program. Until the application is approved,
-> release files are **not** signed. This file describes how signing will work once it is active.
+Until then, check a download against `SHA256SUMS.txt` in the same release.
 
 ## Scope
 
-Only these Windows release files, built from this repository, are signed:
+Only these Windows release files, built from this repository, would be signed:
 
 - `DisgaeaD2Launcher.exe`
 - `DisgaeaD2Launcher-Setup-Windows-x64.exe`
 
-The Android APK, the game executable that the launcher compiles on the user's own computer, and third-party files are not
-signed with this certificate.
+The Android APK, the game executable that the launcher compiles on the user's own computer, and third-party files would not
+be signed with this certificate.
 
 ## How release files are built
 
-- Signed files are built only by GitHub Actions (`.github/workflows/official-release-eu-preview.yml`) on GitHub-hosted
+- Release files are built only by GitHub Actions (`.github/workflows/official-release-eu-preview.yml`) on GitHub-hosted
   runners, from a commit of the public repository `LUUKASR1/disgaea-d2-recomp-windows`.
 - The build is fully automated. Each release publishes `SHA256SUMS.txt` and `release-build.json` with the source commit.
 - No game content is included. The launcher only prepares and starts a build made from the player's own game files.
@@ -29,7 +32,7 @@ signed with this certificate.
 | Committers and reviewers | [LUUKASR1](https://github.com/LUUKASR1) |
 | Approvers | [LUUKASR1](https://github.com/LUUKASR1) |
 
-Every signing request is approved manually by an approver. All members use multi-factor authentication on GitHub and SignPath.
+Every signature would be approved manually by an approver.
 
 ## Privacy
 
