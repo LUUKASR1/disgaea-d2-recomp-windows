@@ -54,6 +54,13 @@ A espera do renderizador pela GPU caiu de 24 ms para 0,1 ms. Temperatura: folga 
 
 **Teste comparativo:** com o modo diagnóstico ligado, Sistema > "Testar Desempenho" mede cinco ajustes na mesma cena, 15 s cada, ida e volta (sem escolher núcleos; duas threads, o padrão; três threads; duas no mesmo grupo de núcleos; padrão com pedido de clock maior). O resultado sai em `[diag] compare result`. A próxima mudança nos núcleos só entra com esse resultado.
 
+### RG477M (Dimensity 8300, Mali-G615 MC6, Android 14, tela 4:3), quarto APK de teste
+
+- Instalado por cima da 1.0.4: saves idênticos, `env.txt` removido, jogo sem remontar.
+- **Sem reinício:** 5 aberturas de 45 s e uma sessão de quase 10 minutos com o ADPF renovado várias vezes; mesmo `boot_id` do começo ao fim. Na 1.0.2 este aparelho reiniciava.
+- Hall: 60 FPS, 95% dos quadros abaixo de 18 ms, GPU em 1,7 ms (VSync desligado, sem FSR, 1920x1080).
+- Teste comparativo: os cinco ajustes deram 59,9 a 60,0 FPS. O aparelho sobra nesta cena, então o teste não separa os ajustes aqui; quem decide é o POCO, onde o sistema segura mais o clock.
+
 ## Modo diagnóstico
 
 Opções > Modo diagnóstico, ou Sistema no menu do jogo. A cada 5 segundos grava `[diag]`: FPS, tempo da GPU, tempo do renderizador, espera pela GPU, tempo do jogo, threads mais ocupadas, clock de cada núcleo e temperatura. Desligado, o registro ganha só uma linha `[fps]` a cada 1800 quadros e uma `[config]` a cada mudança de ajuste.
