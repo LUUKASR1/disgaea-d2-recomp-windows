@@ -88,6 +88,20 @@
 
 Docs: [controls](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/blob/eu-preview/docs/CONTROLS.md) · [graphics](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/blob/eu-preview/docs/GRAPHICS.md) · [Japanese build](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/blob/eu-preview/docs/JAPANESE.md).
 
+### 🔋 Playing on a phone? Check the battery mode
+
+Phones often hold the processor back to save battery and heat. In this game that can show up as **stutter, frame drops or uneven speed**, even on a powerful phone. Before you play:
+
+- Turn **Battery saver** off.
+- **POCO / Xiaomi / Redmi:** `Settings > Battery > Current mode` → **Performance mode** (some models call it Ultimate mode).
+- **Motorola:** with the game open, swipe the game toolkit in from the side → **High performance**. If it does not appear, add Disgaea D2 in the **Games** app.
+- **Samsung:** `Gaming Hub > Game Booster > Game optimization` → **Performance**.
+- In our app, keep **Maximum performance** on.
+
+The phone will get warmer and use more battery, so switch back when you finish. Menu names change between models. Still slow? Open an [issue](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/issues) with **Share log** and your phone model.
+
+<sub>Measured with a test build: two devices with the same chip (Dimensity 8300) in the same scene. The Anbernic RG477M kept its main cores at about 3.2 GHz and stayed at 60 FPS. A POCO X6 Pro ran them at about 2.3 GHz and moved between 53 and 60 FPS. We have not measured the POCO with Performance mode on yet.</sub>
+
 ### Before / After &amp; Gallery
 
 <p align="center"><b><a href="https://luukasr1.github.io/disgaea-d2-recomp-windows/compare.html">🎚️ Open Interactive Draggable Sliders (Windows &amp; Android) →</a></b></p>
@@ -183,6 +197,20 @@ Built on [Sean13128/disgaea-d2-recomp](https://github.com/Sean13128/disgaea-d2-r
   - Zero impacto no **Odin 2 Portal** (Adreno): Hall cravado em **60 FPS** e pólen do Mothman de **23 → 49 FPS**.
 - **Comparação interativa (sliders arrastáveis):** https://luukasr1.github.io/disgaea-d2-recomp-windows/compare.html
 - Imagens antigas (`1.0.61`–`1.0.64`) removidas; apenas as capturas e comparações novas permanecem.
+
+### 🔋 Joga no celular? Confira o modo da bateria
+
+Para economizar bateria e esquentar menos, o celular costuma segurar o processador. Neste jogo, isso pode aparecer como **engasgos, queda de FPS ou velocidade irregular**, mesmo num aparelho potente. Antes de jogar:
+
+- Desligue a **economia de bateria**.
+- **POCO / Xiaomi / Redmi:** `Configurações > Bateria > Modo atual` → **Modo de desempenho** (em alguns modelos, "Ultimate mode").
+- **Motorola:** com o jogo aberto, puxe a barra de jogos pela lateral → **Alto desempenho**. Se ela não aparecer, adicione o Disgaea D2 no app **Jogos**.
+- **Samsung:** `Gaming Hub > Game Booster > Otimização de jogos` → **Desempenho**.
+- No nosso app, deixe o **Desempenho máximo** ligado.
+
+O celular vai esquentar mais e gastar mais bateria, então volte ao modo normal quando terminar. Os nomes dos menus mudam de um modelo para outro. Continua lento? Abra uma [issue](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/issues) com o **Compartilhar log** e o modelo do celular.
+
+<sub>Medido com uma versão de teste: dois aparelhos com o mesmo chip (Dimensity 8300), na mesma cena. O Anbernic RG477M manteve os núcleos principais em cerca de 3,2 GHz e ficou em 60 FPS. Um POCO X6 Pro ficou em cerca de 2,3 GHz e variou entre 53 e 60 FPS. Ainda não medimos o POCO com o modo de desempenho ligado.</sub>
 
 ### 🤝 Agradecimentos e como ajudar
 Agradecimento especial a **jhonatankiller1987** (Discord) / **u/MacaroonRich265** (Reddit), que está sempre testando e enviando logs, e a todos os usuários que contribuem pelas **Issues** e **Pull Requests** no GitHub com relatos, testes e melhorias — incluindo **DesertDoggy** (suporte japonês `BLJS10206 1.30`, DLCs e janela Win32 de trapaças) e **sailormoon** (otimizações Steam Deck/Proton e `16:10 Vert+`).
