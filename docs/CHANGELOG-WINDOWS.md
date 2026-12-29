@@ -1,3 +1,11 @@
+# 1.0.73 — Pacote sem PyInstaller, tela cheia na barra de tarefas
+
+- tools/package_folder.py e windows/host: o launcher é uma pasta comum. DisgaeaD2Launcher.exe é o WinMain.c do pythonw.exe mais o caminho de _internal/start.py; python312.dll e os .pyd são os arquivos assinados do python.org; a biblioteca padrão, os pacotes e os scripts ficam em _internal. O PyInstaller sozinho levava 10 de 70 no VirusTotal; o novo executável, 0 de 74.
+- O executável tem de ficar ligado a python312.dll e à CRT dinâmica. Com CRT estática ou carregando a DLL à mão, a Microsoft marca Wacatac!ml no mesmo código. Compilado com /Brepro e sem número de versão: o arquivo só muda quando o código dele muda.
+- O arquivo único DisgaeaD2Launcher.exe deixa de ser publicado; ficam o ZIP e o instalador.
+- official-release-eu-preview.yml: antes de publicar, confere a assinatura do Python e pergunta ao VirusTotal (tools/virustotal_check.py, segredo VT_API_KEY) sobre ZIP, instalador e executável. Falha se um antivírus grande marcar, ou mais de um pequeno. O Defender do runner fica sem a nuvem e não pega nem os arquivos que o VirusTotal marcou: não serve de prova.
+- port/d2_d3d12_options.inc: fora de 16:9, a tela cheia usa uma janela preta como dona do jogo, e o Windows tira da barra de tarefas toda janela com dona. WS_EX_APPWINDOW mantém o botão (#53).
+
 # 1.0.72 — O som não para mais no meio do jogo
 
 - port/src/d2_mixer_wait.cpp: o misturador da Sony (libmixer) entrega o trabalho a duas threads, _sys_mixerSurBusReq e _sys_MixerChStripMain, que esperam numa condição sem conferir nada antes. Se uma delas é interrompida entre avisar que terminou e voltar a esperar, o próximo sinal se perde e as duas partes esperam uma pela outra para sempre: o som inteiro para. Com o misturador preso, cada som novo ainda faz a thread do jogo dormir até 64 vezes 100 µs. Agora os sinais são contados, e só essas duas threads conferem a conta antes de esperar: nenhum se perde e nenhum vale duas vezes. Vale para Windows e Android.
