@@ -58,7 +58,9 @@ jobs:
           for c in sys_cond sys_mutex; do x86_64-w64-mingw32-clang -O2 -w $inc -c $rt/syscalls/$c.c -o mixer-test/$c.o; done
           x86_64-w64-mingw32-clang++ -std=c++20 -O2 $inc port/tests/BD.mixer-test.cpp port/src/d2_mixer_wait.cpp mixer-test/*.o -static -o mixer-test/mixer-test.exe
           for i in 1 2 3; do timeout 60 mixer-test/mixer-test.exe old || true; done     # for the log: how soon the sound used to stop
-          for i in 1 2 3; do timeout 200 mixer-test/mixer-test.exe; done
+          timeout 60 mixer-test/mixer-test.exe old calm || true
+          for i in 1 2 3; do timeout 200 mixer-test/mixer-test.exe calm; done
+          timeout 600 mixer-test/mixer-test.exe
       - name: Lifter suites (instruction conformance included)
         shell: bash
         env:

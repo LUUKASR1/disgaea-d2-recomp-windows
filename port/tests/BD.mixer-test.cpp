@@ -3,7 +3,8 @@
  * Build: SDK=<ps3recomp>; I="-I$SDK/include -I$SDK/runtime/syscalls -I$SDK/runtime/ppu -I$SDK/runtime/memory"
  *   cc -c $I $SDK/runtime/syscalls/sys_cond.c $SDK/runtime/syscalls/sys_mutex.c
  *   c++ -std=c++20 $I BD.mixer-test.cpp ../src/d2_mixer_wait.cpp sys_cond.o sys_mutex.o -pthread
- * Run with "old" to see the original behaviour hang. */
+ * Run with "old" to see the original behaviour hang; with "calm" nothing is preempted on purpose, to compare the speed
+ * ("old calm" may still hang). The game needs 187.5 blocks/s. */
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -43,9 +44,10 @@ static uint32_t bm, bc, bm2, bc2, sm, sc, sm2, sc2;   // the game's mutexes and 
 static std::atomic<int> request{0}, done{0}, seq{0}, busy{0}, ready{0}, quit{0};
 static std::atomic<long> blocks{0};
 
+static bool calm = false;
 static void preempted(std::minstd_rand& r, int one_in, int us)
 {
-    if (r() % one_in == 0) std::this_thread::sleep_for(std::chrono::microseconds(us));
+    if (!calm && r() % one_in == 0) std::this_thread::sleep_for(std::chrono::microseconds(us));
 }
 static void lock(int t, uint32_t m, uint64_t us = 0) { call(t, SYS_MUTEX_LOCK, m, us); }
 static void unlock(int t, uint32_t m) { call(t, SYS_MUTEX_UNLOCK, m); }
@@ -102,7 +104,8 @@ int main(int argc, char** argv)
 {
     lv2_syscall_table_init(&g_lv2_syscalls);
     sys_mutex_init(&g_lv2_syscalls); sys_cond_init(&g_lv2_syscalls);
-    const bool old = argc > 1 && !std::strcmp(argv[1], "old");
+    bool old = false;
+    for (int i = 1; i < argc; i++) { old |= !std::strcmp(argv[i], "old"); calm |= !std::strcmp(argv[i], "calm"); }
     if (!old) d2_register_mixer_wait();
     std::strcpy(g_ppu_threads[MIXER - 1].name, "_cellsurMixerMain");
     std::strcpy(g_ppu_threads[BUS - 1].name, "_sys_mixerSurBusReq");
@@ -122,8 +125,9 @@ int main(int argc, char** argv)
     std::thread(bus_helper).detach(); std::thread(strip_helper).detach();
     while (ready < 2) std::this_thread::yield();
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    const auto start = std::chrono::steady_clock::now();
     std::thread(mixer).detach();
-    const long wanted = 20000;
+    const long wanted = calm ? 5000 : 20000;
     long seen = 0;
     for (int still = 0; blocks < wanted;) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -135,6 +139,7 @@ int main(int argc, char** argv)
             std::_Exit(old ? 0 : 1);
         }
     }
-    std::fprintf(stderr, "%ld blocks without a stop%s\n", wanted, old ? " (old behaviour did not hang this time)" : "");
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    std::fprintf(stderr, "%ld blocks without a stop, %.0f per second%s\n", (long)blocks, blocks / seconds, old ? " (old behaviour did not hang this time)" : "");
     std::_Exit(old ? 3 : 0);
 }
