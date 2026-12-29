@@ -1,7 +1,7 @@
 <p align="center"><img alt="Disgaea D2 Win + Android Recomp" src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/8f27692cedec62501bd9287abcdcf41049da9325/docs/images/banner-win-android.png" width="720"></p>
 
 <h1 align="center">Disgaea D2: A Brighter Darkness — Recomp</h1>
-<p align="center"><b>Windows (DX12) &amp; Android v1.0.4 (Vulkan)</b> · play your own PS3 disc, recompiled to run natively.<br>
+<p align="center"><b>Windows (DX12) &amp; Android v1.0.5 (Vulkan)</b> · play your own PS3 disc, recompiled to run natively.<br>
 <a href="#-english">English</a> · <a href="#-português">Português</a></p>
 
 <p align="center">
@@ -41,6 +41,7 @@
 
 ### ✨ Latest Updates (v1.0.72 — The sound no longer stops)
 
+- 🚀 **Android `v1.0.5` (`versionCode 33`):** much faster on phones. HD image mode did five times more work than needed, and the processor and the graphics chip waited for each other: on a POCO X6 Pro, the hall went from **24 to about 59 FPS**. New **Diagnostic Mode** for performance reports. The game you already built keeps working. Windows stays at `v1.0.72`.
 - 🔊 **Windows (`v1.0.72`) and Android `v1.0.4` (`versionCode 32`):** on slower or busy devices the music and the effects could disappear during the game, for example in a battle, until it was closed. Fixed. On Android, the game you already built keeps working.
 - 📱 **Android `v1.0.3` (`versionCode 31`, Vulkan):** devices with a MediaTek chip, such as the **Anbernic RG477M**, no longer restart when pressing Play; **DLC and updates** (`.pkg`) are installed as soon as you pick them, several at once; choosing the game again never loses the new copy. The game you already built keeps working.
 - 🖥️ **Windows (`v1.0.71`):** a new icon for the shortcut, the launcher and the game, whose window had none until now.
@@ -58,7 +59,7 @@
 
 ### 🎮 Compatibility
 
-| Game Version | Windows (DX12) | Android (`v1.0.4` / Vulkan) |
+| Game Version | Windows (DX12) | Android (`v1.0.5` / Vulkan) |
 |---|:---:|:---:|
 | **US** · BLUS31313 1.40 | ✅ Works | ✅ Works (**60 FPS** Odin 2 Portal · **58–60 FPS** RG477M Mali) |
 | **Europe** · BLES01939 1.00 | ✅ Works | ✅ Works |
@@ -79,7 +80,7 @@
 </td><td width="50%" valign="top">
 
 **📱 Android (`arm64-v8a`)**
-1. Download `DisgaeaD2-Android-arm64.apk` (`v1.0.4`) from [Releases](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest).
+1. Download `DisgaeaD2-Android-arm64.apk` (`v1.0.5`) from [Releases](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest).
 2. Open the app, import your own game folder / ISO (+ `1.40` PKG for US), and tap **Build game** — it compiles `libd2game.so` right on the device.
 3. Tap **Play**. Press `Back` or `L3+R3` to jump back to the launcher.
 
@@ -87,6 +88,20 @@
 </table>
 
 Docs: [controls](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/blob/eu-preview/docs/CONTROLS.md) · [graphics](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/blob/eu-preview/docs/GRAPHICS.md) · [Japanese build](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/blob/eu-preview/docs/JAPANESE.md).
+
+### 🔋 Playing on a phone? Check the battery mode
+
+Phones often hold the processor back to save battery and heat. In this game that can show up as **stutter, frame drops or uneven speed**, even on a powerful phone. Before you play:
+
+- Turn **Battery saver** off.
+- **POCO / Xiaomi / Redmi:** `Settings > Battery > Current mode` → **Performance mode** (some models call it Ultimate mode).
+- **Motorola:** with the game open, swipe the game toolkit in from the side → **High performance**. If it does not appear, add Disgaea D2 in the **Games** app.
+- **Samsung:** `Gaming Hub > Game Booster > Game optimization` → **Performance**.
+- In our app, keep **Maximum performance** on.
+
+The phone will get warmer and use more battery, so switch back when you finish. Menu names change between models. Still slow? Open an [issue](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/issues) with **Share log** and your phone model.
+
+<sub>Measured with a test build: two devices with the same chip (Dimensity 8300) in the same scene. The Anbernic RG477M kept its main cores at about 3.2 GHz and stayed at 60 FPS. A POCO X6 Pro ran them at about 2.3 GHz and moved between 53 and 60 FPS. We have not measured the POCO with Performance mode on yet.</sub>
 
 ### Before / After &amp; Gallery
 
@@ -139,7 +154,7 @@ Docs: [controls](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/blob/eu-p
 
 ### 🧩 Feature Matrix
 
-| | 🖥️ Windows (DX12) | 📱 Android (`v1.0.4` / Vulkan) |
+| | 🖥️ Windows (DX12) | 📱 Android (`v1.0.5` / Vulkan) |
 |---|---|---|
 | Launcher | **Gothic Obsidian** (matches Android), Light/Dark, player `PIC1.PNG`, trophy strip | **Gothic Obsidian**, player `ICON0`/`PIC1`, trophy strip, **full gamepad nav** |
 | Graphics | DirectX 12, Bilinear / **AMD FSR 1.0** / **Pixel Perfect**, **Picture Fit (16:10 / 21:9)** | Vulkan, Bilinear / **AMD FSR 1.0** / **Pixel Perfect**, **Picture Fit**, **SW BC1/2/3 decode (Mali)** |
@@ -169,6 +184,7 @@ Built on [Sean13128/disgaea-d2-recomp](https://github.com/Sean13128/disgaea-d2-r
 > **Nenhum arquivo do jogo, atualização, firmware, chave, save ou binário compilado é distribuído.** Você precisa da sua própria cópia legal.
 
 ### ✨ Novidades (`v1.0.72` — O som não para mais)
+- **Android `v1.0.5` (`versionCode 33`):** bem mais rápido no celular. O modo de imagem HD fazia cinco vezes mais trabalho que o necessário, e o processador e a placa gráfica esperavam um pelo outro: num POCO X6 Pro, o Hall foi de **24 para cerca de 59 FPS**. **Modo Diagnóstico** novo, para relatórios de desempenho. O jogo já montado continua valendo. O Windows continua na `v1.0.72`.
 - **Windows (`v1.0.72`) e Android `v1.0.4` (`versionCode 32`):** em aparelhos mais lentos ou ocupados, a música e os efeitos podiam sumir no meio do jogo, por exemplo numa batalha, até fechar o jogo. Corrigido. No Android, o jogo já montado continua valendo.
 - **Android `v1.0.3` (`versionCode 31`, Vulkan):** aparelhos com chip MediaTek, como o **Anbernic RG477M**, não reiniciam mais ao apertar Jogar; **DLC e atualização** (`.pkg`) são instaladas assim que você escolhe os arquivos, vários de uma vez; escolher o jogo de novo não perde mais a cópia nova. O jogo já montado continua valendo.
 - **Windows (`v1.0.71`):** ícone novo no atalho, no launcher e no jogo, cuja janela não tinha ícone até agora.
@@ -183,6 +199,20 @@ Built on [Sean13128/disgaea-d2-recomp](https://github.com/Sean13128/disgaea-d2-r
   - Zero impacto no **Odin 2 Portal** (Adreno): Hall cravado em **60 FPS** e pólen do Mothman de **23 → 49 FPS**.
 - **Comparação interativa (sliders arrastáveis):** https://luukasr1.github.io/disgaea-d2-recomp-windows/compare.html
 - Imagens antigas (`1.0.61`–`1.0.64`) removidas; apenas as capturas e comparações novas permanecem.
+
+### 🔋 Joga no celular? Confira o modo da bateria
+
+Para economizar bateria e esquentar menos, o celular costuma segurar o processador. Neste jogo, isso pode aparecer como **engasgos, queda de FPS ou velocidade irregular**, mesmo num aparelho potente. Antes de jogar:
+
+- Desligue a **economia de bateria**.
+- **POCO / Xiaomi / Redmi:** `Configurações > Bateria > Modo atual` → **Modo de desempenho** (em alguns modelos, "Ultimate mode").
+- **Motorola:** com o jogo aberto, puxe a barra de jogos pela lateral → **Alto desempenho**. Se ela não aparecer, adicione o Disgaea D2 no app **Jogos**.
+- **Samsung:** `Gaming Hub > Game Booster > Otimização de jogos` → **Desempenho**.
+- No nosso app, deixe o **Desempenho máximo** ligado.
+
+O celular vai esquentar mais e gastar mais bateria, então volte ao modo normal quando terminar. Os nomes dos menus mudam de um modelo para outro. Continua lento? Abra uma [issue](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/issues) com o **Compartilhar log** e o modelo do celular.
+
+<sub>Medido com uma versão de teste: dois aparelhos com o mesmo chip (Dimensity 8300), na mesma cena. O Anbernic RG477M manteve os núcleos principais em cerca de 3,2 GHz e ficou em 60 FPS. Um POCO X6 Pro ficou em cerca de 2,3 GHz e variou entre 53 e 60 FPS. Ainda não medimos o POCO com o modo de desempenho ligado.</sub>
 
 ### 🤝 Agradecimentos e como ajudar
 Agradecimento especial a **jhonatankiller1987** (Discord) / **u/MacaroonRich265** (Reddit), que está sempre testando e enviando logs, e a todos os usuários que contribuem pelas **Issues** e **Pull Requests** no GitHub com relatos, testes e melhorias — incluindo **DesertDoggy** (suporte japonês `BLJS10206 1.30`, DLCs e janela Win32 de trapaças) e **sailormoon** (otimizações Steam Deck/Proton e `16:10 Vert+`).

@@ -1,0 +1,237 @@
+{
+  "versoes": [
+    {
+      "versao": "1.0.5",
+      "codigo": 33,
+      "data": "2026-12-29",
+      "notas": {
+        "en": [
+          "Much faster on phones: the HD image mode did five times more work than needed, and the processor and the graphics chip waited for each other. In the hall, a POCO X6 Pro went from 24 to about 59 FPS.",
+          "A late frame no longer waits for an extra screen refresh, and the env.txt file is no longer used.",
+          "Phones often slow the processor down to save battery. If the game stutters, turn battery saver off and use the phone's performance mode.",
+          "Diagnostic mode (System tab): writes a performance report to the log, and can compare settings for you.",
+          "The game you already built keeps working: no need to build it again."
+        ],
+        "pt-BR": [
+          "Bem mais rápido no celular: o modo de imagem HD fazia cinco vezes mais trabalho que o necessário, e o processador e a placa gráfica esperavam um pelo outro. No Hall, um POCO X6 Pro foi de 24 para cerca de 59 FPS.",
+          "Um quadro atrasado não espera mais uma atualização extra da tela, e o arquivo env.txt não é mais usado.",
+          "O celular costuma segurar o processador para economizar bateria. Se o jogo engasgar, desligue a economia de bateria e use o modo de desempenho do aparelho.",
+          "Modo diagnóstico (aba Sistema): grava no log um relatório de desempenho e pode comparar ajustes para você.",
+          "O jogo que você já montou continua valendo: não precisa montar de novo."
+        ],
+        "es": [
+          "Mucho más rápido en el móvil: el modo de imagen HD hacía cinco veces más trabajo del necesario, y el procesador y el chip gráfico se esperaban el uno al otro. En el salón, un POCO X6 Pro pasó de 24 a unos 59 FPS.",
+          "Un fotograma atrasado ya no espera una actualización extra de la pantalla, y el archivo env.txt ya no se usa.",
+          "El móvil suele frenar el procesador para ahorrar batería. Si el juego va a tirones, desactiva el ahorro de batería y usa el modo de rendimiento del dispositivo.",
+          "Modo diagnóstico (pestaña Sistema): escribe en el registro un informe de rendimiento y puede comparar ajustes por ti.",
+          "El juego que ya montaste sigue sirviendo."
+        ],
+        "ja": [
+          "スマートフォンで大幅に高速化：HD画質モードが必要な5倍の処理をしており、CPUとGPUが互いに待っていました。ホールではPOCO X6 Proが24から約59 FPSになりました。",
+          "遅れたフレームが画面更新を余分に待たなくなり、env.txtは使われなくなりました。",
+          "スマートフォンは省電力のためCPUを抑えることがあります。カクつく場合は省電力をオフにし、端末のパフォーマンスモードを使ってください。",
+          "診断モード（システムタブ）：性能レポートをログに記録し、設定の比較もできます。",
+          "構築済みのゲームはそのまま使えます。"
+        ]
+      }
+    },
+    {
+      "versao": "1.0.4",
+      "codigo": 32,
+      "data": "2026-12-28",
+      "notas": {
+        "en": [
+          "Fixed: on slower or busy devices the music and the effects could disappear, for example in a battle, until the game was closed. The game could also get slower.",
+          "The game you already built keeps working: no need to build it again."
+        ],
+        "pt-BR": [
+          "Corrigido: em aparelhos mais lentos ou ocupados, a música e os efeitos podiam sumir, por exemplo numa batalha, até fechar o jogo. O jogo também podia ficar mais lento.",
+          "O jogo que você já montou continua valendo: não precisa montar de novo."
+        ],
+        "es": [
+          "Corregido: en dispositivos más lentos u ocupados, la música y los efectos podían desaparecer, por ejemplo en una batalla, hasta cerrar el juego. El juego también podía ir más lento.",
+          "El juego que ya montaste sigue sirviendo."
+        ],
+        "ja": [
+          "修正：負荷の高い端末で、戦闘中などに音楽と効果音が消え、ゲームを終了するまで戻らないことがありました。動作が遅くなることもありました。",
+          "構築済みのゲームはそのまま使えます。"
+        ]
+      }
+    },
+    {
+      "versao": "1.0.3",
+      "codigo": 31,
+      "data": "2026-12-28",
+      "notas": {
+        "en": [
+          "Fixed: some devices with a MediaTek chip (such as the Anbernic RG477M) could restart when pressing Play with \"Maximum performance\" on. The app now tells the system only about the main game threads.",
+          "DLC and updates are installed as soon as you pick the .pkg files, several at once if you like. DLC does not need the game to be built again, and the Game data screen shows whether it is installed.",
+          "Choosing the game again no longer loses the new copy when the old one had been copied over USB.",
+          "The game program you already built keeps working: no need to build it again."
+        ],
+        "pt-BR": [
+          "Corrigido: alguns aparelhos com chip MediaTek (como o Anbernic RG477M) podiam reiniciar ao apertar Jogar com o \"Desempenho máximo\" ligado. O app agora avisa o sistema só sobre as tarefas principais do jogo.",
+          "DLC e atualização são instaladas assim que você escolhe os arquivos .pkg, vários de uma vez se quiser. A DLC não exige montar o jogo de novo, e a tela Dados do jogo mostra se ela está instalada.",
+          "Escolher o jogo de novo não perde mais a cópia nova quando a antiga tinha sido copiada pelo USB.",
+          "O jogo que você já montou continua valendo: não precisa montar de novo."
+        ],
+        "es": [
+          "Corregido: algunos dispositivos con chip MediaTek (como el Anbernic RG477M) podían reiniciarse al pulsar Jugar con \"Rendimiento máximo\" activado.",
+          "Los DLC y las actualizaciones se instalan en cuanto eliges los archivos .pkg, varios a la vez si quieres. El DLC no exige montar el juego otra vez.",
+          "Elegir el juego de nuevo ya no pierde la copia nueva cuando la anterior se había copiado por USB.",
+          "El juego que ya montaste sigue sirviendo."
+        ],
+        "ja": [
+          "修正：MediaTek 搭載の一部端末（Anbernic RG477M など）で「最大パフォーマンス」がオンのとき、プレイ開始時に端末が再起動することがありました。",
+          "DLC とアップデートは .pkg を選ぶとすぐに導入されます（複数選択可）。DLC はゲームの再構築が不要です。",
+          "USB でコピーした古いデータがある場合でも、ゲームを選び直したときに新しいコピーが失われなくなりました。",
+          "構築済みのゲームはそのまま使えます。"
+        ]
+      }
+    },
+    {
+      "versao": "1.0.2",
+      "codigo": 30,
+      "data": "2026-12-27",
+      "notas": {
+        "en": [
+          "Fixed crackling, popping, and clipping audio on Mali/MediaTek Android devices: switched AAudio from LOW_LATENCY to standard AudioFlinger mode, raised device/ring buffering (~85 ms), added smooth underrun fade-out, mild soft-limit headroom, and elevated mixer thread priority."
+        ],
+        "pt-BR": [
+          "Corrigido áudio estourado e pipocando em aparelhos Android Mali/MediaTek: AAudio alterado para modo estável do AudioFlinger, buffer ampliado (~85 ms), fade-out suave em underrun, headroom com soft-clip leve e prioridade elevada na thread do mixer."
+        ],
+        "es": [
+          "Corregido el audio saturado y con chasquidos en dispositivos Android Mali/MediaTek: modo AAudio estable, búfer ampliado (~85 ms), fade-out suave y prioridad elevada en el hilo mezclador."
+        ],
+        "ja": [
+          "Mali/MediaTek 端末での音割れ・プチプチ音を修正: AAudio を安定モードへ変更し、バッファ拡大 (~85 ms)・フェードアウト・ソフトリミット・ミキサースレッド優先度向上を適用しました。"
+        ]
+      }
+    },
+    {
+      "versao": "1.0.1",
+      "codigo": 29,
+      "data": "2026-12-27",
+      "notas": {
+        "en": [
+          "Added software BC1/BC2/BC3 (DXT1/DXT3/DXT5) -> RGBA8 texture decoder fallback for GPUs without hardware BC compression (such as Mali-G615 on Anbernic RG477M).",
+          "Fixes missing/corrupted textures and ~20 FPS drop in the Main Hall on Mali GPUs (verified locked 58-60 FPS on RG477M with zero skipped BC draws).",
+          "Zero overhead on GPUs with native hardware BC support (such as Adreno on Odin 2 Portal)."
+        ],
+        "pt-BR": [
+          "Adicionado decodificador em software BC1/BC2/BC3 (DXT1/DXT3/DXT5) -> RGBA8 para GPUs sem suporte a compressao BC em hardware (como Mali-G615 no Anbernic RG477M).",
+          "Corrige texturas corrompidas/ausentes e queda para ~20 FPS no Hall do Castelo em GPUs Mali (validado a 58-60 FPS cravados no RG477M com zero draws BC pulados).",
+          "Zero impacto em GPUs com BC nativo em hardware (como Adreno no Odin 2 Portal)."
+        ],
+        "es": [
+          "Se anadio decodificador por software BC1/BC2/BC3 (DXT1/DXT3/DXT5) -> RGBA8 para GPUs sin compresion BC por hardware (como Mali-G615 en Anbernic RG477M).",
+          "Corrige texturas corruptas y la caida a ~20 FPS en el Salon Principal en GPUs Mali (verificado a 58-60 FPS en RG477M)."
+        ],
+        "ja": [
+          "ハードウェア BC 圧縮に非対応の GPU (RG477M の Mali-G615 など) 向けに BC1/BC2/BC3 -> RGBA8 ソフトウェアデコーダーを追加しました。",
+          "Mali GPU 環境でのテクスチャ欠損・破損と拠点での約 20 FPS への低下を修正 (RG477M で 58-60 FPS を確認)。"
+        ]
+      }
+    },
+    {
+      "versao": "1.0.0",
+      "codigo": 28,
+      "data": "2026-12-27",
+      "notas": {
+        "en": [
+          "Major Android performance boost: enabled inline VM memory ops and ARM64 NEON round-toward-zero SPU float math (Main Hall locked at 60 FPS on Odin 2 Portal, Mothman pollen 23 -> 49 FPS).",
+          "Disgaea D2 gothic obsidian launcher theme loading your own ICON0.PNG and PIC1.PNG artwork, plus Home showcase with earned trophy strip.",
+          "Full gamepad navigation in the launcher (D-pad, HAT, left stick, L1/R1 tabs, A confirm, B back, START play/resume) with gold focus highlight.",
+          "Unified native PS3 options menu (Settings -> Square) replacing the duplicate Android in-game overlay: adds External Resolution, Pixel Perfect (Nearest), Picture Fit (Fit/Stretch/Fill), Frame Limit (Display/30/60/120), Controls tab (touch button visibility/size/opacity), Game Text toggle, Manage Saves, Open Launcher and Quit.",
+          "Trophy Gallery in the launcher (platinum progress, P/G/S/B counts, filter/sort chips, hidden reveal) plus a live right-side Trophy Preview Card inside the native Trophies tab.",
+          "Faster TROPHY.TRP loading (single-buffer read + cached metadata) eliminating the FPS drop when opening Trophies."
+        ],
+        "pt-BR": [
+          "Grande salto de desempenho no Android: VM inline ativada e matematica SPU float round-toward-zero em ARM64 NEON (Hall cravado em 60 FPS no Odin 2 Portal; polem do Mothman de 23 para 49 FPS).",
+          "Novo launcher tematico Disgaea D2 carregando ICON0.PNG e PIC1.PNG do seu proprio disco, com vitrine de trofeus no Inicio.",
+          "Navegacao completa por controle no launcher (D-pad, HAT, analogico esquerdo, L1/R1 abas, A confirmar, B voltar, START jogar/retomar) com borda dourada.",
+          "Menu nativo unificado no PS3 (Settings -> Quadrado), eliminando o menu Android duplicado ingame: Resolucao Externa, Pixel Perfeito, Picture Fit, Trava de Frames (Tela/30/60/120), aba Controles (toque), Traducao, Gerenciar Saves, Voltar ao Launcher e Sair.",
+          "Galeria de Trofeus no launcher (progresso da platina, contadores P/G/S/B, filtros) e cartao de previa com icone ao lado direito na tela nativa de Trofeus.",
+          "Leitura rapida do TROPHY.TRP com cache de metadados (elimina a queda de FPS ao abrir Trofeus)."
+        ],
+        "es": [
+          "Gran mejora de rendimiento en Android: VM en linea y calculo SPU float NEON ARM64 (Hall a 60 FPS estables en Odin 2 Portal).",
+          "Nuevo lanzador tematico Disgaea D2 con arte ICON0.PNG/PIC1.PNG del propio usuario y tira de trofeos.",
+          "Navegacion completa con mando en el lanzador (D-pad, stick izquierdo, L1/R1, A, B, START).",
+          "Menu nativo unificado en PS3 (Settings -> Cuadrado): Resolucion externa, Pixel Perfect, Picture Fit, Limite de FPS (30/60/120/Pantalla), pestana Controles y acceso a saves/galeria.",
+          "Galeria de trofeos con filtros y tarjeta de vista previa en la pestana nativa de Trofeos.",
+          "Carga rapida de TROPHY.TRP con cache de metadatos."
+        ],
+        "ja": [
+          "Android の大幅な高速化: インライン VM と ARM64 NEON SPU 浮動小数点最適化を有効化 (Odin 2 Portal の拠点で 60 FPS 固定)。",
+          "ユーザー自身の ICON0.PNG / PIC1.PNG を読み込む Disgaea D2 テーマのランチャーとトロフィーストリップ。",
+          "ランチャーのコントローラー操作対応 (十字キー・左スティック・L1/R1・A・B・START)。",
+          "ゲーム内ネイティブメニューを統合: 外部解像度・ピクセルパーフェクト・アスペクト設定・FPS 上限 (30/60/120/画面)・タッチ操作タブなど。",
+          "フィルター付きトロフィーギャラリーとゲーム内トロフィー画面右側のプレビューカードを追加。",
+          "TROPHY.TRP 読み込みを高速化しキャッシュ化。"
+        ]
+      }
+    },
+    {
+      "versao": "0.11.0",
+      "codigo": 27,
+      "data": "2026-12-27",
+      "notas": {
+        "pt-BR": [
+          "Compilacao do programa do jogo (libd2game.so) diretamente no aparelho Android, sem precisar de PC (compativel com EU 1.00 BLES01939, US 1.00/1.40 BLUS31313 + PKG e JP 1.30 BLJS10206 + PKGs 1.10-1.30; mantem importacao de libd2core.so).",
+          "Traducao PT-BR automatica nos arquivos START*.dat e textos de menu (menu_pt.bin) gerada no aparelho.",
+          "Videos de abertura em H.264 decodificados por hardware via Android AMediaCodec (opcao de mostrar ou pular nas configuracoes).",
+          "Upscaling AMD FSR 1.0 (EASU + RCAS) na renderizacao em Vulkan e contador de FPS configuravel (simples ou detalhado, 4 cantos).",
+          "Opcoes nativas do port dentro do menu Opcoes do proprio jogo (Select + Start / L e R) e toque na tela como mouse em menus e mapa de batalha.",
+          "Modo leve por padrao: profiler pesado, logs por frame e trace desativados fora de diagnostico.",
+          "Novo launcher estilo Disgaea 3 com abas laterais, progresso/retomada de compilacao e aba Novidades."
+        ],
+        "en": [
+          "On-device compilation of the game module (libd2game.so) directly on Android without a PC (supports EU 1.00 BLES01939, US 1.00/1.40 BLUS31313 + PKG, and JP 1.30 BLJS10206 + PKGs 1.10-1.30; keeps libd2core.so import).",
+          "Automatic PT-BR translation applied on device to START*.dat and menu texts (menu_pt.bin).",
+          "Hardware-accelerated H.264 opening movie decoding via Android AMediaCodec (with option to show or skip).",
+          "AMD FSR 1.0 (EASU + RCAS) upscaling in the Vulkan renderer and configurable FPS overlay (simple or detailed, 4 corners).",
+          "Native in-game options integrated into the game's Options screen plus touch-as-mouse for menus and battle map.",
+          "Lightweight default runtime with heavy profiling and per-frame tracing disabled unless explicitly enabled.",
+          "Redesigned Disgaea 3-style sidebar launcher with compilation progress/resume and What's New checker."
+        ],
+        "es": [
+          "Compilacion del programa del juego (libd2game.so) directamente en el dispositivo Android sin PC (compatible con EU 1.00 BLES01939, US 1.00/1.40 BLUS31313 + PKG y JP 1.30 BLJS10206 + PKGs 1.10-1.30; mantiene importacion de libd2core.so).",
+          "Traduccion PT-BR automatica en START*.dat y textos de menu (menu_pt.bin) generada en el dispositivo.",
+          "Videos de apertura H.264 decodificados por hardware con Android AMediaCodec.",
+          "Escalado AMD FSR 1.0 (EASU + RCAS) en Vulkan y contador de FPS configurable en 4 esquinas.",
+          "Opciones nativas dentro del menu del juego y toque en pantalla como raton en menus y mapa de batalla.",
+          "Ejecucion ligera por defecto sin profiler pesado ni logs por fotograma.",
+          "Nuevo lanzador estilo Disgaea 3 con pestanas laterales y seccion de Novedades."
+        ],
+        "ja": [
+          "PCなしでAndroid端末上から直接ゲーム本体 (libd2game.so) をコンパイル可能になりました (欧州版 1.00 / 北米版 1.00・1.40 + PKG / 日本版 1.30 + PKG 1.10-1.30 対応、libd2core.so 読み込みも維持)。",
+          "Android AMediaCodec による H.264 オープニング動画のハードウェアデコードに対応。",
+          "Vulkan での AMD FSR 1.0 (EASU + RCAS) アップスケールと 4隅対応 FPS 表示を追加。",
+          "ゲーム内オプション画面に移植版設定を統合し、メニューと戦闘マップでのタッチマウス操作に対応。",
+          "重いプロファイラーとフレームごとのログを既定で無効化し軽量化。",
+          "Disgaea 3 風のサイドバーランチャーと新着情報チェック機能を追加。"
+        ]
+      }
+    },
+    {
+      "versao": "0.10.3",
+      "codigo": 26,
+      "data": "2026-12-20",
+      "notas": {
+        "pt-BR": [
+          "Versao inicial para Android com renderizacao Vulkan, saves portaveis e controles na tela."
+        ],
+        "en": [
+          "Initial Android release with Vulkan rendering, portable save slots, and touch controls."
+        ],
+        "es": [
+          "Version inicial para Android con Vulkan, copias de partidas y controles tactiles."
+        ],
+        "ja": [
+          "Vulkan 描画・セーブスロット・タッチ操作を備えた Android 初回版。"
+        ]
+      }
+    }
+  ]
+}
