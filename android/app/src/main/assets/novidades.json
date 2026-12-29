@@ -6,19 +6,19 @@
       "data": "2026-12-28",
       "notas": {
         "en": [
-          "Fixed: on busy or slower devices the game could lose all of its sound for the rest of the session, usually during a battle, and get slower at the same time.",
+          "Fixed: on slower or busy devices the music and the effects could disappear, for example in a battle, until the game was closed. The game could also get slower.",
           "The game you already built keeps working: no need to build it again."
         ],
         "pt-BR": [
-          "Corrigido: em aparelhos mais lentos ou ocupados, o jogo podia perder todo o som até ser fechado, quase sempre numa batalha, e ficar mais lento ao mesmo tempo.",
+          "Corrigido: em aparelhos mais lentos ou ocupados, a música e os efeitos podiam sumir, por exemplo numa batalha, até fechar o jogo. O jogo também podia ficar mais lento.",
           "O jogo que você já montou continua valendo: não precisa montar de novo."
         ],
         "es": [
-          "Corregido: en dispositivos más lentos u ocupados, el juego podía perder todo el sonido hasta cerrarlo, casi siempre en una batalla, y volverse más lento a la vez.",
+          "Corregido: en dispositivos más lentos u ocupados, la música y los efectos podían desaparecer, por ejemplo en una batalla, hasta cerrar el juego. El juego también podía ir más lento.",
           "El juego que ya montaste sigue sirviendo."
         ],
         "ja": [
-          "修正：負荷の高い端末で、戦闘中などにゲームの音がすべて止まり、同時に動作が遅くなることがありました。",
+          "修正：負荷の高い端末で、戦闘中などに音楽と効果音が消え、ゲームを終了するまで戻らないことがありました。動作が遅くなることもありました。",
           "構築済みのゲームはそのまま使えます。"
         ]
       }
