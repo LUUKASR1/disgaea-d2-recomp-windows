@@ -141,6 +141,7 @@ public:
   // [1..2] = `params`). `active` creates/drops the intermediate scene image on the next resize; the values may
   // change every frame.
   void setPostProgram(std::span<const uint32_t> vertex, std::span<const uint32_t> fragment);
+  void setUpscaleProgram(std::span<const uint32_t> fragment);   // enlarges the scene in its own pass while params[7] (RCAS) > 0
   void setPostParams(const std::array<float, 8> &params, bool active);
   // Screenshot of the final swapchain image (after scaling and post-processing): request it, and after the next
   // submitted frame takeScreenshot() returns the pixels (tight rows, `bgra` tells the channel order).

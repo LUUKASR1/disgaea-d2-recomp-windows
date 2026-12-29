@@ -48,6 +48,7 @@
 #include "rsx_vertex_fetch.h"
 #include "rsx_vp_decompiler.h"
 #include "vulkan_renderer.h"
+#include "post_shaders.h"
 #include "rsx_contract.h"
 #include "../graphics/graphics.h"
 #include "../android/d2_android_options.h"

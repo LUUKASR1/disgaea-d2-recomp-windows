@@ -6,7 +6,7 @@ Origem: dois registros do mesmo celular (Motorola, Mali-G615 MC2, 4 núcleos rá
 
 - As duas partidas leram um `env.txt`: o cache aparece em `traducao/overlay/cache`, caminho que só esse arquivo definia. O app gravava o arquivo de novo a cada início, por isso apagar não adiantava.
 - O que mudou foram os ajustes. A primeira abriu com VSync ligado, 540p e limite de 60, e passou por 2712x1220, 1080p, 720p e filtros. A segunda abriu com VSync desligado, 720p, sem limite e sem filtros.
-- Nenhum dos dois registros traz FPS nem o tempo da GPU. As colunas "0.00 ms" não eram medições.
+- Nenhum dos dois registros do Motorola traz FPS nem o tempo da GPU. As colunas "0.00 ms" não eram medições.
 
 ## Corrigido
 
@@ -22,6 +22,22 @@ Origem: dois registros do mesmo celular (Motorola, Mali-G615 MC2, 4 núcleos rá
 | Toque sem contar as faixas pretas | Clique fora do lugar | `gamePoint` |
 | "Texto original" ainda carregava a tradução | A opção não valia | `d2_core_entry.cpp` |
 
+## Medição no POCO X6 Pro (Dimensity 8300, Mali-G615 MC6), 2712x1220, padrões do app
+
+| Cena | FPS | GPU | Espera do renderizador pela GPU | Processador |
+|---|---|---|---|---|
+| Título (2 desenhos) | 37 | 23 ms | 21 ms | folgado |
+| Início (90 desenhos), HD ligado | 32 | 25 ms | 23 ms | folgado |
+| Mesma cena, Pixel Perfeito (sem FSR) | 42 na média da troca | **9 ms** | 7 ms | folgado |
+| Hall (570 desenhos, 88 mil vértices) | 24 | 26 ms | 24 ms | cerca de 17 ms |
+
+O limite era a GPU. Duas causas, corrigidas depois desta medição:
+
+- **O modo HD (FSR), ligado de fábrica, ampliava a imagem 5 vezes por pixel.** O RCAS lê 5 pixels e cada leitura refazia o EASU inteiro (60 leituras por pixel), até com a resolução interna em 100%. Agora o EASU é um passo separado, feito uma vez, e só existe quando há o que ampliar.
+- **GPU e processador trabalhavam em fila.** O renderizador esperava a GPU terminar para começar o quadro seguinte, e os tempos se somavam. Agora são dois quadros em voo.
+
+`port/vulkan/tests/present_tests.cpp` cobre os dois com o validador do Vulkan (sincronização incluída): 240 quadros, texturas trocadas a cada quadro, três encaixes de tela e resoluções reduzidas. Diferença de imagem em relação ao FSR antigo: no máximo 4 em 255 com resolução reduzida; em 100%, 0,13% dos pixels de um padrão de teste.
+
 ## Modo diagnóstico
 
 Opções > Modo diagnóstico, ou Sistema no menu do jogo. A cada 5 segundos grava `[diag]`: FPS, tempo da GPU, tempo do renderizador, espera pela GPU, tempo do jogo, threads mais ocupadas, clock de cada núcleo e temperatura. Desligado, o registro ganha só uma linha `[fps]` a cada 1800 quadros e uma `[config]` a cada mudança de ajuste.
@@ -30,9 +46,8 @@ Opções > Modo diagnóstico, ou Sistema no menu do jogo. A cada 5 segundos grav
 
 ## Falta medir antes de mexer
 
-1. **Um só quadro em voo:** o renderizador espera a GPU terminar para começar o próximo (`waiting for gpu` no `[diag]`).
-2. **Texturas:** todos os bytes de cada textura usada são conferidos a cada quadro (`textures`).
-3. **Vértices:** cada atributo ocupa 16 bytes, até 92 mil vértices por quadro; dá para compactar.
-4. **Texturas sem compressão na Mali:** BC vira RGBA8, 4 a 8 vezes maior.
-5. **Rotação da tela:** o sistema gira a imagem a cada quadro (`transform=0x2`).
-6. **Padrão pesado:** o app abre na resolução da tela e com HD (FSR) ligado.
+1. **Texturas:** todos os bytes de cada textura usada são conferidos a cada quadro (`textures`).
+2. **Vértices:** cada atributo ocupa 16 bytes, até 92 mil vértices por quadro; dá para compactar.
+3. **Texturas sem compressão na Mali:** BC vira RGBA8, 4 a 8 vezes maior.
+4. **Rotação da tela:** o sistema gira a imagem a cada quadro (`transform=0x2`).
+5. **Padrão pesado:** o app abre na resolução da tela.

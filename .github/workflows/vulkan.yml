@@ -27,6 +27,7 @@ jobs:
           build-vulkan/d2_vulkan_geometry_tests --validation
           build-vulkan/d2_vulkan_texture_tests --validation
           build-vulkan/d2_vulkan_depth_tests --validation
+          build-vulkan/d2_vulkan_present_tests --validation
           ctest --test-dir build-vulkan --output-on-failure
       - uses: actions/upload-artifact@v4
         if: always()

@@ -102,6 +102,11 @@ void check(VkResult r, const char *call) {
   X(vkCreateSwapchainKHR)                                                      \
   X(vkDestroySwapchainKHR)                                                     \
   X(vkGetSwapchainImagesKHR) X(vkAcquireNextImageKHR) X(vkQueuePresentKHR)
+// Frames the CPU may prepare while the GPU still draws an earlier one. With a single one the renderer waited for the GPU
+// before every frame, so on phones the two times added up instead of overlapping.
+#if defined(__ANDROID__) || defined(D2_VULKAN_HEADLESS_TEST)
+#define D2_TWO_FRAMES 1
+#endif
 class Renderer::Impl {
 #ifdef _WIN32
   HMODULE library = nullptr;
@@ -176,7 +181,14 @@ class Renderer::Impl {
   std::vector<ColorTarget> scenes; // per swapchain image, only when scaled
   // Optional post-processing pass (scene image -> swapchain): sharpen, scanlines, CRT mask, vignette, colour.
   // The shaders are compiled by the caller; when absent the scene is just blitted.
-  std::vector<uint32_t> post_vs, post_fs;
+  std::vector<uint32_t> post_vs, post_fs, easu_fs;
+  // FSR upscale: scene -> easu_target (output size) -> post pass. Only exists when the scene is smaller than the output.
+  ColorTarget easu_target;
+  VkRenderPass easu_pass = VK_NULL_HANDLE;
+  VkFramebuffer easu_fb = VK_NULL_HANDLE;
+  VkPipeline easu_pipeline = VK_NULL_HANDLE;
+  VkDescriptorSet easu_set = VK_NULL_HANDLE; // the post pass reading easu_target
+  VkExtent2D easu_extent{};
   std::array<float, 8> post_params{};
   bool post_active = false;
   VkRenderPass post_pass = VK_NULL_HANDLE;
@@ -689,7 +701,7 @@ class Renderer::Impl {
     sc.maxLod = 0.f;
     OK(vkCreateSampler(device, &sc, nullptr, &post_sampler));
     VkBufferCreateInfo bc{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
-    bc.size = 256;
+    bc.size = 512; // [0] settings for passes reading the scene, [256] for the post pass reading easu_target
     bc.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
     OK(vkCreateBuffer(device, &bc, nullptr, &post_ubo));
     VkMemoryRequirements req{};
@@ -702,8 +714,9 @@ class Renderer::Impl {
     void *mapped = nullptr;
     OK(vkMapMemory(device, post_ubo_memory, 0, VK_WHOLE_SIZE, 0, &mapped));
     post_ubo_mapped = static_cast<float *>(mapped);
-    std::memset(post_ubo_mapped, 0, 256);
-    const uint32_t n = uint32_t(images.size());
+    std::memset(post_ubo_mapped, 0, 512);
+    makeEasuTarget();
+    const uint32_t scenes_n = uint32_t(images.size()), n = scenes_n + (easu_target.view ? 1 : 0);
     VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, n},
                                     {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 16 * n},
                                     {VK_DESCRIPTOR_TYPE_SAMPLER, 16 * n}};
@@ -720,9 +733,9 @@ class Renderer::Impl {
     post_sets.resize(n);
     OK(vkAllocateDescriptorSets(device, &da, post_sets.data()));
     for (uint32_t i = 0; i < n; i++) {
-      VkDescriptorBufferInfo bi{post_ubo, 0, 256};
+      VkDescriptorBufferInfo bi{post_ubo, i < scenes_n ? 0u : 256u, 256};
       std::array<VkDescriptorImageInfo, 16> imgs{}, smps{};
-      for (auto &x : imgs) x = {VK_NULL_HANDLE, views.at(i), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+      for (auto &x : imgs) x = {VK_NULL_HANDLE, i < scenes_n ? views.at(i) : easu_target.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
       for (auto &x : smps) x = {post_sampler, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED};
       VkWriteDescriptorSet w[3]{};
       for (auto &x : w) {
@@ -742,6 +755,10 @@ class Renderer::Impl {
       w[2].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
       w[2].pImageInfo = smps.data();
       vkUpdateDescriptorSets(device, 3, w, 0, nullptr);
+    }
+    if (easu_target.view) {
+      easu_set = post_sets.back();
+      post_sets.pop_back();
     }
     VkShaderModule pv = VK_NULL_HANDLE, pf = VK_NULL_HANDLE;
     VkShaderModuleCreateInfo sm{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
@@ -793,12 +810,121 @@ class Renderer::Impl {
     pc.pDynamicState = &dynamic;
     pc.layout = layout;
     pc.renderPass = post_pass;
-    const VkResult made = vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &pc, nullptr, &post_pipeline);
+    VkResult made = vkCreateGraphicsPipelines(device, pipeline_cache, 1, &pc, nullptr, &post_pipeline);
+    if (made == VK_SUCCESS && easu_target.view) {
+      VkShaderModule ef = VK_NULL_HANDLE;
+      sm.codeSize = easu_fs.size() * 4;
+      sm.pCode = easu_fs.data();
+      made = vkCreateShaderModule(device, &sm, nullptr, &ef);
+      if (made == VK_SUCCESS) {
+        stages[1].module = ef;
+        pc.renderPass = easu_pass;
+        made = vkCreateGraphicsPipelines(device, pipeline_cache, 1, &pc, nullptr, &easu_pipeline);
+        vkDestroyShaderModule(device, ef, nullptr);
+      }
+    }
     vkDestroyShaderModule(device, pv, nullptr);
     vkDestroyShaderModule(device, pf, nullptr);
     OK(made);
   }
+  // The game's 16:9 picture inside the output: fit (0), stretch (1) or fill (2).
+  void pictureRect(float &ox, float &oy, float &ow, float &oh) const {
+    const float sw = float(swap_extent.width), sh = float(swap_extent.height);
+    constexpr float kTargetAspect = 16.f / 9.f;
+    const float da = sw / sh;
+    ox = 0.f; oy = 0.f; ow = sw; oh = sh;
+    if (picture_fit == 0) {
+      if (da > kTargetAspect + 0.01f) { ow = sh * kTargetAspect; ox = (sw - ow) * 0.5f; }
+      else if (da < kTargetAspect - 0.01f) { oh = sw / kTargetAspect; oy = (sh - oh) * 0.5f; }
+    } else if (picture_fit == 2) {
+      if (da > kTargetAspect + 0.01f) { oh = sw / kTargetAspect; oy = (sh - oh) * 0.5f; }
+      else if (da < kTargetAspect - 0.01f) { ow = sh * kTargetAspect; ox = (sw - ow) * 0.5f; }
+    }
+  }
+  void makeEasuTarget() {
+    float x, y, w, h;
+    pictureRect(x, y, w, h);
+    easu_extent = {uint32_t(w + .5f), uint32_t(h + .5f)};
+    if (easu_fs.empty() || (extent.width + 1 >= easu_extent.width && extent.height + 1 >= easu_extent.height))
+      return; // nothing to enlarge
+    VkAttachmentDescription color{};
+    color.format = format;
+    color.samples = VK_SAMPLE_COUNT_1_BIT;
+    color.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE; // every pixel is written
+    color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    color.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    color.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    color.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    color.finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    VkAttachmentReference ref{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+    VkSubpassDescription sub{};
+    sub.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+    sub.colorAttachmentCount = 1;
+    sub.pColorAttachments = &ref;
+    VkSubpassDependency deps[2]{};
+    deps[0].srcSubpass = VK_SUBPASS_EXTERNAL; // the previous frame's post pass may still read this image
+    deps[0].srcStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    deps[0].srcAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    deps[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    deps[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    deps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
+    deps[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    deps[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    deps[1].dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+    deps[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    VkRenderPassCreateInfo rp{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
+    rp.attachmentCount = 1;
+    rp.pAttachments = &color;
+    rp.subpassCount = 1;
+    rp.pSubpasses = &sub;
+    rp.dependencyCount = 2;
+    rp.pDependencies = deps;
+    OK(vkCreateRenderPass(device, &rp, nullptr, &easu_pass));
+    VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    ci.imageType = VK_IMAGE_TYPE_2D;
+    ci.format = format;
+    ci.extent = {easu_extent.width, easu_extent.height, 1};
+    ci.mipLevels = ci.arrayLayers = 1;
+    ci.samples = VK_SAMPLE_COUNT_1_BIT;
+    ci.tiling = VK_IMAGE_TILING_OPTIMAL;
+    ci.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    OK(vkCreateImage(device, &ci, nullptr, &easu_target.image));
+    VkMemoryRequirements req{};
+    vkGetImageMemoryRequirements(device, easu_target.image, &req);
+    VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+    ai.allocationSize = req.size;
+    ai.memoryTypeIndex = memoryType(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    OK(vkAllocateMemory(device, &ai, nullptr, &easu_target.memory));
+    OK(vkBindImageMemory(device, easu_target.image, easu_target.memory, 0));
+    VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+    vi.image = easu_target.image;
+    vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    vi.format = format;
+    vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    OK(vkCreateImageView(device, &vi, nullptr, &easu_target.view));
+    VkFramebufferCreateInfo fb{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
+    fb.renderPass = easu_pass;
+    fb.attachmentCount = 1;
+    fb.pAttachments = &easu_target.view;
+    fb.width = easu_extent.width;
+    fb.height = easu_extent.height;
+    fb.layers = 1;
+    OK(vkCreateFramebuffer(device, &fb, nullptr, &easu_fb));
+  }
   void releasePost() {
+    if (easu_pipeline)
+      vkDestroyPipeline(device, easu_pipeline, nullptr);
+    if (easu_fb)
+      vkDestroyFramebuffer(device, easu_fb, nullptr);
+    if (easu_target.view)
+      vkDestroyImageView(device, easu_target.view, nullptr);
+    if (easu_target.image)
+      vkDestroyImage(device, easu_target.image, nullptr);
+    if (easu_target.memory)
+      vkFreeMemory(device, easu_target.memory, nullptr);
+    if (easu_pass)
+      vkDestroyRenderPass(device, easu_pass, nullptr);
+    easu_pipeline = VK_NULL_HANDLE; easu_fb = VK_NULL_HANDLE; easu_target = {}; easu_pass = VK_NULL_HANDLE; easu_set = VK_NULL_HANDLE;
     if (post_pipeline)
       vkDestroyPipeline(device, post_pipeline, nullptr);
     post_pipeline = VK_NULL_HANDLE;
@@ -896,6 +1022,7 @@ public:
   std::string adapter;
   uint32_t api_version = 0, device_type = 0, present_mode = 0;
   bool dirty = false;
+  void setUpscaleShader(std::span<const uint32_t> f) { easu_fs.assign(f.begin(), f.end()); }
   void setPostShaders(std::span<const uint32_t> v, std::span<const uint32_t> f) {
     post_vs.assign(v.begin(), v.end());
     post_fs.assign(f.begin(), f.end());
@@ -952,6 +1079,28 @@ public:
             vkFreeMemory(device, u.memory, nullptr);
         }
       releaseFrameResources();
+#ifdef D2_TWO_FRAMES
+      nextFrame();
+      releaseFrameResources();
+      if (geo_buf)
+        vkDestroyBuffer(device, geo_buf, nullptr);
+      if (geo_mem)
+        vkFreeMemory(device, geo_mem, nullptr);
+      geo_buf = VK_NULL_HANDLE;
+      geo_mem = VK_NULL_HANDLE;
+      if (acquire)
+        vkDestroySemaphore(device, acquire, nullptr);
+      if (fence)
+        vkDestroyFence(device, fence, nullptr);
+      acquire = VK_NULL_HANDLE;
+      fence = VK_NULL_HANDLE;
+#ifdef __ANDROID__
+      if (time_pool)
+        vkDestroyQueryPool(device, time_pool, nullptr);
+      time_pool = VK_NULL_HANDLE;
+#endif
+      nextFrame();
+#endif
       for (auto &t : textures)
         releaseTexture(t);
       for (auto s : unit_samplers)
@@ -1079,6 +1228,11 @@ public:
       extensions.push_back(VK_KHR_SURFACE_EXTENSION_NAME);
       extensions.push_back(VK_KHR_ANDROID_SURFACE_EXTENSION_NAME);
     }
+#elif defined(D2_VULKAN_HEADLESS_TEST)
+    if (window) {
+      extensions.push_back(VK_KHR_SURFACE_EXTENSION_NAME);
+      extensions.push_back(VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME);
+    }
 #else
     if (window)
       throw std::runtime_error(
@@ -1143,6 +1297,11 @@ public:
           VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR};
       si.window = static_cast<ANativeWindow *>(window);
       OK(vkCreateAndroidSurfaceKHR(instance, &si, nullptr, &surface));
+#elif defined(D2_VULKAN_HEADLESS_TEST)
+      PFN_vkCreateHeadlessSurfaceEXT vkCreateHeadlessSurfaceEXT = nullptr;
+      LOAD(vkCreateHeadlessSurfaceEXT)
+      VkHeadlessSurfaceCreateInfoEXT si{VK_STRUCTURE_TYPE_HEADLESS_SURFACE_CREATE_INFO_EXT};
+      OK(vkCreateHeadlessSurfaceEXT(instance, &si, nullptr, &surface));
 #endif
     }
 #undef LOAD
@@ -1288,6 +1447,11 @@ public:
     if (surface) {
       VkSemaphoreCreateInfo sc{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
       OK(vkCreateSemaphore(device, &sc, nullptr, &acquire));
+#ifdef D2_TWO_FRAMES
+      OK(vkAllocateCommandBuffers(device, &ac, &other_frame.cmd));
+      OK(vkCreateFence(device, &fc, nullptr, &other_frame.fence));
+      OK(vkCreateSemaphore(device, &sc, nullptr, &other_frame.acquire));
+#endif
     }
     VkDescriptorSetLayoutBinding binding{};
     binding.binding = 0;
@@ -1609,8 +1773,14 @@ public:
                                 kUploadSize = 64u << 20, kVsSlot = 8448,
                                 kFpSlot = 16384;
   std::vector<FrameTexture> frame_textures;
-  std::vector<uint32_t> free_texture_slots, retired_texture_slots, pending_uploads;
-  std::vector<FrameTexture> dead_textures;
+  std::vector<uint32_t> free_texture_slots, pending_uploads;
+  // Destroyed textures and their slots, with the last submission that may use them.
+  struct DeadTexture {
+    FrameTexture texture;
+    uint32_t slot = 0;
+    uint64_t last_use = 0;
+  };
+  std::vector<DeadTexture> dead_textures;
   std::array<VkSampler, 4> frame_samplers{};
   VkDescriptorPool frame_pool = VK_NULL_HANDLE;
   VkBuffer arena = VK_NULL_HANDLE, upload = VK_NULL_HANDLE;
@@ -1630,17 +1800,59 @@ public:
   static double stat_now() {
     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
   }
+  // What one frame owns until its fence signals. The members of the same name are those of the frame being built; with two
+  // frames in flight, nextFrame() exchanges them for the other set after each submission.
+  uint64_t submitted = 0, finished_frames = 0; // frames sent to the queue / known to be complete
+  uint64_t frame_serial = 0;                   // the submission `fence` belongs to
+#ifdef D2_TWO_FRAMES
+  struct FrameSlot {
+    VkCommandBuffer cmd = VK_NULL_HANDLE;
+    VkFence fence = VK_NULL_HANDLE;
+    VkSemaphore acquire = VK_NULL_HANDLE;
+    VkBuffer geo_buf = VK_NULL_HANDLE, arena = VK_NULL_HANDLE, upload = VK_NULL_HANDLE;
+    VkDeviceMemory geo_mem = VK_NULL_HANDLE, arena_memory = VK_NULL_HANDLE, upload_memory = VK_NULL_HANDLE;
+    void *geo_map = nullptr;
+    VkDeviceSize geo_cap = 0;
+    uint8_t *arena_mapped = nullptr, *upload_mapped = nullptr;
+    bool geo_coherent = false, arena_coherent = true, upload_coherent = true;
+    VkDescriptorPool frame_pool = VK_NULL_HANDLE;
+    uint64_t serial = 0;
+#ifdef __ANDROID__
+    VkQueryPool time_pool = VK_NULL_HANDLE;
+    bool time_written = false;
+#endif
+  } other_frame;
+  void nextFrame() {
+    auto &o = other_frame;
+    std::swap(cmd, o.cmd); std::swap(fence, o.fence); std::swap(acquire, o.acquire);
+    std::swap(geo_buf, o.geo_buf); std::swap(geo_mem, o.geo_mem); std::swap(geo_map, o.geo_map);
+    std::swap(geo_cap, o.geo_cap); std::swap(geo_coherent, o.geo_coherent);
+    std::swap(arena, o.arena); std::swap(arena_memory, o.arena_memory); std::swap(arena_mapped, o.arena_mapped);
+    std::swap(arena_coherent, o.arena_coherent);
+    std::swap(upload, o.upload); std::swap(upload_memory, o.upload_memory); std::swap(upload_mapped, o.upload_mapped);
+    std::swap(upload_coherent, o.upload_coherent);
+    std::swap(frame_pool, o.frame_pool); std::swap(frame_serial, o.serial);
+#ifdef __ANDROID__
+    std::swap(time_pool, o.time_pool); std::swap(time_written, o.time_written);
+#endif
+    geometry = VK_NULL_HANDLE; // the buffer of the frame just sent: uploadGeometry() sets the next one
+    geometry_memory = VK_NULL_HANDLE;
+    vertex_count = index_count = 0;
+  }
+#endif
   double stat_begin = 0;     // fence wait before the first draw of a frame can be recorded
   double gpu_ms = -1;        // last finished frame, measured with two timestamps (diagnostic mode only)
 #ifdef __ANDROID__
   VkQueryPool time_pool = VK_NULL_HANDLE;
   bool time_wanted = false, time_written = false;
   double time_period = 0;    // ns per tick; 0 = this queue has no timestamps
-  uint64_t time_mask = ~0ull;
+  uint64_t time_mask = ~0ull, time_last_end = 0;
   void setGpuTimingValue(bool on) {
     time_wanted = on;
     if (!on) gpu_ms = -1;
-    if (!on || time_pool || !device) return;
+  }
+  void makeTimePool() {
+    if (time_pool || !device) return;
     VkPhysicalDeviceProperties p{};
     vkGetPhysicalDeviceProperties(physical, &p);
     uint32_t n = 0;
@@ -1662,7 +1874,12 @@ public:
     time_written = false;
     uint64_t t[2] = {};
     if (vkGetQueryPoolResults(device, time_pool, 0, 2, sizeof t, t, sizeof t[0], VK_QUERY_RESULT_64_BIT) == VK_SUCCESS)
-      gpu_ms = double((t[1] - t[0]) & time_mask) * time_period / 1e6;
+    {
+      // With two frames in flight this one may have been queued behind the previous: count from where that one ended.
+      const uint64_t whole = (t[1] - t[0]) & time_mask, own = (t[1] - time_last_end) & time_mask;
+      gpu_ms = double(time_last_end ? std::min(whole, own) : whole) * time_period / 1e6;
+      time_last_end = t[1];
+    }
   }
 #endif
   void makeHostBuffer(VkDeviceSize size, VkBufferUsageFlags usage,
@@ -1716,7 +1933,7 @@ public:
     dp.poolSizeCount = 3;
     dp.pPoolSizes = sizes;
     OK(vkCreateDescriptorPool(device, &dp, nullptr, &frame_pool));
-    for (unsigned i = 0; i < 4; i++) {
+    for (unsigned i = 0; i < 4 && !frame_samplers[i]; i++) {   // shared by every frame
       VkSamplerCreateInfo si{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
       si.magFilter = si.minFilter =
           (i & 1) ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
@@ -1739,12 +1956,11 @@ public:
   void releaseFrameResources() {
     for (auto &t : frame_textures)
       releaseFrameTexture(t);
-    for (auto &t : dead_textures)
-      releaseFrameTexture(t);
+    for (auto &d : dead_textures)
+      releaseFrameTexture(d.texture);
     frame_textures.clear();
     dead_textures.clear();
     free_texture_slots.clear();
-    retired_texture_slots.clear();
     for (auto s : frame_samplers)
       if (s)
         vkDestroySampler(device, s, nullptr);
@@ -1781,15 +1997,14 @@ public:
     frame_block_index.clear();
     frame_vs_sets.clear();
     frame_fp_sets.clear();
-    for (auto &t : dead_textures)
-      releaseFrameTexture(t);
-    dead_textures.clear();
-    if (!retired_texture_slots.empty()) {
-      free_texture_slots.insert(free_texture_slots.end(),
-                                retired_texture_slots.begin(),
-                                retired_texture_slots.end());
-      retired_texture_slots.clear();
-    }
+    finished_frames = std::max(finished_frames, frame_serial);
+    std::erase_if(dead_textures, [&](DeadTexture &d) {
+      if (d.last_use > finished_frames)
+        return false;
+      releaseFrameTexture(d.texture);
+      free_texture_slots.push_back(d.slot);
+      return true;
+    });
     frame_open = true;
   }
   uint32_t frameBlock(std::span<const std::array<float, 4>> rows,
@@ -1928,9 +2143,8 @@ public:
     pending_uploads.erase(
         std::remove(pending_uploads.begin(), pending_uploads.end(), handle),
         pending_uploads.end());
-    dead_textures.push_back(t);
+    dead_textures.push_back({t, handle - 1, frame_open ? submitted + 1 : submitted});
     t = {};
-    retired_texture_slots.push_back(handle - 1);
   }
   void recordUploads() {
     for (auto handle : pending_uploads) {
@@ -2387,7 +2601,7 @@ public:
     if (!(caps.supportedUsageFlags & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT))
       throw std::runtime_error("Surface cannot render color attachments");
     VkExtent2D current_extent = caps.currentExtent;
-#ifdef __ANDROID__
+#ifdef D2_TWO_FRAMES
     // The app fixes the SurfaceView buffer to the Activity's (landscape) size, which is what the window reports: use that
     // size and an IDENTITY pre-transform instead of guessing from the panel rotation.
     fprintf(stderr, "[vulkan] surface caps: currentExtent=%ux%u transform=0x%x supported=0x%x window=%ux%u\n", caps.currentExtent.width,
@@ -2741,6 +2955,7 @@ public:
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     OK(vkBeginCommandBuffer(cmd, &begin));
 #ifdef __ANDROID__
+    if (time_wanted) makeTimePool();
     const bool timed_frame = time_wanted && time_pool;
     if (timed_frame) {
       vkCmdResetQueryPool(cmd, time_pool, 0, 2);
@@ -2840,28 +3055,37 @@ public:
         vkCmdDraw(cmd, c.count, 1, c.first, 0);
     }
     vkCmdEndRenderPass(cmd);
-    auto fit_rect = [&](float &ox, float &oy, float &ow, float &oh) {
-      const float sw = float(swap_extent.width), sh = float(swap_extent.height);
-      constexpr float kTargetAspect = 16.f / 9.f;
-      const float da = sw / sh;
-      ox = 0.f; oy = 0.f; ow = sw; oh = sh;
-      if (picture_fit == 0) {
-        if (da > kTargetAspect + 0.01f) { ow = sh * kTargetAspect; ox = (sw - ow) * 0.5f; }
-        else if (da < kTargetAspect - 0.01f) { oh = sw / kTargetAspect; oy = (sh - oh) * 0.5f; }
-      } else if (picture_fit == 2) {
-        if (da > kTargetAspect + 0.01f) { oh = sw / kTargetAspect; oy = (sh - oh) * 0.5f; }
-        else if (da < kTargetAspect - 0.01f) { ow = sh * kTargetAspect; ox = (sw - ow) * 0.5f; }
-      }
-    };
     if (surface && scaled && post_pipeline && post_ubo_mapped && !pixel_perfect) {
       float fx = 0.f, fy = 0.f, fw = float(swap_extent.width), fh = float(swap_extent.height);
-      fit_rect(fx, fy, fw, fh);
+      pictureRect(fx, fy, fw, fh);
       post_ubo_mapped[0] = float(extent.width);
       post_ubo_mapped[1] = float(extent.height);
       post_ubo_mapped[2] = fw;
       post_ubo_mapped[3] = fh;
       for (size_t k = 0; k < post_params.size(); k++)
         post_ubo_mapped[4 + k] = post_params[k];
+      const bool enlarge = easu_pipeline && post_params[7] > 0.f;
+      if (enlarge) {
+        float *last = post_ubo_mapped + 64;
+        std::copy(post_ubo_mapped, post_ubo_mapped + 16, last);
+        last[0] = float(easu_extent.width);
+        last[1] = float(easu_extent.height);
+        post_ubo_mapped[2] = last[0];
+        post_ubo_mapped[3] = last[1];
+        VkRenderPassBeginInfo eb{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
+        eb.renderPass = easu_pass;
+        eb.framebuffer = easu_fb;
+        eb.renderArea.extent = easu_extent;
+        vkCmdBeginRenderPass(cmd, &eb, VK_SUBPASS_CONTENTS_INLINE);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, easu_pipeline);
+        VkViewport ev{0.f, 0.f, last[0], last[1], 0.f, 1.f};
+        VkRect2D es{{0, 0}, easu_extent};
+        vkCmdSetViewport(cmd, 0, 1, &ev);
+        vkCmdSetScissor(cmd, 0, 1, &es);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 1, 1, &post_sets.at(index), 0, nullptr);
+        vkCmdDraw(cmd, 3, 1, 0, 0);
+        vkCmdEndRenderPass(cmd);
+      }
       VkRenderPassBeginInfo pb{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
       pb.renderPass = post_pass;
       pb.framebuffer = post_fbs.at(index);
@@ -2875,7 +3099,7 @@ public:
       VkRect2D ps{{0, 0}, swap_extent};
       vkCmdSetViewport(cmd, 0, 1, &pv);
       vkCmdSetScissor(cmd, 0, 1, &ps);
-      vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 1, 1, &post_sets.at(index), 0, nullptr);
+      vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 1, 1, enlarge ? &easu_set : &post_sets.at(index), 0, nullptr);
       vkCmdDraw(cmd, 3, 1, 0, 0);
       vkCmdEndRenderPass(cmd);
     } else if (surface && scaled) {
@@ -2894,7 +3118,7 @@ public:
       barrier(VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, VK_ACCESS_TRANSFER_WRITE_BIT,
               VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
       float fx = 0.f, fy = 0.f, fw = float(swap_extent.width), fh = float(swap_extent.height);
-      fit_rect(fx, fy, fw, fh);
+      pictureRect(fx, fy, fw, fh);
       const bool has_bars = (fx > 0.5f || fy > 0.5f);
       if (has_bars && vkCmdClearColorImage) {
         VkClearColorValue black{};
@@ -3008,6 +3232,7 @@ public:
       submit.pSignalSemaphores = &finished[index];
     }
     OK(vkQueueSubmit(queue, 1, &submit, fence));
+    frame_serial = ++submitted;
     if (shot_recorded) {
       shot_recorded = false;
       if (vkWaitForFences(device, 1, &fence, VK_TRUE, 5000000000ull) == VK_SUCCESS) {
@@ -3045,6 +3270,10 @@ public:
     }
     if (!surface)
       offscreen_frame_ready = true;
+#ifdef D2_TWO_FRAMES
+    if (surface && other_frame.fence)
+      nextFrame();
+#endif
     return true;
   }
   // Android: the Activity's surface was destroyed and a new one created (app minimised and restored). Drops the
@@ -3161,6 +3390,9 @@ void Renderer::setPresentationMode(bool pixel_perfect, uint32_t picture_fit) {
 }
 void Renderer::setPostProgram(std::span<const uint32_t> vertex, std::span<const uint32_t> fragment) {
   impl_->setPostShaders(vertex, fragment);
+}
+void Renderer::setUpscaleProgram(std::span<const uint32_t> fragment) {
+  impl_->setUpscaleShader(fragment);
 }
 void Renderer::setPostParams(const std::array<float, 8> &params, bool active) {
   impl_->setPostValues(params, active);
