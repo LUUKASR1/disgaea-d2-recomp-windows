@@ -15,7 +15,7 @@ on:
         type: boolean
         default: false
       android_release:
-        description: 'Build the Android APK instead of the Windows package; with publish also create the android-v<versionName> pre-release'
+        description: 'Build the Android APK instead of the Windows package; with publish also create the android-v<versionName> pre-release. Together with official: put the pinned APK in the current stable release and leave its Windows files alone'
         type: boolean
         default: false
 permissions:
@@ -280,9 +280,58 @@ jobs:
           gh release edit "$tag" --draft=false --prerelease=true --latest=false
           gh release view "$tag" --json url,isDraft,isPrerelease,assets --jq '.url'
 
+  update-android:
+    # A new Android app while Windows stays as it is (official + android_release + publish). The APK replaces the one in the
+    # latest stable release: the Windows launcher only understands vX.Y.Z tags, and a higher one with the same Windows
+    # files would announce an update that never ends. The previous APK stays under a name with its version.
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && inputs.official && inputs.android_release && github.repository == 'LUUKASR1/disgaea-d2-recomp-windows' && github.ref == 'refs/heads/eu-preview'
+    needs: android-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: DisgaeaD2-Android-release-apk
+          path: android-assets
+      - name: Put the verified APK in the latest stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          field() { python3 -c "import json,sys; print(json.load(open('android/release-apk.json'))[sys.argv[1]])" "$1"; }
+          name=$(field asset); version=$(field version); previous=$(field previous_version)
+          (cd android-assets && sha256sum --check SHA256SUMS.txt)
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .id)
+          notes="docs/RELEASE-${tag#v}.md"
+          grep -q "Android $version" "$notes" || { echo "$notes does not describe app $version"; exit 1; }
+          list() { gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets" --jq '.[] | [.id, .name, .digest] | @tsv'; }
+          list | tee before.txt
+          if grep -q "DisgaeaD2-Android-${previous}-arm64.apk" before.txt; then echo "app $version is already there"; exit 1; fi
+          old=$(awk -F'\t' -v n="$name" '$2 == n {print $1}' before.txt); test -n "$old"
+          # Under another name first, so the page never lacks an APK.
+          mkdir up; cp "android-assets/$name" "up/new-$name"
+          { cat android-assets/SHA256SUMS.txt; awk -F'\t' -v n="$name" -v v="$previous" '$2 == n {sub("sha256:", "", $3); print $3 "  DisgaeaD2-Android-" v "-arm64.apk"}' before.txt; } > up/SHA256SUMS-Android.txt
+          cat up/SHA256SUMS-Android.txt
+          gh release upload "$tag" "up/new-$name"
+          new=$(list | awk -F'\t' -v n="new-$name" '$2 == n {print $1}'); test -n "$new"
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/assets/$old" -f name="DisgaeaD2-Android-${previous}-arm64.apk" --jq .name
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/assets/$new" -f name="$name" --jq .name
+          gh release upload "$tag" up/SHA256SUMS-Android.txt --clobber
+          gh release edit "$tag" --title "Disgaea D2 Recomp ${tag#v} — Windows + Android ${version}" --notes-file "$notes" --latest=true
+          list | tee after.txt
+          for file in $(awk -F'\t' '$2 ~ /^(DisgaeaD2Launcher|release-build|SHA256SUMS.txt)/ {print $2 "=" $3}' before.txt); do
+            awk -F'\t' '{print $2 "=" $3}' after.txt | grep -qxF "$file" || { echo "Windows file changed: $file"; exit 1; }
+          done
+          test "$(awk -F'\t' -v n="$name" '$2 == n {print $3}' after.txt)" = "sha256:$(field sha256)"
+
   publish-official:
     # Official release: Windows package (validated above) + Android APK in ONE stable release, marked latest.
-    if: github.event_name == 'workflow_dispatch' && inputs.official && inputs.publish && github.repository == 'LUUKASR1/disgaea-d2-recomp-windows' && github.ref == 'refs/heads/eu-preview'
+    if: github.event_name == 'workflow_dispatch' && inputs.official && inputs.publish && !inputs.android_release && github.repository == 'LUUKASR1/disgaea-d2-recomp-windows' && github.ref == 'refs/heads/eu-preview'
     needs: [validate-package, android-release]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
