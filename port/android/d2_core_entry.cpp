@@ -105,15 +105,25 @@ void d2_android_thread_report(char* out, size_t cap) {
         if (n > 0) at = std::min(cap - 1, at + size_t(n));
     };
     put("process=%.0f%%", total);
-    for (size_t i = 0; i < rows.size() && i < 6; i++) put(" %s(%d)=%.0f%%@cpu%d", rows[i].name.c_str(), rows[i].tid, rows[i].pct, rows[i].core);
-    put("%s", " | MHz");
-    for (int c = 0; c < 10; c++) {
-        char path[96];
-        std::snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_cur_freq", c);
-        if (FILE* f = std::fopen(path, "r")) {
-            long khz = 0;
-            if (std::fscanf(f, "%ld", &khz) == 1) put(" %ld", khz / 1000);
-            std::fclose(f);
+    for (size_t i = 0; i < rows.size() && i < 6; i++) {
+        // Core it last ran on / cores it may use (bit mask).
+        cpu_set_t may;
+        CPU_ZERO(&may);
+        unsigned mask = 0;
+        if (sched_getaffinity(rows[i].tid, sizeof may, &may) == 0)
+            for (int c = 0; c < 32; c++) if (CPU_ISSET(c, &may)) mask |= 1u << c;
+        put(" %s(%d)=%.0f%%@cpu%d/%x", rows[i].name.c_str(), rows[i].tid, rows[i].pct, rows[i].core, mask);
+    }
+    for (const char* which : {"cur", "max"}) {   // "max" below the chip's own limit = the system is holding the clock down
+        put(" | MHz %s", which);
+        for (int c = 0; c < 10; c++) {
+            char path[96];
+            std::snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_%s_freq", c, which);
+            if (FILE* f = std::fopen(path, "r")) {
+                long khz = 0;
+                if (std::fscanf(f, "%ld", &khz) == 1) put(" %ld", khz / 1000);
+                std::fclose(f);
+            }
         }
     }
 }

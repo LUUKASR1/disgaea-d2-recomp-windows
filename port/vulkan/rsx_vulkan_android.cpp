@@ -591,6 +591,7 @@ void hint_frame() {
   const auto now = std::chrono::steady_clock::now();
   if (!hint.tried) {
     hint.tried = true;
+    pthread_setname_np(pthread_self(), "renderer");
     void *lib = dlopen("libandroid.so", RTLD_NOW | RTLD_LOCAL);
     auto get_manager = lib ? reinterpret_cast<void *(*)()>(dlsym(lib, "APerformanceHint_getManager")) : nullptr;
     auto create = lib ? reinterpret_cast<void *(*)(void *, const int32_t *, size_t, int64_t)>(dlsym(lib, "APerformanceHint_createSession")) : nullptr;
@@ -627,10 +628,14 @@ void hint_frame() {
   hint.last = now;
 }
 
-// Every 2 s: which threads did the most work? The busiest goes to the fastest cores and the second to the next cluster, so
-// neither drifts to the slow cores. Phones with only two clusters (4 fast + 4 slow, most mid-range ones) have no middle:
-// both threads go to the fast cluster. The same list keeps the performance-hint session on the right threads.
+// Every 2 s: which threads did the most work? Three carry the game and weigh about the same (its main thread, this renderer
+// and its sound mixer), and the first two wait for each other within every frame, so any of them on a slow core costs frames.
+// The busiest goes to the fastest core and the other two to the next cluster; phones with only two clusters (4 fast + 4
+// slow, most mid-range ones) have no middle, so all three share the fast one. The system may undo the choice at any time
+// (it parks cores and moves apps between groups), so it is checked on every pass. The same list keeps the
+// performance-hint session on the right threads.
 void steer_loop() {
+  pthread_setname_np(pthread_self(), "core steering");
   std::vector<std::pair<int, unsigned>> cores;
   unsigned lo = ~0u, hi = 0;
   for (int cpu = 0; cpu < CPU_SETSIZE && cpu < 64; ++cpu) {
@@ -663,16 +668,31 @@ void steer_loop() {
                    int(cores.size()) - n_prime - n_mid, lo / 1000);
   else D2LOG("[perf] one kind of CPU core: threads are not steered\n");
 
+  // A thread that lost its place gets every fast core instead of one cluster: the system had a reason to move it.
+  cpu_set_t any_fast;
+  CPU_OR(&any_fast, &first_set, &second_set);
+  const size_t max_steered = n_prime + n_mid >= 4 ? 3 : 2;   // leave a fast core for the vertex helpers
+
+  struct Steered { int tid; bool prime; cpu_set_t want; };
+  std::vector<Steered> steered;
   std::map<int, unsigned long long> last_ticks;
   std::vector<int32_t> hinted;
-  int pinned[2] = {0, 0};
   bool first_blocked = false, logged = false;
-  auto release = [&](int tid) { if (tid > 0) sched_setaffinity(tid, sizeof all, &all); };
+  unsigned undone = 0;
+  auto release = [&](int tid) { sched_setaffinity(tid, sizeof all, &all); };
+  auto place = [&](int tid, bool prime) {
+    if (prime && !first_blocked) {
+      if (sched_setaffinity(tid, sizeof first_set, &first_set) == 0) { steered.push_back({tid, true, first_set}); return 0; }
+      if (errno == EINVAL) first_blocked = true;   // some systems reserve the fastest core
+    }
+    const int rc = sched_setaffinity(tid, sizeof second_set, &second_set);
+    if (rc == 0) steered.push_back({tid, prime, second_set});
+    return rc;
+  };
   for (unsigned scan = 1; enabled.load(); scan++) {
     std::this_thread::sleep_for(std::chrono::seconds(2));
     if (!enabled.load()) break;
     std::vector<std::pair<unsigned long long, int>> busy;
-    unsigned long long current = 0;
     if (DIR *dir = opendir("/proc/self/task")) {
       while (dirent *e = readdir(dir)) {
         const int tid = std::atoi(e->d_name);
@@ -689,10 +709,7 @@ void steer_loop() {
         if (!close || std::sscanf(close + 1, " %*s %*s %*s %*s %*s %*s %*s %*s %*s %*s %*s %llu %llu", &ut, &st) != 2) continue;
         const unsigned long long ticks = ut + st;
         const auto it = last_ticks.find(tid);
-        if (it != last_ticks.end() && ticks > it->second) {
-          busy.emplace_back(ticks - it->second, tid);
-          if (tid == pinned[0]) current = ticks - it->second;
-        }
+        if (it != last_ticks.end() && ticks > it->second) busy.emplace_back(ticks - it->second, tid);
         last_ticks[tid] = ticks;
       }
       closedir(dir);
@@ -713,30 +730,50 @@ void steer_loop() {
       }
     }
     if (!steer) continue;
-    const int t1 = busy[0].second, t2 = busy[1].second;
-    // Keep the current choice unless the challenger is noticeably busier (>15%).
-    if (pinned[0] > 0 && t1 != pinned[0] && current > 0 && busy[0].first * 100 <= current * 115) continue;
-    if (t1 == pinned[0] && t2 == pinned[1]) continue;
-    for (int old : pinned) if (old != t1 && old != t2) release(old);   // a thread that is no longer busy may use every core again
-    int r1 = first_blocked ? -1 : sched_setaffinity(t1, sizeof first_set, &first_set);
-    if (r1 != 0) {
-      if (errno == EINVAL) first_blocked = true;   // some systems reserve the fastest core
-      r1 = sched_setaffinity(t1, sizeof second_set, &second_set);
+    const auto ticks_of = [&](int tid) {
+      for (const auto &b : busy) if (b.second == tid) return b.first;
+      return 0ull;
+    };
+    // The first two always, the third only when it does real work (an eighth of a core).
+    std::vector<int> pick;
+    for (size_t i = 0; i < busy.size() && i < max_steered; i++)
+      if (i < 2 || busy[i].first * 8 >= 2ull * static_cast<unsigned long long>(sysconf(_SC_CLK_TCK))) pick.push_back(busy[i].second);
+    // Keep the thread on the fastest core unless another one is noticeably busier (>15%).
+    int prime_tid = pick[0];
+    for (const auto &t : steered)
+      if (t.prime && std::find(pick.begin(), pick.end(), t.tid) != pick.end() && busy[0].first * 100 <= ticks_of(t.tid) * 115) prime_tid = t.tid;
+    bool same = steered.size() == pick.size();
+    for (const auto &t : steered)
+      if (std::find(pick.begin(), pick.end(), t.tid) == pick.end() || t.prime != (t.tid == prime_tid)) same = false;
+    if (same) {
+      for (auto &t : steered) {
+        cpu_set_t now;
+        CPU_ZERO(&now);
+        if (sched_getaffinity(t.tid, sizeof now, &now) != 0 || CPU_EQUAL(&now, &t.want)) continue;
+        if (++undone <= 3 || undone % 100 == 0) D2LOG("[perf] the system moved thread %d off its core (%u times): it may now use every fast core\n", t.tid, undone);
+        t.want = any_fast;
+        if (sched_setaffinity(t.tid, sizeof any_fast, &any_fast) == 0) sched_getaffinity(t.tid, sizeof t.want, &t.want);   // a parked core may be missing
+      }
+      continue;
     }
-    const int r2 = sched_setaffinity(t2, sizeof second_set, &second_set);
-    if (!logged) {
-      D2LOG("[perf] core steering: busiest tid=%d (rc=%d%s), second tid=%d (rc=%d)\n", t1, r1, first_blocked ? ", next cluster" : "", t2, r2);
-      logged = true;
+    for (const auto &t : steered)
+      if (std::find(pick.begin(), pick.end(), t.tid) == pick.end()) release(t.tid);   // no longer busy: every core again
+    steered.clear();
+    std::string line;
+    for (int tid : pick) {
+      const int rc = place(tid, tid == prime_tid);
+      line += " " + std::to_string(tid) + (tid == prime_tid && !first_blocked ? "=fastest" : "=fast") + (rc ? "(refused)" : "");
     }
-    pinned[0] = t1; pinned[1] = t2;
+    if (!logged) D2LOG("[perf] core steering:%s\n", line.c_str());
+    logged = true;
   }
-  release(pinned[0]); release(pinned[1]);
+  for (const auto &t : steered) release(t.tid);
   affinity_started = false;
   D2LOG("[perf] performance mode off: threads may use every core again\n");
 }
 
 // Pinning every thread to the fast cores starved the vertex-fetch helpers, so by default we only steer the
-// single busiest thread to the prime core and the second busiest to the mid/performance cluster, leaving worker
+// busiest thread to the prime core and the next two to the mid/performance cluster, leaving worker
 // threads free. D2_PERF_AFFINITY=0 disables it; D2_PERF_AFFINITY=all uses the legacy all-threads pin.
 void on_present(bool want) {
   enabled = want;

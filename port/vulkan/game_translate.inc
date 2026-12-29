@@ -718,6 +718,9 @@ struct FetchPool {
     }
   }
   void loop() {
+#ifdef __ANDROID__
+    pthread_setname_np(pthread_self(), "vertex helper");
+#endif
     uint64_t seen = 0;
     for (;;) {
       {

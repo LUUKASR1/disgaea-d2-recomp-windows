@@ -38,6 +38,18 @@ O limite era a GPU. Duas causas, corrigidas depois desta medição:
 
 `port/vulkan/tests/present_tests.cpp` cobre os dois com o validador do Vulkan (sincronização incluída): 240 quadros, texturas trocadas a cada quadro, três encaixes de tela e resoluções reduzidas. Diferença de imagem em relação ao FSR antigo: no máximo 4 em 255 com resolução reduzida; em 100%, 0,13% dos pixels de um padrão de teste.
 
+### Depois das duas correções (mesmo aparelho, mesmos ajustes, segundo APK de teste)
+
+| Cena | FPS antes | FPS depois | GPU antes | GPU depois |
+|---|---|---|---|---|
+| Título | 37 | 59 | 23 ms | 3 ms |
+| Hall (587 desenhos, 89 mil vértices) | 24 | 58 a 60 | 26 ms | 8 ms |
+| Batalha do episódio 1 | 28 | 52 a 60 | 25 ms | 8 ms |
+
+A espera do renderizador pela GPU caiu de 24 ms para 0,1 ms. Temperatura: folga de 0,64 a 0,74 (antes chegava a 0,94, com 1,0 no limite). A lista do ADPF foi renovada aos 16 s e aos 76 s sem reiniciar o aparelho (mesmo chip MT6897 do RG477M).
+
+**O que sobrou:** em 15 s da batalha o jogo ficou entre 52 e 57 FPS com a GPU em 8 ms. Três threads pesam parecido (jogo, renderizador e a terceira, provavelmente o misturador de som do jogo), só duas eram mantidas nos núcleos rápidos e elas se revezavam; aos 55 s a mais ocupada estava no cpu3, um núcleo lento. Agora as três ficam nos rápidos, e a escolha é conferida a cada 2 s porque o sistema pode desfazê-la. Testado só em simulação (4+3+1, 4+4, 6+2 e núcleo principal reservado); **falta medir no aparelho**. O registro passou a trazer o nome das threads, os núcleos permitidos a cada uma e o clock máximo liberado pelo sistema.
+
 ## Modo diagnóstico
 
 Opções > Modo diagnóstico, ou Sistema no menu do jogo. A cada 5 segundos grava `[diag]`: FPS, tempo da GPU, tempo do renderizador, espera pela GPU, tempo do jogo, threads mais ocupadas, clock de cada núcleo e temperatura. Desligado, o registro ganha só uma linha `[fps]` a cada 1800 quadros e uma `[config]` a cada mudança de ajuste.
