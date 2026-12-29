@@ -1,8 +1,8 @@
 # Estado do projeto
 
-Resumo para retomar o trabalho sem refazer nada. Atualize ao publicar uma versão. Última atualização: 28/12/2026.
+Resumo para retomar o trabalho sem refazer nada. Atualize ao publicar uma versão. Última atualização: 29/12/2026.
 
-**Versão oficial:** 1.0.71 (app Android 1.0.3). **Desenvolvimento:** branch `eu-preview`. **Página inicial:** README da branch `main`.
+**Versão oficial:** 1.0.72 (app Android 1.0.4). **Desenvolvimento:** branch `eu-preview`. **Página inicial:** README da branch `main`.
 
 `docs/RETOMADA.md` é o registro de uma pausa de outubro de 2026, só histórico.
 
@@ -30,6 +30,7 @@ Resumo para retomar o trabalho sem refazer nada. Atualize ao publicar uma versã
 - **1.0.70, no Windows:** testada com i5-10400F e GTX 1660 (Hall de 45 para 60 FPS). Falta uma sessão longa com PPU_VM_INLINE e o frame-times.log.
 
 - **1.0.71 / Android 1.0.3:** no RG477M, 10 partidas seguidas sem reiniciar (antes: kernel_panic do driver da MediaTek). Falta: Odin 2 Portal, outros aparelhos MediaTek, instalar uma DLC de verdade pela tela nova, e o ícone do jogo na barra de tarefas de um PC.
+- **1.0.72 / Android 1.0.4 (som que parava de vez):** no RG477M a correção segurou a falha 3 vezes numa sessão curta; num Motorola com Mali-G615 MC2, onde o problema apareceu, mais de 12 minutos sem sinal dela. Falta: jogar no Windows com a correção (lá só o teste das travas rodou, em `sdk-windows.yml`) e medir os FPS desse Motorola em batalha (46 no 1.0.2, com o som já parado).
 
 ## APK do Android
 
