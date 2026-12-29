@@ -529,12 +529,19 @@ void affinity_loop() {
 }
 
 struct Hint {
-  void *session = nullptr;
+  void *session = nullptr, *manager = nullptr;
+  void *(*create)(void *, const int32_t *, size_t, int64_t) = nullptr;
+  void (*close)(void *) = nullptr;
   void (*report)(void *, int64_t) = nullptr;
   bool tried = false;
   std::chrono::steady_clock::time_point last{};
 };
 Hint hint;
+// Busiest threads measured by steer_loop() while the game runs; the render thread renews the session with them. The first
+// session is created on the first frame, before the threads that do the heavy work exist or have run.
+std::mutex g_busy_lock;
+std::vector<int32_t> g_busy_tids;
+std::atomic<bool> g_busy_ready{false};
 
 // The threads named in the performance-hint session: the one presenting plus the busiest ones so far.
 // Never the whole process. MediaTek's kernel driver (powerhal_cpu_ctrl, seen on MT6897) copies the list into a fixed
@@ -587,7 +594,10 @@ void hint_frame() {
     auto get_manager = lib ? reinterpret_cast<void *(*)()>(dlsym(lib, "APerformanceHint_getManager")) : nullptr;
     auto create = lib ? reinterpret_cast<void *(*)(void *, const int32_t *, size_t, int64_t)>(dlsym(lib, "APerformanceHint_createSession")) : nullptr;
     hint.report = lib ? reinterpret_cast<void (*)(void *, int64_t)>(dlsym(lib, "APerformanceHint_reportActualWorkDuration")) : nullptr;
+    hint.close = lib ? reinterpret_cast<void (*)(void *)>(dlsym(lib, "APerformanceHint_closeSession")) : nullptr;
+    hint.create = create;
     void *manager = get_manager ? get_manager() : nullptr;
+    hint.manager = manager;
     if (manager && create && hint.report) {
       const std::vector<int32_t> tids = hint_threads();
       hint.session = create(manager, tids.data(), tids.size(), 16666667);
@@ -596,6 +606,19 @@ void hint_frame() {
     hint.last = now;
     return;
   }
+  if (hint.session && hint.close && g_busy_ready.exchange(false)) {
+    std::vector<int32_t> tids{int32_t(gettid())};
+    {
+      std::lock_guard<std::mutex> hold(g_busy_lock);
+      for (int32_t t : g_busy_tids)
+        if (t != tids[0] && tids.size() < kMaxHintThreads) tids.push_back(t);
+    }
+    if (void *next = hint.create(hint.manager, tids.data(), tids.size(), 16666667)) {   // null when a thread just ended: keep the old one
+      hint.close(hint.session);
+      hint.session = next;
+      D2LOG("[perf] performance hints now follow the %zu busiest threads\n", tids.size());
+    }
+  }
   if (hint.session && hint.report) {
     const int64_t ns = std::chrono::duration_cast<std::chrono::nanoseconds>(now - hint.last).count();
     if (ns > 0 && ns < 2000000000LL) hint.report(hint.session, ns);
@@ -603,7 +626,10 @@ void hint_frame() {
   hint.last = now;
 }
 
-void smart_affinity_loop() {
+// Every 2 s: which threads did the most work? The busiest goes to the fastest cores and the second to the next cluster, so
+// neither drifts to the slow cores. Phones with only two clusters (4 fast + 4 slow, most mid-range ones) have no middle:
+// both threads go to the fast cluster. The same list keeps the performance-hint session on the right threads.
+void steer_loop() {
   std::vector<std::pair<int, unsigned>> cores;
   unsigned lo = ~0u, hi = 0;
   for (int cpu = 0; cpu < CPU_SETSIZE && cpu < 64; ++cpu) {
@@ -619,31 +645,33 @@ void smart_affinity_loop() {
     }
     std::fclose(f);
   }
-  if (cores.empty() || lo == hi) {
-    D2LOG("[perf] single CPU cluster; prime affinity skipped\n");
-    return;
-  }
-  cpu_set_t prime_set, mid_set, fast_set;
-  CPU_ZERO(&prime_set); CPU_ZERO(&mid_set); CPU_ZERO(&fast_set);
+  cpu_set_t first_set, second_set, all;
+  CPU_ZERO(&first_set); CPU_ZERO(&second_set); CPU_ZERO(&all);
+  for (int cpu = 0; cpu < 64; ++cpu) CPU_SET(cpu, &all);
   int n_prime = 0, n_mid = 0;
   for (auto &c : cores) {
-    if (c.second > lo) CPU_SET(c.first, &fast_set);
-    if (c.second == hi) { CPU_SET(c.first, &prime_set); n_prime++; }
-    else if (c.second > lo) { CPU_SET(c.first, &mid_set); n_mid++; }
+    if (c.second == hi) { CPU_SET(c.first, &first_set); n_prime++; }
+    else if (c.second > lo) { CPU_SET(c.first, &second_set); n_mid++; }
   }
-  if (n_prime == 0 || n_mid == 0) return;
-  D2LOG("[perf] clusters: %d prime (%u MHz), %d mid, slowest %u MHz\n", n_prime, hi / 1000, n_mid, lo / 1000);
+  const bool steer = !cores.empty() && lo != hi;
+  if (steer && n_mid == 0) {
+    if (n_prime >= 2) second_set = first_set;
+    else second_set = all;
+  }
+  if (steer) D2LOG("[perf] clusters: %d fastest cores (%u MHz), %d middle, %d slowest (%u MHz)\n", n_prime, hi / 1000, n_mid,
+                   int(cores.size()) - n_prime - n_mid, lo / 1000);
+  else D2LOG("[perf] one kind of CPU core: threads are not steered\n");
 
   std::map<int, unsigned long long> last_ticks;
-  int pinned_top1 = 0, pinned_top2 = 0;
-  unsigned long long pinned_top1_ticks = 0;
-  bool prime_blocked = false;
-  bool logged = false;
-  while (enabled.load()) {
+  std::vector<int32_t> hinted;
+  int pinned[2] = {0, 0};
+  bool first_blocked = false, logged = false;
+  auto release = [&](int tid) { if (tid > 0) sched_setaffinity(tid, sizeof all, &all); };
+  for (unsigned scan = 1; enabled.load(); scan++) {
     std::this_thread::sleep_for(std::chrono::seconds(2));
     if (!enabled.load()) break;
     std::vector<std::pair<unsigned long long, int>> busy;
-    unsigned long long cur_top1_ticks = 0;
+    unsigned long long current = 0;
     if (DIR *dir = opendir("/proc/self/task")) {
       while (dirent *e = readdir(dir)) {
         const int tid = std::atoi(e->d_name);
@@ -655,20 +683,14 @@ void smart_affinity_loop() {
         const size_t n = std::fread(buf, 1, sizeof buf - 1, f);
         std::fclose(f);
         buf[n] = 0;
-        char *close = std::strrchr(buf, ')');
-        if (!close) continue;
-        unsigned long long ut = 0, st = 0;
-        int field = 3;
-        for (char *tok = std::strtok(close + 2, " "); tok; tok = std::strtok(nullptr, " "), field++) {
-          if (field == 14) ut = std::strtoull(tok, nullptr, 10);
-          else if (field == 15) { st = std::strtoull(tok, nullptr, 10); break; }
-        }
+        const char *close = std::strrchr(buf, ')');
+        unsigned long long ut = 0, st = 0;   // fields 14 and 15; the first token after the name is field 3
+        if (!close || std::sscanf(close + 1, " %*s %*s %*s %*s %*s %*s %*s %*s %*s %*s %*s %llu %llu", &ut, &st) != 2) continue;
         const unsigned long long ticks = ut + st;
-        auto it = last_ticks.find(tid);
+        const auto it = last_ticks.find(tid);
         if (it != last_ticks.end() && ticks > it->second) {
-          const unsigned long long dt = ticks - it->second;
-          busy.emplace_back(dt, tid);
-          if (tid == pinned_top1) cur_top1_ticks = dt;
+          busy.emplace_back(ticks - it->second, tid);
+          if (tid == pinned[0]) current = ticks - it->second;
         }
         last_ticks[tid] = ticks;
       }
@@ -676,35 +698,40 @@ void smart_affinity_loop() {
     }
     if (busy.size() < 2) continue;
     std::sort(busy.begin(), busy.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
-    const int t1 = busy[0].second, t2 = busy[1].second;
-    // Hysteresis: keep current top1 unless the challenger is noticeably busier (>15%).
-    if (pinned_top1 > 0 && t1 != pinned_top1 && cur_top1_ticks > 0 && busy[0].first * 100 <= cur_top1_ticks * 115)
-      continue;
-    if (t1 != pinned_top1 || t2 != pinned_top2) {
-      int r1 = -1;
-      if (!prime_blocked) {
-        r1 = sched_setaffinity(t1, sizeof prime_set, &prime_set);
-        if (r1 != 0 && errno == EINVAL) prime_blocked = true;
+    if (scan % 30 == 8) {   // after 16 s, then once a minute
+      std::vector<int32_t> tids;
+      for (const auto &b : busy)
+        if (tids.size() < kMaxHintThreads - 1 && b.first >= 4) tids.push_back(b.second);   // 2% of a core or more
+      std::vector<int32_t> sorted = tids;
+      std::sort(sorted.begin(), sorted.end());
+      if (!tids.empty() && sorted != hinted) {
+        hinted = sorted;
+        std::lock_guard<std::mutex> hold(g_busy_lock);
+        g_busy_tids = tids;
+        g_busy_ready = true;
       }
-      if (r1 != 0) r1 = sched_setaffinity(t1, sizeof mid_set, &mid_set);
-      const int r2 = sched_setaffinity(t2, sizeof mid_set, &mid_set);
-      if (!logged) {
-        D2LOG("[perf] core steering: top1 tid=%d (rc=%d, %s) top2 tid=%d (rc=%d)\n",
-              t1, r1, prime_blocked ? "mid fallback" : "prime", t2, r2);
-        logged = true;
-      }
-      pinned_top1 = t1;
-      pinned_top2 = t2;
-      pinned_top1_ticks = busy[0].first;
-      (void)pinned_top1_ticks;
     }
+    if (!steer) continue;
+    const int t1 = busy[0].second, t2 = busy[1].second;
+    // Keep the current choice unless the challenger is noticeably busier (>15%).
+    if (pinned[0] > 0 && t1 != pinned[0] && current > 0 && busy[0].first * 100 <= current * 115) continue;
+    if (t1 == pinned[0] && t2 == pinned[1]) continue;
+    for (int old : pinned) if (old != t1 && old != t2) release(old);   // a thread that is no longer busy may use every core again
+    int r1 = first_blocked ? -1 : sched_setaffinity(t1, sizeof first_set, &first_set);
+    if (r1 != 0) {
+      if (errno == EINVAL) first_blocked = true;   // some systems reserve the fastest core
+      r1 = sched_setaffinity(t1, sizeof second_set, &second_set);
+    }
+    const int r2 = sched_setaffinity(t2, sizeof second_set, &second_set);
+    if (!logged) {
+      D2LOG("[perf] core steering: busiest tid=%d (rc=%d%s), second tid=%d (rc=%d)\n", t1, r1, first_blocked ? ", next cluster" : "", t2, r2);
+      logged = true;
+    }
+    pinned[0] = t1; pinned[1] = t2;
   }
-  cpu_set_t all; CPU_ZERO(&all);
-  for (int cpu = 0; cpu < 64; ++cpu) CPU_SET(cpu, &all);
-  if (pinned_top1 > 0) sched_setaffinity(pinned_top1, sizeof all, &all);
-  if (pinned_top2 > 0) sched_setaffinity(pinned_top2, sizeof all, &all);
+  release(pinned[0]); release(pinned[1]);
   affinity_started = false;
-  D2LOG("[perf] performance mode off: prime pin cleared\n");
+  D2LOG("[perf] performance mode off: threads may use every core again\n");
 }
 
 // Pinning every thread to the fast cores starved the vertex-fetch helpers, so by default we only steer the
@@ -720,11 +747,108 @@ void on_present(bool want) {
     return 1;
   }();
   if (want && mode != 0 && !affinity_started.exchange(true))
-    std::thread(mode == 2 ? affinity_loop : smart_affinity_loop).detach();
+    std::thread(mode == 2 ? affinity_loop : steer_loop).detach();
   if (want) hint_frame();
   else hint.last = std::chrono::steady_clock::now();
 }
 }  // namespace perf
+
+// ---- Performance report ----
+// Always: one line every 1800 frames with the real frame rate and the settings in use (cheap: one clock read per frame).
+// Diagnostic mode: a full breakdown every 5 s, so a log says what holds the game back (game code, renderer or GPU).
+namespace report {
+using Clock = std::chrono::steady_clock;
+const Clock::time_point t_start = Clock::now();
+struct Window {
+  uint32_t bins[201] = {};   // frame times in 1 ms steps; the last one is "200 ms or more"
+  uint32_t frames = 0;
+  double sum = 0, max = 0;
+  void add(double ms) { bins[std::min(200, int(ms))]++; frames++; sum += ms; max = std::max(max, ms); }
+  int percentile(double p) const {
+    uint32_t left = uint32_t(frames * p);
+    for (int i = 0; i < 201; i++) { if (bins[i] > left) return i + 1; left -= bins[i]; }
+    return 201;
+  }
+  double fps() const { return sum > 0 ? frames * 1000.0 / sum : 0; }
+};
+Window normal, detail;
+double cap_sleep_ms = 0;   // time given back by the FPS limit since the last detailed report
+std::string config;        // settings in use, one line
+
+// 0 = none ... 3 = severe (the system is already slowing the chip down); headroom 1.0 = the severe threshold.
+void thermal(int *status, float *headroom) {
+  static void *lib = dlopen("libandroid.so", RTLD_NOW | RTLD_LOCAL);
+  static auto acquire = lib ? reinterpret_cast<void *(*)()>(dlsym(lib, "AThermal_acquireManager")) : nullptr;
+  static auto get_status = lib ? reinterpret_cast<int (*)(void *)>(dlsym(lib, "AThermal_getCurrentThermalStatus")) : nullptr;
+  static auto get_headroom = lib ? reinterpret_cast<float (*)(void *, int)>(dlsym(lib, "AThermal_getThermalHeadroom")) : nullptr;
+  static void *manager = acquire ? acquire() : nullptr;
+  static float last = -1.f;
+  static Clock::time_point asked{};
+  *status = manager && get_status ? get_status(manager) : -1;
+  const auto now = Clock::now();
+  if (manager && get_headroom && now - asked > std::chrono::seconds(10)) {   // the system refuses to answer more often
+    asked = now;
+    const float h = get_headroom(manager, 0);
+    if (h == h) last = h;
+  }
+  *headroom = last;
+}
+
+void settings(const D2AndroidConfig &c, uint32_t w, uint32_t h, uint32_t rw, uint32_t rh, bool filters) {
+  char line[320];
+  std::snprintf(line, sizeof line, "window %ux%u, scene %ux%u, vsync=%d cap=%u speed=%u early=%d perf=%d upscaler=%u filters=%s fit=%u diag=%d",
+                w, h, rw, rh, c.vsync ? 1 : 0, c.fps_cap, c.speed_pct, c.early_flip ? 1 : 0, c.perf_mode ? 1 : 0, c.upscaler,
+                filters ? "on" : "off", c.picture_fit, c.diag ? 1 : 0);
+  if (config == line) return;
+  config = line;
+  D2LOG("[config] %.0fs %s\n", std::chrono::duration<double>(Clock::now() - t_start).count(), line);
+  normal = {};   // never mix two configurations in one average
+  detail = {};
+  tr::diag_sums = {};
+  cap_sleep_ms = 0;
+}
+
+void frame(bool diag) {
+  static Clock::time_point last{}, since{};
+  static bool was = false;
+  const auto now = Clock::now();
+  const double ms = std::chrono::duration<double, std::milli>(now - last).count();
+  const bool usable = last != Clock::time_point{} && ms < 2000.0;   // not the time spent in the background
+  last = now;
+  if (diag != was) { was = diag; since = now; detail = {}; tr::diag_sums = {}; cap_sleep_ms = 0; }
+  if (!usable) return;
+  normal.add(ms);
+  if (normal.frames >= 1800) {
+    int status; float headroom;
+    thermal(&status, &headroom);
+    D2LOG("[fps] last %u frames: %.1f FPS, 95%% under %d ms, worst %.0f ms, thermal=%d headroom=%.2f | %s\n", normal.frames, normal.fps(),
+          normal.percentile(0.95), normal.max, status, headroom, config.c_str());
+    normal = {};
+  }
+  if (!diag) return;
+  detail.add(ms);
+  if (now - since < std::chrono::seconds(5) || !detail.frames) return;
+  since = now;
+  const tr::DiagSums d = tr::diag_sums;
+  const double n = d.frames ? double(d.frames) : 1.0, period = detail.sum / detail.frames;
+  const double render = (d.record + d.geom + d.draw) / n, cap = cap_sleep_ms / n;
+  int status; float headroom;
+  thermal(&status, &headroom);
+  D2LOG("[diag] %.0fs %.1f FPS | frame avg=%.1f 95%%=%d max=%.0f ms | gpu=%.1f | render thread=%.1f: record=%.1f (textures=%.1f, waiting for gpu=%.1f) "
+        "geometry=%.1f (wait=%.1f) draw+present=%.1f (wait=%.1f acquire=%.1f present=%.1f) | game and waits=%.1f, fps limit=%.1f | "
+        "draws=%.0f vertices=%.0f textures=%zu | thermal=%d headroom=%.2f\n",
+        std::chrono::duration<double>(now - t_start).count(), detail.fps(), period, detail.percentile(0.95), detail.max,
+        d.gpu_frames ? d.gpu / double(d.gpu_frames) : -1.0, render, d.record / n, d.tex / n, d.wait_begin / n, d.geom / n, d.wait_upload / n,
+        d.draw / n, d.wait_draw / n, d.wait_acquire / n, d.wait_present / n, std::max(0.0, period - render - cap), cap,
+        double(d.draws) / n, double(d.verts) / n, tr::tex_cache.size(), status, headroom);
+  char threads[640] = {};
+  d2_android_thread_report(threads, sizeof threads);
+  D2LOG("[diag] threads: %s\n", threads);
+  detail = {};
+  tr::diag_sums = {};
+  cap_sleep_ms = 0;
+}
+}  // namespace report
 
 extern "C" {
 
@@ -780,12 +904,17 @@ void rsx_vulkan_backend_present(void) {
                       std::memory_order_relaxed);
     tr::d2_early_flip = settings.early_flip;
     perf::on_present(settings.perf_mode);
+    {
+      static bool timing = false;
+      if (settings.diag != timing) { timing = settings.diag; g.renderer->setGpuTiming(timing); }
+    }
     // Allow internal resolution scaling below 100% with Original (bilinear), HD (FSR 1.0), and Pixel Perfect (nearest).
     const float desired_scale = (settings.buffer_pct < 100) ? float(settings.buffer_pct) / 100.f : 1.f;
     const bool is_fsr = (settings.upscaler == 1);
     const bool is_pp = (settings.upscaler == 2);
     g.renderer->setRenderScale(desired_scale);
     g.renderer->setPresentationMode(is_pp, settings.picture_fit);
+    bool filters_on = false;
     {   // image filters + AMD FSR 1.0 RCAS (same strengths as rsx_vulkan_backend.cpp)
       static const float sharpen[4] = {0.f, 0.3f, 0.6f, 1.0f}, scan[4] = {0.f, 0.2f, 0.4f, 0.6f}, mask[4] = {0.f, 0.25f, 0.5f, 0.75f},
                          vig[4] = {0.f, 0.3f, 0.55f, 0.8f}, sat[4] = {1.f, 1.15f, 1.3f, 1.5f}, con[4] = {1.f, 1.05f, 1.1f, 1.15f},
@@ -796,6 +925,7 @@ void rsx_vulkan_backend_present(void) {
       const bool active = !is_pp && (settings.sharpen || settings.scanlines || settings.crt_mask || settings.vignette || settings.vivid || settings.aa || is_fsr);
       static std::array<float, 8> last_params{-1.f};
       static bool last_active = false, first = true;
+      filters_on = active;
       if (first || params != last_params || active != last_active) {
         first = false; last_params = params; last_active = active;
         g.renderer->setPostParams(params, active);
@@ -818,6 +948,7 @@ void rsx_vulkan_backend_present(void) {
       static uint32_t logged_w = 0, logged_h = 0;
       if (rw != logged_w || rh != logged_h) { logged_w = rw; logged_h = rh; D2LOG("[vulkan] rendering at %ux%u (window %ux%u)\n", rw, rh, w, h); }
     }
+    report::settings(settings, w, h, rw, rh, filters_on);
     tr::ui_begin(rw, rh);
     if (settings.show_fps) draw_fps_counter(rw, rh, settings.show_fps, settings.fps_pos);
     draw_system_dialog(rw, rh, settings.lang == 0);
@@ -831,10 +962,14 @@ void rsx_vulkan_backend_present(void) {
         if (next_frame == steady_clock::time_point{} || now > next_frame + period * 2)
           next_frame = now + period;
         else {
-          if (now < next_frame) std::this_thread::sleep_until(next_frame);
+          if (now < next_frame) {
+            std::this_thread::sleep_until(next_frame);
+            report::cap_sleep_ms += duration<double, std::milli>(steady_clock::now() - now).count();
+          }
           next_frame += period;
         }
       }
+      report::frame(settings.diag);
       g.frames++;
       if (g.frames == 300 || (g.frames % 1800) == 0) {
         D2LOG("[vulkan] frames=%llu draws=%llu\n", (unsigned long long)g.frames, (unsigned long long)g.draws);

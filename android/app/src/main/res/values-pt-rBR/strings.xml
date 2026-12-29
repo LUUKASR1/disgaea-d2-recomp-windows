@@ -143,6 +143,9 @@
     <string name="gpu_driver_none_selected">Nenhum driver personalizado está selecionado.</string>
     <string name="perf_on">Desempenho máximo: ligado</string>
     <string name="perf_off">Desempenho máximo: desligado</string>
+    <string name="diag_on">Modo diagnóstico: ligado</string>
+    <string name="diag_off">Modo diagnóstico: desligado</string>
+    <string name="diag_note">Grava no log um relatório de desempenho a cada 5 segundos. Ligue, jogue a parte lenta por um minuto e use Compartilhar log.</string>
     <string name="choose_game">Escolher jogo</string>
     <string name="no_game">Jogo: ainda não copiado</string>
     <string name="game_ready">Jogo: pronto</string>

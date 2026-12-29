@@ -143,6 +143,9 @@
     <string name="gpu_driver_none_selected">No hay ningún controlador personalizado seleccionado.</string>
     <string name="perf_on">Rendimiento máximo: activado</string>
     <string name="perf_off">Rendimiento máximo: desactivado</string>
+    <string name="diag_on">Modo diagnóstico: activado</string>
+    <string name="diag_off">Modo diagnóstico: desactivado</string>
+    <string name="diag_note">Guarda en el registro un informe de rendimiento cada 5 segundos. Actívalo, juega la parte lenta un minuto y comparte el registro.</string>
     <string name="choose_game">Elegir juego</string>
     <string name="no_game">Juego: aún no copiado</string>
     <string name="game_ready">Juego: listo</string>

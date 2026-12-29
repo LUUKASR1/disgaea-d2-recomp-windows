@@ -143,6 +143,9 @@
     <string name="gpu_driver_none_selected">No custom driver is selected.</string>
     <string name="perf_on">Maximum performance: on</string>
     <string name="perf_off">Maximum performance: off</string>
+    <string name="diag_on">Diagnostic mode: on</string>
+    <string name="diag_off">Diagnostic mode: off</string>
+    <string name="diag_note">Writes a performance report to the log every 5 seconds. Turn it on, play the slow part for a minute, then use Share log.</string>
     <string name="choose_game">Choose game</string>
     <string name="no_game">Game: not copied yet</string>
     <string name="game_ready">Game: ready</string>

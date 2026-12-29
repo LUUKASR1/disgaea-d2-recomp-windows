@@ -1,4 +1,5 @@
 #pragma once
+#include <cstddef>
 
 struct D2AndroidConfig {
     unsigned scale_pct = 100;
@@ -17,6 +18,7 @@ struct D2AndroidConfig {
     bool skip_movies = false;
     bool game_text_pt = true;  // 1 = PT-BR translation overlay, 0 = original game text
     bool trophy_lock = false;
+    bool diag = false;         // diagnostic mode: performance report in the log every 5 s
     unsigned lang = 0;         // 0 = pt, 1 = en
     unsigned tc_mode = 0;      // 0 = auto, 1 = always, 2 = never
     unsigned tc_size = 100;    // 80, 100, 120, 140
@@ -37,5 +39,7 @@ enum D2AndroidUiEvent {
 
 D2AndroidConfig d2_android_config_snapshot(void);
 void d2_android_options_tick(void);
+bool d2_android_diag(void);           // diagnostic mode, cheap enough to ask on every draw
+void d2_android_thread_report(char* out, size_t cap);   // d2_core_entry.cpp: busiest threads since the last call
 extern "C" void d2_android_touch_event(int action, int x, int y);
 extern "C" int d2_android_ui_event_pop(int* kind, int* arg);

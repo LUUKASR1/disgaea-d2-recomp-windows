@@ -123,6 +123,11 @@ class Renderer::Impl {
 #endif
 #ifdef __ANDROID__
   DECLARE(vkCreateAndroidSurfaceKHR)
+  DECLARE(vkCreateQueryPool)
+  DECLARE(vkDestroyQueryPool)
+  DECLARE(vkCmdResetQueryPool)
+  DECLARE(vkCmdWriteTimestamp)
+  DECLARE(vkGetQueryPoolResults)
 #endif
 #undef DECLARE
   VkInstance instance = VK_NULL_HANDLE;
@@ -471,9 +476,12 @@ class Renderer::Impl {
     depth.format = depth_format;
     depth.samples = VK_SAMPLE_COUNT_1_BIT;
     depth.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-    depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    // Nothing reads the depth of a frame that goes to the screen. Mobile GPUs keep it in tile memory: storing it would
+    // copy a full depth image to RAM on every frame. The offscreen path (tests) appends to the same frame and needs it.
+    const VkAttachmentStoreOp depth_store = surface ? VK_ATTACHMENT_STORE_OP_DONT_CARE : VK_ATTACHMENT_STORE_OP_STORE;
+    depth.storeOp = depth_store;
     depth.stencilLoadOp = depth_has_stencil ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-    depth.stencilStoreOp = depth_has_stencil ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    depth.stencilStoreOp = depth_has_stencil ? depth_store : VK_ATTACHMENT_STORE_OP_DONT_CARE;
     depth.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     depth.finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
     VkAttachmentReference depth_ref{
@@ -626,7 +634,7 @@ class Renderer::Impl {
     VkAttachmentDescription color{};
     color.format = format;
     color.samples = VK_SAMPLE_COUNT_1_BIT;
-    color.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    color.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; // black bars: nothing else draws there
     color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     color.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
     color.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
@@ -990,6 +998,11 @@ public:
         vkFreeMemory(device, image_memory, nullptr);
       if (acquire)
         vkDestroySemaphore(device, acquire, nullptr);
+#ifdef __ANDROID__
+      if (time_pool)
+        vkDestroyQueryPool(device, time_pool, nullptr);
+      time_pool = VK_NULL_HANDLE;
+#endif
       if (fence)
         vkDestroyFence(device, fence, nullptr);
       if (pool)
@@ -1235,6 +1248,9 @@ public:
     if (surface) {
       SWAP_FUNCTIONS(LOAD)
     }
+#ifdef __ANDROID__
+    LOAD(vkCreateQueryPool) LOAD(vkDestroyQueryPool) LOAD(vkCmdResetQueryPool) LOAD(vkCmdWriteTimestamp) LOAD(vkGetQueryPoolResults)
+#endif
 #undef LOAD
     vkGetDeviceQueue(device, family, 0, &queue);
 #ifdef __ANDROID__
@@ -1614,6 +1630,41 @@ public:
   static double stat_now() {
     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
   }
+  double stat_begin = 0;     // fence wait before the first draw of a frame can be recorded
+  double gpu_ms = -1;        // last finished frame, measured with two timestamps (diagnostic mode only)
+#ifdef __ANDROID__
+  VkQueryPool time_pool = VK_NULL_HANDLE;
+  bool time_wanted = false, time_written = false;
+  double time_period = 0;    // ns per tick; 0 = this queue has no timestamps
+  uint64_t time_mask = ~0ull;
+  void setGpuTimingValue(bool on) {
+    time_wanted = on;
+    if (!on) gpu_ms = -1;
+    if (!on || time_pool || !device) return;
+    VkPhysicalDeviceProperties p{};
+    vkGetPhysicalDeviceProperties(physical, &p);
+    uint32_t n = 0;
+    vkGetPhysicalDeviceQueueFamilyProperties(physical, &n, nullptr);
+    std::vector<VkQueueFamilyProperties> families(n);
+    vkGetPhysicalDeviceQueueFamilyProperties(physical, &n, families.data());
+    const uint32_t bits = family < n ? families[family].timestampValidBits : 0;
+    if (!bits || p.limits.timestampPeriod <= 0) return;
+    time_mask = bits >= 64 ? ~0ull : (1ull << bits) - 1;
+    VkQueryPoolCreateInfo qi{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+    qi.queryType = VK_QUERY_TYPE_TIMESTAMP;
+    qi.queryCount = 2;
+    if (vkCreateQueryPool(device, &qi, nullptr, &time_pool) != VK_SUCCESS) { time_pool = VK_NULL_HANDLE; return; }
+    time_period = p.limits.timestampPeriod;
+  }
+  // The fence of the frame that wrote the timestamps has been waited for: read them without blocking.
+  void readGpuTime() {
+    if (!time_written || !time_pool) return;
+    time_written = false;
+    uint64_t t[2] = {};
+    if (vkGetQueryPoolResults(device, time_pool, 0, 2, sizeof t, t, sizeof t[0], VK_QUERY_RESULT_64_BIT) == VK_SUCCESS)
+      gpu_ms = double((t[1] - t[0]) & time_mask) * time_period / 1e6;
+  }
+#endif
   void makeHostBuffer(VkDeviceSize size, VkBufferUsageFlags usage,
                       VkBuffer &buffer, VkDeviceMemory &mem, uint8_t *&mapped,
                       bool &coherent) {
@@ -1718,7 +1769,11 @@ public:
       throw std::runtime_error("Draw-list resources require an RSX target");
     if (frame_open)
       return;
-    OK(vkWaitForFences(device, 1, &fence, VK_TRUE, 5000000000ull));
+    {
+      const double t0 = stat_now();
+      OK(vkWaitForFences(device, 1, &fence, VK_TRUE, 5000000000ull));
+      stat_begin += stat_now() - t0;
+    }
     createFrameResources();
     OK(vkResetDescriptorPool(device, frame_pool, 0));
     arena_used = upload_used = 0;
@@ -2372,11 +2427,20 @@ public:
       float k = render_scale;
       const float longest = float(std::max(swap_extent.width, swap_extent.height)) * k;
       if (longest > 7680.f) k *= 7680.f / longest; // keep GPU memory reasonable
-      const uint32_t sw = std::max(64u, uint32_t(swap_extent.width * k + 0.5f));
-      const uint32_t sh = std::max(64u, uint32_t(swap_extent.height * k + 0.5f));
-      const bool resized_scene = sw != swap_extent.width || sh != swap_extent.height;
       const float display_aspect = float(swap_extent.width) / float(swap_extent.height);
-      const bool aspect_mismatch = (picture_fit != 1) && (display_aspect < 1.75f || display_aspect > 1.80f);
+      const bool aspect_mismatch = display_aspect < 1.75f || display_aspect > 1.80f;
+      // The game's picture is 16:9. On any other shape the scene is rendered as 16:9 and draw() places it (fit, stretch or
+      // fill). Rendering it at the screen's shape put the black bars inside the scene, and placing that added them again:
+      // the picture came out squeezed on phones wider than 16:9 and on 4:3 handhelds.
+      float base_w = float(swap_extent.width), base_h = float(swap_extent.height);
+      if (aspect_mismatch) {
+        const bool wide = display_aspect > 16.f / 9.f, cover = picture_fit == 2;
+        if (wide != cover) base_w = base_h * 16.f / 9.f;
+        else base_h = base_w * 9.f / 16.f;
+      }
+      const uint32_t sw = std::max(64u, uint32_t(base_w * k + 0.5f));
+      const uint32_t sh = std::max(64u, uint32_t(base_h * k + 0.5f));
+      const bool resized_scene = sw != swap_extent.width || sh != swap_extent.height;
       if (havePost()) {
         if (resized_scene || post_active || pixel_perfect || aspect_mismatch) {
           extent = {sw, sh};
@@ -2641,6 +2705,9 @@ public:
       OK(vkWaitForFences(device, 1, &fence, VK_TRUE, 5000000000ull));
       stat_fence_draw += stat_now() - t0;
     }
+#ifdef __ANDROID__
+    readGpuTime();
+#endif
     // Descriptor sets for the draw-list path are allocated before acquiring a
     // swapchain image so a failure cannot leave the acquire semaphore pending.
     std::vector<std::array<VkDescriptorSet, 2>> frame_sets(commands.size());
@@ -2673,6 +2740,13 @@ public:
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     OK(vkBeginCommandBuffer(cmd, &begin));
+#ifdef __ANDROID__
+    const bool timed_frame = time_wanted && time_pool;
+    if (timed_frame) {
+      vkCmdResetQueryPool(cmd, time_pool, 0, 2);
+      vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, time_pool, 0);
+    }
+#endif
     if (!pending_uploads.empty())
       recordUploads();
     if (frame_used && frame_pool) {
@@ -2792,6 +2866,9 @@ public:
       pb.renderPass = post_pass;
       pb.framebuffer = post_fbs.at(index);
       pb.renderArea.extent = swap_extent;
+      const VkClearValue bars{};
+      pb.clearValueCount = 1;
+      pb.pClearValues = &bars;
       vkCmdBeginRenderPass(cmd, &pb, VK_SUBPASS_CONTENTS_INLINE);
       vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, post_pipeline);
       VkViewport pv{fx, fy, fw, fh, 0.f, 1.f};
@@ -2911,6 +2988,12 @@ public:
       shot_w = swap_extent.width; shot_h = swap_extent.height;
       shot_bgra = format == VK_FORMAT_B8G8R8A8_UNORM || format == VK_FORMAT_B8G8R8A8_SRGB;
     }
+#ifdef __ANDROID__
+    if (timed_frame) {
+      vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, time_pool, 1);
+      time_written = true;
+    }
+#endif
     OK(vkEndCommandBuffer(cmd));
     OK(vkResetFences(device, 1, &fence));
     VkPipelineStageFlags stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | (scaled ? VK_PIPELINE_STAGE_TRANSFER_BIT : 0);
@@ -3059,6 +3142,15 @@ void Renderer::takeWaitStats(double (&out)[4]) {
   out[0] = impl_->stat_fence_upload; out[1] = impl_->stat_fence_draw; out[2] = impl_->stat_acquire; out[3] = impl_->stat_present;
   impl_->stat_fence_upload = impl_->stat_fence_draw = impl_->stat_acquire = impl_->stat_present = 0;
 }
+void Renderer::setGpuTiming(bool on) {
+#ifdef __ANDROID__
+  impl_->setGpuTimingValue(on);
+#else
+  (void)on;
+#endif
+}
+double Renderer::gpuFrameMs() const { return impl_->gpu_ms; }
+double Renderer::takeBeginWait() { const double v = impl_->stat_begin; impl_->stat_begin = 0; return v; }
 void Renderer::setRenderScale(float scale) {
   if (!(scale >= 0.25f && scale <= 4.f))
     scale = 1.f;

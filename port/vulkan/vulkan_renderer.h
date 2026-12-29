@@ -130,6 +130,11 @@ public:
   // Milliseconds the host thread spent blocked since the previous call: {fence in geometry upload, fence at the start
   // of draw, swapchain acquire, queue present}. Diagnostics only.
   void takeWaitStats(double (&out)[4]);
+  // Android diagnostic mode: GPU time of the last finished frame in ms (-1 = not measured) and the time the host spent
+  // waiting for the GPU before it could start recording a frame, since the previous call.
+  void setGpuTiming(bool on);
+  double gpuFrameMs() const;
+  double takeBeginWait();
   void renderExtent(uint32_t &width, uint32_t &height) const;
   // Optional post-processing (before the first resize): SPIR-V for a fullscreen-triangle vertex shader and a
   // fragment shader reading the scene from t0/s0 and constants from b1 (float4[4]: [0] = scene size, output size,
