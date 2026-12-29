@@ -20,7 +20,7 @@
 
 App **1.0.4** (código 32). Instale por cima: o jogo, o save e o programa já montado continuam valendo, sem montar de novo.
 
-Testado: a troca entre as threads do som foi repetida milhares de vezes com interrupções provocadas, no Windows e no Linux. Antes, o som parava em todas as rodadas; agora, em nenhuma. No RG477M, numa sessão curta com o app 1.0.4, a falha ia acontecer 3 vezes e a correção segurou as três. Ainda não confirmado no celular onde o problema apareceu.
+Testado: a troca entre as threads do som foi repetida milhares de vezes com interrupções provocadas, no Windows e no Linux. Antes, o som parava em todas as rodadas; agora, em nenhuma. No RG477M, numa sessão curta com o app 1.0.4, a falha ia acontecer 3 vezes e a correção segurou as três. No celular onde o problema apareceu, uma sessão de mais de 12 minutos, com batalha, não mostrou sinal de som parado no log enviado (parte dele veio resumida).
 
 # Disgaea D2 Recomp 1.0.72 — Windows and Android
 
@@ -44,4 +44,4 @@ Testado: a troca entre as threads do som foi repetida milhares de vezes com inte
 
 App **1.0.4** (code 32). Install it over the old one: your game, your save and the game program you already built stay valid, with no new build.
 
-Tested: the hand-over between the sound threads was repeated thousands of times with forced interruptions, on Windows and Linux. Before, the sound stopped in every run; now, in none. On the RG477M, in a short session with app 1.0.4, the fault was about to happen 3 times and the fix caught all three. Not confirmed yet on the phone where the problem appeared.
+Tested: the hand-over between the sound threads was repeated thousands of times with forced interruptions, on Windows and Linux. Before, the sound stopped in every run; now, in none. On the RG477M, in a short session with app 1.0.4, the fault was about to happen 3 times and the fix caught all three. On the phone where the problem appeared, a session of more than 12 minutes, with a battle, showed no sign of the sound stopping in the log we received (part of it was shortened).
