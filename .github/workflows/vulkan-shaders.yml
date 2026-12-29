@@ -27,7 +27,7 @@ jobs:
       - name: Independently validate emitted SPIR-V
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update && sudo apt-get install -y spirv-tools mesa-vulkan-drivers vulkan-validationlayers
+          sudo apt-get update && sudo apt-get install -y glslang-tools spirv-tools mesa-vulkan-drivers vulkan-validationlayers
           for file in build-shader/shader-check/*.spv; do spirv-val --target-env vulkan1.1 "$file"; done
           export VK_ICD_FILENAMES=$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)
           test -n "$VK_ICD_FILENAMES"
