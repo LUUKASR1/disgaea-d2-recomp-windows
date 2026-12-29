@@ -2,7 +2,7 @@
 
 Resumo para retomar o trabalho sem refazer nada. Atualize ao publicar uma versão. Última atualização: 28/12/2026.
 
-**Versão oficial:** 1.0.70. **Desenvolvimento:** branch `eu-preview`. **Página inicial:** README da branch `main`.
+**Versão oficial:** 1.0.71 (app Android 1.0.3). **Desenvolvimento:** branch `eu-preview`. **Página inicial:** README da branch `main`.
 
 `docs/RETOMADA.md` é o registro de uma pausa de outubro de 2026, só histórico.
 
@@ -28,6 +28,12 @@ Resumo para retomar o trabalho sem refazer nada. Atualize ao publicar uma versã
 - **PT-BR:** lojas, Assembleia, fim de batalha, ao salvar e na versão europeia.
 
 - **1.0.70, no Windows:** testada com i5-10400F e GTX 1660 (Hall de 45 para 60 FPS). Falta uma sessão longa com PPU_VM_INLINE e o frame-times.log.
+
+- **1.0.71 / Android 1.0.3:** no RG477M, 10 partidas seguidas sem reiniciar (antes: kernel_panic do driver da MediaTek). Falta: Odin 2 Portal, outros aparelhos MediaTek, instalar uma DLC de verdade pela tela nova, e o ícone do jogo na barra de tarefas de um PC.
+
+## APK do Android
+
+O APK completo sai do job `full-apk` de `android-port.yml`, sem depender do PC do dono. Teste esse arquivo num aparelho e fixe em `android/release-apk.json` o número da execução (`from_run`) e o hash; a publicação oficial usa exatamente ele. O compilador do aparelho vem do APK indicado em `toolkit`.
 
 ## Próximos passos
 
