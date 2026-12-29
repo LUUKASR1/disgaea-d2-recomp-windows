@@ -203,6 +203,15 @@ def apply_window(hwnd, settings):
             raise c.WinError(c.get_last_error())
         style = user.GetWindowLongW(hwnd, -16)
         exstyle = user.GetWindowLongW(hwnd, -20)
+        if settings['mode'] != 'borderless' and style & 0x00C00000 != 0x00C00000:
+            # No title bar: the player left the game in full screen and it is already there. Resizing it to the launcher's
+            # window size left a window without borders in the middle of the screen.
+            rect = w.RECT()
+            user.GetWindowRect.argtypes = [w.HWND, c.POINTER(w.RECT)]
+            user.GetWindowRect.restype = w.BOOL
+            if not user.GetWindowRect(hwnd, c.byref(rect)):
+                raise c.WinError(c.get_last_error())
+            return rect.right - rect.left, rect.bottom - rect.top
         if settings['mode'] == 'borderless':
             c.set_last_error(0)
             if not user.SetWindowLongW(hwnd, -16, (style & ~0x00CF0000) | 0x80000000) and c.get_last_error():

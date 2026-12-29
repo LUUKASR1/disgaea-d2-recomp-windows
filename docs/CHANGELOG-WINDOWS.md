@@ -5,7 +5,8 @@
 - Todos os arquivos do pacote têm a mesma data antiga (2020). O ZIP e o Inno Setup guardam a hora da máquina do GitHub (UTC) sem fuso; no Brasil, por algumas horas, os arquivos ficavam no futuro e o Ninja reconfigurava o jogo sem parar.
 - O arquivo único DisgaeaD2Launcher.exe deixa de ser publicado; ficam o ZIP e o instalador.
 - official-release-eu-preview.yml: antes de publicar, confere a assinatura do Python e pergunta ao VirusTotal (tools/virustotal_check.py, segredo VT_API_KEY) sobre ZIP, instalador e executável. Falha se um antivírus grande marcar, ou mais de um pequeno. O Defender do runner fica sem a nuvem e não pega nem os arquivos que o VirusTotal marcou: não serve de prova.
-- port/d2_d3d12_options.inc: fora de 16:9, a tela cheia usa uma janela preta como dona do jogo, e o Windows tira da barra de tarefas toda janela com dona. WS_EX_APPWINDOW mantém o botão (#53).
+- port/d2_d3d12_options.inc: fora de 16:9, a tela cheia usava uma janela preta como dona do jogo, e o Windows tira da barra de tarefas toda janela com dona (#53). WS_EX_APPWINDOW não bastou num Windows 11 de verdade. Agora a janela preta não é dona: ela segue o jogo por trás (WM_WINDOWPOSCHANGED).
+- windows/display_settings.py: se o jogo já abriu em tela cheia, o launcher não aplica mais o tamanho de janela por cima; ficava uma janela sem bordas no meio da tela.
 
 # 1.0.72 — O som não para mais no meio do jogo
 

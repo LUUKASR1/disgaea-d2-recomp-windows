@@ -216,6 +216,11 @@ class WindowsDisplayTests(unittest.TestCase):
             self.assertGreater(rect.right, 320)
             display.apply_window(hwnd, dict(display.DEFAULTS, mode='borderless'))
             self.assertEqual(user.GetWindowLongW(hwnd, -16) & 0x00CF0000, 0)
+            # The game already in its own full screen: the launcher's window size must not touch it.
+            before = w.RECT(); self.assertTrue(user.GetClientRect(hwnd, ctypes.byref(before)))
+            self.assertEqual(display.apply_window(hwnd, display.DEFAULTS), (before.right, before.bottom))
+            after = w.RECT(); self.assertTrue(user.GetClientRect(hwnd, ctypes.byref(after)))
+            self.assertEqual((after.right, after.bottom), (before.right, before.bottom))
             self.assertEqual(len(notifications), 1)
         finally:
             user.DestroyWindow(hwnd); user.UnregisterClassW(wc.lpszClassName, instance)
