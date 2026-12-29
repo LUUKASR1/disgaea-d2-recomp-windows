@@ -1,0 +1,28 @@
+#include <windows.h>
+/* No release number on purpose: the file only changes when its source does. */
+1 ICON "launcher.ico"
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "Disgaea D2 PC Port (open source community project)"
+      VALUE "FileDescription", "Disgaea D2 PC Port launcher"
+      VALUE "FileVersion", "1.0.0.0"
+      VALUE "InternalName", "DisgaeaD2Launcher"
+      VALUE "LegalCopyright", "Open source, see LICENSE. No game content is included."
+      VALUE "OriginalFilename", "DisgaeaD2Launcher.exe"
+      VALUE "ProductName", "Disgaea D2 PC Port"
+      VALUE "ProductVersion", "1.0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

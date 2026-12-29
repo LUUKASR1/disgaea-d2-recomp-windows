@@ -18,22 +18,23 @@ jobs:
         run: |
           for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
           mkdir out
-          rc /nologo v.rc & rc /nologo noicon.rc & rc /nologo icononly.rc
+          rc /nologo v.rc & rc /nologo v1.rc
           set PY=%pythonLocation%
-          cl /nologo /O2 /MD pyw.c v.res /Feout\B-pythonw-md.exe /link /SUBSYSTEM:WINDOWS /LIBPATH:"%PY%\libs" python312.lib user32.lib
-          cl /nologo /O2 /MD pyw.c v.res /Feout\C-pythonw-md-manifest.exe /link /SUBSYSTEM:WINDOWS /MANIFEST:EMBED /MANIFESTINPUT:host.manifest /LIBPATH:"%PY%\libs" python312.lib user32.lib
-          cl /nologo /O2 /MT pyw.c v.res /Feout\D-pythonw-mt.exe /link /SUBSYSTEM:WINDOWS /LIBPATH:"%PY%\libs" python312.lib user32.lib
-          cl /nologo /O2 /MD pyw.c noicon.res /Feout\E-pythonw-noicon.exe /link /SUBSYSTEM:WINDOWS /LIBPATH:"%PY%\libs" python312.lib user32.lib
-          cl /nologo /O2 /MD pyw.c icononly.res /Feout\F-pythonw-icononly.exe /link /SUBSYSTEM:WINDOWS /LIBPATH:"%PY%\libs" python312.lib user32.lib
-          cl /nologo /O2 /MD /DUNICODE /D_UNICODE /DPYTHON_DLL=L\"python312.dll\" host.c v.res /Feout\G-loader-md.exe /link /SUBSYSTEM:WINDOWS user32.lib shell32.lib
-          cl /nologo /O2 /MT /DUNICODE /D_UNICODE /DPYTHON_DLL=L\"python312.dll\" host.c v.res /Feout\H-loader-mt.exe /link /SUBSYSTEM:WINDOWS user32.lib shell32.lib
+          cl /nologo /O2 /Ob2 /DNDEBUG /MD host2.c v1.res /Feout\K1-like-cmake.exe /link /nologo /SUBSYSTEM:WINDOWS /INCREMENTAL:NO /MANIFEST:EMBED /MANIFESTINPUT:host.manifest /version:0.0 "%PY%\libs\python312.lib" user32.lib
+          ping -n 4 127.0.0.1 >nul
+          cl /nologo /O2 /Ob2 /DNDEBUG /MD host2.c v1.res /Feout\K2-again.exe /link /nologo /SUBSYSTEM:WINDOWS /INCREMENTAL:NO /MANIFEST:EMBED /MANIFESTINPUT:host.manifest /version:0.0 "%PY%\libs\python312.lib" user32.lib
+          cl /nologo /O2 /Ob2 /DNDEBUG /MD /Brepro host2.c v1.res /Feout\K3-brepro.exe /link /nologo /SUBSYSTEM:WINDOWS /INCREMENTAL:NO /MANIFEST:EMBED /MANIFESTINPUT:host.manifest /Brepro "%PY%\libs\python312.lib" user32.lib
+          cl /nologo /O2 /MD host2.c v1.res /Feout\K4-timestamp.exe /link /nologo /SUBSYSTEM:WINDOWS /INCREMENTAL:NO /MANIFEST:EMBED /MANIFESTINPUT:host.manifest /TIMESTAMP:1798500000 "%PY%\libs\python312.lib" user32.lib
+          cl /nologo /O2 /MD host2.c v.res /Feout\K5-as-C.exe /link /nologo /SUBSYSTEM:WINDOWS /INCREMENTAL:NO /MANIFEST:EMBED /MANIFESTINPUT:host.manifest "%PY%\libs\python312.lib" user32.lib
+          cl /nologo /O2 /MD host2.c v1.res /Feout\K6-as-C-v1.exe /link /nologo /SUBSYSTEM:WINDOWS /INCREMENTAL:NO /MANIFEST:EMBED /MANIFESTINPUT:host.manifest "%PY%\libs\python312.lib" user32.lib
+          cl /nologo /O2 /MD host2.c v1.res /Feout\K7-as-B-v1.exe /link /nologo /SUBSYSTEM:WINDOWS /INCREMENTAL:NO  "%PY%\libs\python312.lib" user32.lib
           dir out
       - name: VirusTotal
         shell: bash
         env: {VT_API_KEY: '${{ secrets.VT_API_KEY }}', GH_TOKEN: '${{ github.token }}'}
         run: |
           if [ -z "$VT_API_KEY" ]; then echo 'RESULT: no key yet'; exit 0; fi
-          gh run download 52495250282 -R "$GITHUB_REPOSITORY" -n DisgaeaD2-1.0.73-Official-Verified-Assets -D ctl
-          python tools/virustotal_check.py av/out/*.exe ctl/*.exe || true
+          sha256sum av/out/*.exe
+          python tools/virustotal_check.py av/out/*.exe || true
       - uses: actions/upload-artifact@v4
         with: {name: variantes, path: av/out/}
