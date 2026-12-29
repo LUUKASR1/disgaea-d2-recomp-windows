@@ -1,7 +1,7 @@
 <p align="center"><img alt="Disgaea D2 Win + Android Recomp" src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/8f27692cedec62501bd9287abcdcf41049da9325/docs/images/banner-win-android.png" width="720"></p>
 
 <h1 align="center">Disgaea D2: A Brighter Darkness — Recomp</h1>
-<p align="center"><b>Windows (DX12) &amp; Android v1.0.3 (Vulkan)</b> · play your own PS3 disc, recompiled to run natively.<br>
+<p align="center"><b>Windows (DX12) &amp; Android v1.0.4 (Vulkan)</b> · play your own PS3 disc, recompiled to run natively.<br>
 <a href="#-english">English</a> · <a href="#-português">Português</a></p>
 
 <p align="center">
@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-<a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest"><b>⬇️ Download Latest (v1.0.71)</b></a> ·
+<a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest"><b>⬇️ Download Latest (v1.0.72)</b></a> ·
 <a href="https://luukasr1.github.io/disgaea-d2-recomp-windows/compare.html"><b>🎚️ Interactive Comparison Sliders</b></a> ·
 <a href="#before--after--gallery">Gallery</a> ·
 <a href="#-compatibility">🎮 Compatibility</a> ·
@@ -39,8 +39,9 @@
 >
 > **No game files, updates, firmware, keys, saves, or compiled game binaries are distributed.** You must supply your own legal copy. Independent community project, not affiliated with the rights holders.
 
-### ✨ Latest Updates (v1.0.71 — New icon and Android 1.0.3)
+### ✨ Latest Updates (v1.0.72 — The sound no longer stops)
 
+- 🔊 **Windows (`v1.0.72`) and Android `v1.0.4` (`versionCode 32`):** on slower or busy devices the music and the effects could disappear during the game, for example in a battle, until it was closed. Fixed. On Android, the game you already built keeps working.
 - 📱 **Android `v1.0.3` (`versionCode 31`, Vulkan):** devices with a MediaTek chip, such as the **Anbernic RG477M**, no longer restart when pressing Play; **DLC and updates** (`.pkg`) are installed as soon as you pick them, several at once; choosing the game again never loses the new copy. The game you already built keeps working.
 - 🖥️ **Windows (`v1.0.71`):** a new icon for the shortcut, the launcher and the game, whose window had none until now.
 - 🖥️ **Windows (`v1.0.70`):** fixed contour lines and stains in the title screen and menus on cards such as the **GTX 1660**; less work for the processor (Main Hall from **45 to 60 FPS** on an i5-10400F + GTX 1660); the launcher remembers the last ISO; new home page with the game logo from your own copy, pictures and what each version brought.
@@ -57,7 +58,7 @@
 
 ### 🎮 Compatibility
 
-| Game Version | Windows (DX12) | Android (`v1.0.3` / Vulkan) |
+| Game Version | Windows (DX12) | Android (`v1.0.4` / Vulkan) |
 |---|:---:|:---:|
 | **US** · BLUS31313 1.40 | ✅ Works | ✅ Works (**60 FPS** Odin 2 Portal · **58–60 FPS** RG477M Mali) |
 | **Europe** · BLES01939 1.00 | ✅ Works | ✅ Works |
@@ -78,7 +79,7 @@
 </td><td width="50%" valign="top">
 
 **📱 Android (`arm64-v8a`)**
-1. Download `DisgaeaD2-Android-arm64.apk` (`v1.0.3`) from [Releases](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest).
+1. Download `DisgaeaD2-Android-arm64.apk` (`v1.0.4`) from [Releases](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest).
 2. Open the app, import your own game folder / ISO (+ `1.40` PKG for US), and tap **Build game** — it compiles `libd2game.so` right on the device.
 3. Tap **Play**. Press `Back` or `L3+R3` to jump back to the launcher.
 
@@ -138,7 +139,7 @@ Docs: [controls](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/blob/eu-p
 
 ### 🧩 Feature Matrix
 
-| | 🖥️ Windows (DX12) | 📱 Android (`v1.0.3` / Vulkan) |
+| | 🖥️ Windows (DX12) | 📱 Android (`v1.0.4` / Vulkan) |
 |---|---|---|
 | Launcher | **Gothic Obsidian** (matches Android), Light/Dark, player `PIC1.PNG`, trophy strip | **Gothic Obsidian**, player `ICON0`/`PIC1`, trophy strip, **full gamepad nav** |
 | Graphics | DirectX 12, Bilinear / **AMD FSR 1.0** / **Pixel Perfect**, **Picture Fit (16:10 / 21:9)** | Vulkan, Bilinear / **AMD FSR 1.0** / **Pixel Perfect**, **Picture Fit**, **SW BC1/2/3 decode (Mali)** |
@@ -167,7 +168,8 @@ Built on [Sean13128/disgaea-d2-recomp](https://github.com/Sean13128/disgaea-d2-r
 
 > **Nenhum arquivo do jogo, atualização, firmware, chave, save ou binário compilado é distribuído.** Você precisa da sua própria cópia legal.
 
-### ✨ Novidades (`v1.0.71` — Ícone novo e Android 1.0.3)
+### ✨ Novidades (`v1.0.72` — O som não para mais)
+- **Windows (`v1.0.72`) e Android `v1.0.4` (`versionCode 32`):** em aparelhos mais lentos ou ocupados, a música e os efeitos podiam sumir no meio do jogo, por exemplo numa batalha, até fechar o jogo. Corrigido. No Android, o jogo já montado continua valendo.
 - **Android `v1.0.3` (`versionCode 31`, Vulkan):** aparelhos com chip MediaTek, como o **Anbernic RG477M**, não reiniciam mais ao apertar Jogar; **DLC e atualização** (`.pkg`) são instaladas assim que você escolhe os arquivos, vários de uma vez; escolher o jogo de novo não perde mais a cópia nova. O jogo já montado continua valendo.
 - **Windows (`v1.0.71`):** ícone novo no atalho, no launcher e no jogo, cuja janela não tinha ícone até agora.
 - **Windows (`v1.0.70`):** corrigidos os contornos e manchas na tela de título e nos menus em placas como a **GTX 1660**; menos trabalho para o processador (Hall de **45 para 60 FPS** num i5-10400F com GTX 1660); o launcher lembra a última ISO; tela inicial nova com o logo da sua própria cópia, imagens e as novidades de cada versão.
