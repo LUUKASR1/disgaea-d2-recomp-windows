@@ -3,8 +3,9 @@
  * It carries no payload and unpacks nothing; the launcher also uses it as its Python interpreter for the build scripts
  * (see worker_mode() in windows/launcher.py).
  *
- * Keep it linked to python312.dll and to the shared C runtime. With a static runtime, or with the DLL loaded by hand,
- * Microsoft's heuristics called the same code Trojan:Win32/Wacatac (2 of 74 engines on VirusTotal); like this, 0 of 74. */
+ * It is linked to python312.dll and to the shared C runtime, like pythonw.exe itself. It is not signed yet, and some
+ * engines guess about small unsigned programs: Microsoft's "Wacatac!ml" came and went between builds of this same code.
+ * The answer to that is a false positive report and a signature (docs/SIGNPATH-APPLICATION.md), not another build. */
 #include <windows.h>
 #include <stdlib.h>
 #include <wchar.h>

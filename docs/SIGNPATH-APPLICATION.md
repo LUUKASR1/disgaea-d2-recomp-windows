@@ -25,7 +25,7 @@ SHA-256 checksums and the source commit in `release-build.json`.
 **Team:** LUUKASR1 (owner, committer, reviewer and approver). Multi-factor authentication is enabled on GitHub and will
 be enabled on SignPath.
 
-**Prior releases:** several stable releases on GitHub (latest: v1.0.53).
+**Prior releases:** several stable releases on GitHub (latest: v1.0.72).
 
 **Why we need signing:** some antivirus engines flag the unsigned launcher with generic detections (packaged Python
 programs). A signature that ties the binary to this public repository lets users verify where the file comes from.
