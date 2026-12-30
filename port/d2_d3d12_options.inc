@@ -20,6 +20,7 @@ extern "C" void d2_graphics_set_outline(int level);
 extern "C" void d2_graphics_set_hdr(int level);
 extern "C" void d2_graphics_set_pause_unfocused(int on);
 extern "C" void d2_graphics_set_menu_pause(int on);
+extern "C" void ps3_host_request_stop(void);   // the close path of the window button: waits for a save in progress
 extern "C" void d2_trophy_test_event(int kind, int trophy);
 extern "C" int d2_graphics_hdr_enabled(void);
 extern "C" int d2_graphics_hdr_display(void);
@@ -64,7 +65,7 @@ constexpr int kShotKey = 14;
 constexpr int kRows = 10;
 constexpr int kMaxHits = 48;
 constexpr int A_KEY0 = 200;
-enum Act { A_NONE = -1, A_MODE, A_WINSIZE, A_VSYNC, A_FPSCAP, A_FIT, A_LANG, A_API, A_RESET, A_CLOSE, A_KEYS_RESET, A_FPS, A_SHARPEN, A_SCAN, A_MASK, A_VIGNETTE, A_VIVID, A_AA, A_OUTRES, A_SCALE, A_UPSCALER, A_RESTART, A_TEXDUMP, A_OUTLINE, A_HDR, A_PAUSE, A_MOUSE, A_FPS_POS, A_BUTTONS, A_TAB0 = 100 };
+enum Act { A_NONE = -1, A_MODE, A_WINSIZE, A_VSYNC, A_FPSCAP, A_FIT, A_LANG, A_API, A_RESET, A_CLOSE, A_KEYS_RESET, A_FPS, A_SHARPEN, A_SCAN, A_MASK, A_VIGNETTE, A_VIVID, A_AA, A_OUTRES, A_SCALE, A_UPSCALER, A_RESTART, A_TEXDUMP, A_OUTLINE, A_HDR, A_PAUSE, A_MOUSE, A_FPS_POS, A_BUTTONS, A_QUIT, A_TAB0 = 100 };
 constexpr int kTabs = 6; // 0 video, 1 filters, 2 controls, 3 system, 4 cheats, 5 characters
 /* Cheats / characters tab actions (>= 300 so they never clash with the key-listening range 200..214). */
 constexpr int A_CH_TOG0 = 300, A_CH_EXP = 304, A_CH_OFF = 305, A_CH_PRESET = 306, A_CH_LOCK = 307, A_CH_UNIT = 308, A_CH_PAGE = 309, A_TR_TEST_OK = 310, A_TR_TEST_BLK = 311,
@@ -261,6 +262,9 @@ static unsigned render_dim(unsigned out, int pct)
 }
 static bool restart_pending = false;
 static ULONGLONG restart_armed_until = 0;
+static ULONGLONG quit_armed_until = 0;
+static bool quit_armed() { return GetTickCount64() < quit_armed_until; }
+static void close_panel();
 
 /* Called before the DirectX 12 backend starts: turns the choices made in the panel into the environment variables the
  * renderer reads (output size, internal resolution, upscaler), and switches the image filters on. */
@@ -732,6 +736,7 @@ static void activate(int act, int dir)
     listening = -1;
     if (act != A_API) api_armed_until = 0;
     if (act != A_RESTART) restart_armed_until = 0;
+    if (act != A_QUIT) quit_armed_until = 0;
     if (act >= A_TAB0 && act < A_TAB0 + kTabs) {
         page = act - A_TAB0;
         cfg.menu_page = (unsigned)page;
@@ -799,6 +804,15 @@ static void activate(int act, int dir)
         fprintf(stderr, "[d3d12] restart requested to apply the new start options\n");
         d2_restart_with_api(-1);
         break;
+    case A_QUIT:
+        if (dir != 1) { quit_armed_until = 0; break; }
+        if (!quit_armed()) { quit_armed_until = GetTickCount64() + 6000; panel_redraw(); return; }
+        quit_armed_until = 0;
+        save_config();
+        fprintf(stderr, "[d3d12] quit requested from the options\n");
+        close_panel();             // the panel pauses the game, and a save in progress has to finish
+        ps3_host_request_stop();
+        return;
     case A_FPS:
         cfg.show_fps = (cfg.show_fps + 3 + (unsigned)dir) % 3;
         ensure_fps_window();
@@ -1002,10 +1016,14 @@ static void layout_rows(Row* rows, std::string& hint)
         }
         rows[2] = Row{A_TR_TEST_OK, L("Testar aviso: troféu conquistado", "Test pop-up: trophy earned"), "", true, true};
         rows[3] = Row{A_TR_TEST_BLK, L("Testar aviso: troféu bloqueado", "Test pop-up: trophy blocked"), "", true, true};
+        rows[8] = Row{A_QUIT, quit_armed() ? L("Clique de novo: sair do jogo", "Click again: quit the game") : L("Sair do jogo", "Quit game"), "", true, true};
         rows[9] = Row{A_CLOSE, L("Voltar ao jogo", "Back to game"), "", true, true};
         hint = L("O jogo fica pausado enquanto este menu está aberto. Os botões de teste mostram o aviso de troféu no launcher aberto, sem gravar nenhum troféu.",
                  "The game stays paused while this menu is open. The test buttons show the trophy pop-up from the open launcher without recording any trophy.");
-        if (GetTickCount64() < tr_test_until)
+        if (quit_armed())
+            hint = L("O que não foi salvo no jogo se perde. Se um save estiver sendo gravado, o jogo espera terminar antes de fechar.",
+                     "Anything not saved in the game is lost. If a save is being written, the game waits for it before closing.");
+        else if (GetTickCount64() < tr_test_until)
             hint = L("Aviso de teste enviado. Ele aparece no launcher aberto, no canto da tela; nenhum troféu é gravado.",
                      "Test pop-up sent. It shows from the open launcher, in the screen corner; no trophy is recorded.");
     }
@@ -1185,7 +1203,7 @@ static LRESULT CALLBACK panel_proc(HWND h, UINT m, WPARAM w, LPARAM l)
         POINT p = {(short)LOWORD(l), (short)HIWORD(l)};
         ScreenToClient(h, &p);
         const int hit = hit_test(p.x, p.y);
-        if (hit != A_NONE && hit != A_CLOSE && hit != A_API && hit != A_RESTART && (hit < A_KEY0 || hit >= A_CH_TOG0) && !(hit >= A_TAB0 && hit < A_TAB0 + kTabs))
+        if (hit != A_NONE && hit != A_CLOSE && hit != A_API && hit != A_RESTART && hit != A_QUIT && (hit < A_KEY0 || hit >= A_CH_TOG0) && !(hit >= A_TAB0 && hit < A_TAB0 + kTabs))
             activate(hit, (short)HIWORD(w) > 0 ? -1 : 1);
         return 0;
     }
@@ -1200,7 +1218,7 @@ static LRESULT CALLBACK panel_proc(HWND h, UINT m, WPARAM w, LPARAM l)
         if (w == VK_F1 || w == VK_ESCAPE) { close_panel(); return 0; }
         return 0;
     case WM_TIMER:
-        if (is_open && page >= 4) panel_redraw();   // keep the cheat values live (the engine publishes ~4 times a second)
+        if (is_open && (page >= 4 || quit_armed_until)) panel_redraw();   // keep the cheat values live (the engine publishes ~4 times a second)
         return 0;
     case WM_SETCURSOR:
         SetCursor(LoadCursor(nullptr, IDC_ARROW));
@@ -1256,6 +1274,7 @@ static void close_panel()
     d2_graphics_set_menu_pause(0);
     listening = -1;
     api_armed_until = 0;
+    quit_armed_until = 0;
     if (panel) { KillTimer(panel, 7); ShowWindow(panel, SW_HIDE); }
     if (game) SetForegroundWindow(game);
 }
@@ -1985,6 +2004,9 @@ static void native_fill(D2NativePage& p)
         add(A_FPS_POS, N("Posição do FPS", "FPS Position"), corner[cfg.fps_pos], N("Canto da tela onde ele aparece．", "Corner of the screen where it shows．"), cfg.show_fps != 0);
         add(A_PAUSE, N("Pausar em Segundo Plano", "Pause in Background"), on(cfg.pause_focus != 0), N("Pausa ao trocar de janela．", "Pauses when you switch windows．"));
         add(A_LANG, N("Idioma dos Avisos", "Notice Language"), cfg.lang ? "English" : N("Português", "Portugues"), N("Avisos do port e telas de save．", "Notices of the port and save screens．"));
+        run(A_QUIT, quit_armed() ? N("Aperte de novo para sair", "Press again to quit") : N("Sair do Jogo", "Quit Game"),
+            quit_armed() ? N("O que não foi salvo no jogo se perde．", "Anything not saved in the game is lost．")
+                         : N("Fecha o jogo． Espera um save em andamento terminar．", "Closes the game． Waits for a save in progress．"));
         break;
     }
     case T_CHEATS:
@@ -2056,7 +2078,7 @@ static void native_page_tick()
     static bool was_open = false;
     const bool now_open = d2_native_page_open() != 0;
     if (now_open && !was_open) native_open_tab(native_tab);
-    if (!now_open && was_open) { listening = -1; restart_armed_until = 0; }
+    if (!now_open && was_open) { listening = -1; restart_armed_until = quit_armed_until = 0; }
     was_open = now_open;
     if (!now_open) return;
     static D2NativePage shown;

@@ -381,7 +381,7 @@ int d2_core_run(const char* eboot_path, const char* vfs_root, const char* log_pa
         __android_log_print(ANDROID_LOG_INFO, "d2core", "vm_inline: load=%d store=%d", vm_inline_ok, vm_inline_st_ok);
     }
 
-    if (!std::getenv("D2_MOVIE_SKIP") && cfg_flag_enabled("d2_android.cfg", "skipmovies", false))
+    if (!std::getenv("D2_MOVIE_SKIP") && cfg_flag_enabled("d2_android.cfg", "skipmovies", true))
         setenv("D2_MOVIE_SKIP", "1", 0);
     /* Native ARM64 NEON round-toward-zero/flush-to-zero for SPU single-precision math (~3x faster).
      * Automatically saves/restores caller FPCR around spu_run_with_halt. Opt-out via SPU_FLOAT_RZ=0. */

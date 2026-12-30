@@ -28,6 +28,9 @@ Controles, Sistema, Trapaças, Personagem e Troféus (L1/R1 troca de página). A
 japonesa, o launcher procura esses menus no seu executável ao compilar; se não achar todos, as opções ficam no
 painel **F1**, que continua funcionando em todas.
 
+**Sair do jogo:** última linha da página **Sistema** (também na aba Sistema do F1). Aperte duas vezes para confirmar; se
+um save estiver sendo gravado, o jogo espera terminar. O que não foi salvo se perde.
+
 | Mouse | O que faz |
 | --- | --- |
 | Mover | A linha apontada fica destacada (a seta substitui o dedo do jogo) |
@@ -68,6 +71,9 @@ Options live in the game: menu → **Settings** → **□ Display and Controls**
 System, Cheats, Character and Trophies (L1/R1 turns the page). Keys are chosen in **Controls**. This is for the US and
 European versions. For the Japanese one the launcher looks for these menus in your executable while it compiles; if it
 does not find them all, the options stay in the **F1** panel, which still works on every version.
+
+**Quit game:** the last line of the **System** page (also in the System tab of F1). Press it twice to confirm; if a save
+is being written, the game waits for it. Anything not saved is lost.
 
 Point at a line to light it, left click confirms, right click goes back, the wheel moves up and down, the middle
 button is Triangle and the side buttons are L1/R1. On the battle map a click takes the cursor to that square and a

@@ -5,9 +5,9 @@ name: Pinned SDK on Windows (bootstrap, runtime build, lifter tests)
 on:
   push:
     branches: [eu-preview, main]
-    paths: ['patches/SDK-WINDOWS.lock', 'patches/SDK-TESTS-SKIP.txt', 'patches/ps3recomp-d2-windows.diff', 'tools/bootstrap_windows.py', 'tools/package_launcher.py', 'port/src/d2_mixer_wait.cpp', 'port/tests/BD.mixer-test.cpp', '.github/workflows/sdk-windows.yml']
+    paths: ['patches/SDK-WINDOWS.lock', 'patches/SDK-TESTS-SKIP.txt', 'patches/ps3recomp-d2-windows.diff', 'tools/bootstrap_windows.py', 'tools/package_launcher.py', 'port/src/d2_mixer_wait.cpp', 'port/tests/BD.mixer-test.cpp', 'port/d2_d3d12_options.inc', 'port/tests/options-quit-*', '.github/workflows/sdk-windows.yml']
   pull_request:
-    paths: ['patches/SDK-WINDOWS.lock', 'patches/SDK-TESTS-SKIP.txt', 'patches/ps3recomp-d2-windows.diff', 'tools/bootstrap_windows.py', 'tools/package_launcher.py', 'port/src/d2_mixer_wait.cpp', 'port/tests/BD.mixer-test.cpp', '.github/workflows/sdk-windows.yml']
+    paths: ['patches/SDK-WINDOWS.lock', 'patches/SDK-TESTS-SKIP.txt', 'patches/ps3recomp-d2-windows.diff', 'tools/bootstrap_windows.py', 'tools/package_launcher.py', 'port/src/d2_mixer_wait.cpp', 'port/tests/BD.mixer-test.cpp', 'port/d2_d3d12_options.inc', 'port/tests/options-quit-*', '.github/workflows/sdk-windows.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -61,6 +61,14 @@ jobs:
           timeout 60 mixer-test/mixer-test.exe old calm || true
           for i in 1 2 3; do timeout 200 mixer-test/mixer-test.exe calm; done
           timeout 600 mixer-test/mixer-test.exe
+      - name: Quit game in the options (port/d2_d3d12_options.inc)
+        shell: bash
+        run: |
+          mkdir quit-test
+          inc="-Iport -Isdk/include -Isdk/libs -Isdk/libs/system -Isdk/runtime -D_WIN32_WINNT=0x0A00 -DUNICODE -fms-extensions"
+          x86_64-w64-mingw32-clang -w -c port/tests/options-quit-stubs.c -o quit-test/stubs.o
+          x86_64-w64-mingw32-clang++ -std=c++20 -DD2_NATIVE_UI $inc port/tests/options-quit-test.cpp quit-test/stubs.o -static -o quit-test/quit-test.exe -lgdi32 -ldwmapi -lole32 -luuid -lshell32 -luser32 -lwinmm
+          cd quit-test && timeout 60 ./quit-test.exe
       - name: Lifter suites (instruction conformance included)
         shell: bash
         env:
