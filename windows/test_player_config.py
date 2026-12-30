@@ -34,6 +34,12 @@ class PlayerConfigTests(unittest.TestCase):
             self.assertIn('eboot=C:/Usuário/EBOOT.elf', text)
             self.assertIn('env.PS3_HDD0_ROOT=D:/Dados é', text)
 
+    def test_a_ready_frame_does_not_wait_for_another_refresh(self):
+        # Off, a frame ready just after the 60 Hz tick slept until the next one: 33 ms instead of 17.
+        import json
+        profile = json.loads((Path(__file__).parent / 'perfil.json').read_text())
+        self.assertEqual(profile['environment']['D2_GCM_READY_WAKE'], '1')
+
 
 if __name__ == '__main__':
     unittest.main()

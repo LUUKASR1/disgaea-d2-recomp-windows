@@ -29,7 +29,7 @@ App **1.0.5** (código 33). Instale por cima: o jogo, o save e o programa já mo
 - **Tela cheia na resolução do Windows:** o jogo abre no tamanho da sua área de trabalho. F11 ou Alt+Enter troca para janela, e a escolha fica guardada.
 - **Imagem mais nítida:** o jogo era desenhado em 1280 × 720 e esticado, o que borrava as letras. O modo Automático, novo padrão, amplia com o FSR 1 até o tamanho da tela.
 - **Texturas em HD (opcional, desligadas):** em Configurações, escolha só as letras ou letras, menus e cenários. São feitas no seu PC, a partir da sua cópia. Os personagens continuam com a arte original.
-- **Menos engasgos:** o jogo jogava fora texturas que usaria no quadro seguinte e as criava de novo. Agora guarda mais e descarta a mais antiga.
+- **Menos engasgos:** o jogo jogava fora texturas que usaria no quadro seguinte e as criava de novo. Agora guarda mais e descarta a mais antiga. Um quadro que ficava pronto logo depois da virada dos 60 Hz também não espera mais a virada seguinte.
 - **Pré-carregamento:** os shaders e efeitos das partidas anteriores são preparados quando o jogo abre, fora da thread que desenha. Um efeito visto pela primeira vez ainda pode causar uma pausa curta.
 - **Tela cheia fora de 16:9:** o jogo não some mais da barra de tarefas nem abre numa janela sem bordas no meio da tela.
 - **Inglês e espanhol:** as mensagens da instalação e da preparação que ainda apareciam em português foram traduzidas.
@@ -74,7 +74,7 @@ App **1.0.5** (code 33). Install it over the old one: your game, your save and t
 - **Full screen at the Windows resolution:** the game opens at the size of your desktop. F11 or Alt+Enter switches to a window, and the choice is remembered.
 - **Sharper picture:** the game was drawn at 1280 × 720 and stretched, which blurred the letters. The Automatic mode, the new default, enlarges with FSR 1 up to the size of the screen.
 - **HD textures (optional, off):** in Settings, choose only the letters, or letters, menus and scenery. They are made on your PC from your own copy. The characters keep the original art.
-- **Less stutter:** the game threw away textures it needed in the next frame and created them again. It now keeps more of them and drops the oldest.
+- **Less stutter:** the game threw away textures it needed in the next frame and created them again. It now keeps more of them and drops the oldest. A frame that was ready just after the 60 Hz tick also no longer waits for the next one.
 - **Preloading:** the shaders and effects of earlier sessions are prepared when the game opens, away from the thread that draws. An effect seen for the first time can still cause a short pause.
 - **Full screen on displays that are not 16:9:** the game no longer leaves the taskbar or opens as a borderless window in the middle of the screen.
 - **English and Spanish:** installation and preparation messages that still appeared in Portuguese were translated.
