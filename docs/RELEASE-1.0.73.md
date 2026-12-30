@@ -22,6 +22,8 @@ App **1.0.5** (código 33). Instale por cima: o jogo, o save e o programa já mo
 
 ### Windows
 
+**No Windows, esta versão sai só em ZIP.** Baixe `DisgaeaD2Launcher-1.0.73-Windows-x64.zip`, extraia a pasta inteira e abra `DisgaeaD2Launcher.exe`. Na nossa checagem, a Microsoft marcou o instalador como `Wacatac.B!ml`. Tudo indica falso positivo, mas ele fica de fora até isso se resolver. No VirusTotal, nenhum antivírus marcou o ZIP; o `DisgaeaD2Launcher.exe` de dentro dele foi marcado só pelo APEX, 1 de 74. Quem usou o instalador antes pode passar para o ZIP: o jogo preparado, os saves e as configurações são os mesmos.
+
 - **Mesma aparência do app de Android:** barra lateral com o estado do jogo e o botão JOGAR, menus com os mesmos nomes e a arte do jogo na tela inicial inteira. A tela inicial agora mostra uma imagem só, com o que mudou em cada versão.
 - **Barra de progresso:** downloads, importação de PKG, descriptografia da ISO, conversão e compilação mostram a porcentagem e quanto falta. Quando não dá para saber o total, a barra fica em movimento.
 - **Instalação rápida:** selecione tudo de uma vez: ISO, pasta ou PKG do jogo, atualização, DLCs e, para ISO criptografada, a chave do seu disco (`.dkey`). O launcher reconhece cada arquivo e explica o que não serve.
@@ -67,6 +69,8 @@ App **1.0.5** (code 33). Install it over the old one: your game, your save and t
 **Playing on a phone? Check the battery mode.** To save power, phones often hold the processor back, which can cause stutter and frame drops. Turn battery saver off and use the phone's performance mode. The steps for each brand are in the [README](https://github.com/LUUKASR1/disgaea-d2-recomp-windows#readme).
 
 ### Windows
+
+**On Windows, this version comes only as a ZIP.** Download `DisgaeaD2Launcher-1.0.73-Windows-x64.zip`, extract the whole folder and open `DisgaeaD2Launcher.exe`. In our check, Microsoft flagged the installer as `Wacatac.B!ml`. It looks like a false positive, but the installer stays out until that is settled. On VirusTotal, no antivirus flagged the ZIP; the `DisgaeaD2Launcher.exe` inside it was flagged only by APEX, 1 of 74. If you used the installer before, you can move to the ZIP: the prepared game, the saves and the settings are the same.
 
 - **Same look as the Android app:** side bar with the state of the game and the PLAY button, menus with the same names, and the game's art over the whole home page. The home page now shows a single picture, with what changed in each version.
 - **Progress bar:** downloads, PKG import, ISO decryption, conversion and compilation show the percentage and how much is left. When the total cannot be known, the bar keeps moving.

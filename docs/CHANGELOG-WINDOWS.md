@@ -19,6 +19,7 @@
 - port/graphics/graphics.cpp: cache de shaders lido por uma thread na abertura e gravado por outra; arquivos lib- guardam a descrição inteira do pipeline, e uma thread os recria antes de o jogo pedir. Teste: port/graphics/tests/loading_tests.cpp, com três processos seguidos.
 - port/graphics/texture_pack.h: PNG lido e salvo fora da thread que desenha; no máximo 16 MB de trocas por quadro.
 - Inglês e espanhol: nomes das etapas de preparação, motivos de recusa de um PKG e o aviso de troféus movidos apareciam em português. test_i18n_coverage.py agora confere também esses textos.
+- Publicação só com o ZIP (zip_only em official-release-eu-preview.yml), porque a Microsoft marcou o instalador como Wacatac.B!ml no VirusTotal. O limite da checagem não mudou.
 - Vídeo de abertura desligado por padrão (intro_movie, configurações versão 3), inclusive para quem já tinha configurações salvas, uma vez só.
 - Ritmo dos quadros: D2_GCM_READY_WAKE=1 no perfil. Quando a FIFO termina depois da virada dos 60 Hz, o quadro já pode ser apresentado, mas ninguém sinaliza o laço, que dormia até a virada seguinte (33 ms em vez de 17). No registro de um PC com RTX 5070, 217 de 243 engasgos duraram dois quadros. O teste da função real de espera (ready_wait_tests) voltou da branch feature/native-graphics para o CI. Falta medir no jogo.
 
