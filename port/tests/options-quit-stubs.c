@@ -42,3 +42,4 @@ long long ps3_overlay_set_renderer(void) { return 0; }
 long long ps3_overlay_snapshot(void) { return 0; }
 long long ps3_pad_set_aux(void) { return 0; }
 long long ps3_pad_set_keyboard_map(void) { return 0; }
+long long d2_native_cursor(void) { return 0; }

@@ -52,6 +52,12 @@ static int d2_native_page_open_none() { return 0; }
 #define d2_native_button_at(x, y) ((void)(x), (void)(y), 0u)
 #endif
 #include "src/d2_trophy_list.h"
+#include "src/d2_trophy_card.h" /* picture of the chosen trophy */
+#ifdef D2_NATIVE_UI
+extern "C" int d2_native_cursor(void); /* the chosen line of the page (src/d2_native_options.cpp) */
+#else
+#define d2_native_cursor() (-1)
+#endif
 #include "src/d2_cheats.h" /* cheats tab: same queued, validated calls the other front ends use */
 #include <cstring>
 extern "C" void d2_trophy_lock_set(int on);
@@ -1748,6 +1754,7 @@ static void pad_menu_poll()
 }
 
 static void mouse_tick();
+static void trophy_card_tick();
 static double ease_out(double t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t); }
 
 static double toast_scale()
@@ -1768,6 +1775,7 @@ static LRESULT CALLBACK toast_proc(HWND h, UINT m, WPARAM w, LPARAM l)
         poll_controllers();
         pad_menu_poll();
         native_page_tick();
+        trophy_card_tick();
         mouse_tick();
         const unsigned n = d2_screenshot_last(path, sizeof path);
         if (n != toast_seen) {
@@ -2084,6 +2092,86 @@ static void native_page_tick()
     static D2NativePage shown;
     native_fill(shown);
     d2_native_publish(&shown);
+}
+
+/* ---- picture of the chosen trophy ------------------------------------------------------------------------------ */
+
+static HWND card_wnd = nullptr;
+
+static d2card::Card trophy_card(const D2TrophyEntry& e)
+{
+    d2card::Card c;
+    const long done = (long)std::count_if(trophies.begin(), trophies.end(), [](const D2TrophyEntry& t) { return t.earned; });
+    const char* grade = e.grade == 'P' ? N("Platina", "Platinum") : e.grade == 'G' ? N("Ouro", "Gold") : e.grade == 'S' ? N("Prata", "Silver") : N("Bronze", "Bronze");
+    c.name = W(e.name.empty() ? std::string(N("Troféu ", "Trophy ")) + std::to_string(e.id) : e.name);
+    c.meta = W(std::string(e.earned ? "★ " : "☆ ") + grade + "  •  " + (e.earned ? N("Conquistado", "Earned") : N("Bloqueado", "Locked")));
+    c.detail = W(e.detail);
+    std::replace(c.detail.begin(), c.detail.end(), L'\n', L' ');
+    c.percent = d2_trophy_percent(trophies);
+    c.progress = W(std::to_string(done) + " / " + std::to_string(trophies.size()) + "  •  " + std::to_string(c.percent) + "%");
+    c.earned = e.earned;
+    if (e.earned) c.meta_color = e.grade == 'P' ? 0xD9E6F5 : e.grade == 'G' ? 0xF0C35E : e.grade == 'S' ? 0xBFC8D6 : 0xCD8F5A;
+    return c;
+}
+
+/* Shown only on the Trophies page, and only when the trophy has a picture in the player's TROPHY.TRP. */
+static void trophy_card_tick()
+{
+    static int drawn_id = -1, drawn_w = 0, drawn_h = 0;
+    static bool drawn_earned = false, drawn_pt = false, usable = false;
+    static ULONGLONG since = 0;
+    const ULONGLONG now = GetTickCount64();
+    const bool page_shown = game && IsWindowVisible(game) && !IsIconic(game) && !is_open && !(dlg && IsWindowVisible(dlg)) && d2_native_page_open() && native_tab == T_TROPHIES;
+    if (!page_shown) {
+        since = 0;
+        drawn_id = -1;
+        if (card_wnd && IsWindowVisible(card_wnd)) ShowWindow(card_wnd, SW_HIDE);
+        return;
+    }
+    if (!since) since = now;
+    const int at = d2_native_cursor();
+    if (now - since < 60 || at < 0 || at >= (int)trophies.size()) return;   // the line is still the one of the page before
+    const D2TrophyEntry& e = trophies[(size_t)at];
+    RECT client;
+    GetClientRect(game, &client);
+    double x, y, sx, sy;
+    d2card::place(client.right, client.bottom, cfg.picture_fit, x, y, sx, sy);
+    const double s = std::min(sx, sy);
+    const int w = (int)(d2card::W * s + 0.5), h = (int)(d2card::H * s + 0.5);
+    if (w < 80 || h < 80) return;
+    const bool pt = d2_menu_text_active() != 0;
+    if (e.id != drawn_id || e.earned != drawn_earned || pt != drawn_pt || w != drawn_w || h != drawn_h) {
+        drawn_id = e.id; drawn_earned = e.earned; drawn_pt = pt; drawn_w = w; drawn_h = h;
+        char file[24];
+        snprintf(file, sizeof file, "TROP%03d.PNG", e.id);
+        const char* trp = getenv("D2_TROPHY_TRP");
+        const int px = (int)(d2card::ICON * s + 0.5);
+        const std::vector<uint8_t> icon = trp && *trp ? d2card::picture(d2card::member(std::filesystem::path(trp), file), px) : std::vector<uint8_t>();
+        usable = !icon.empty();
+        if (usable && !card_wnd) {
+            WNDCLASSEXW wc = {sizeof(wc)};
+            wc.lpfnWndProc = DefWindowProcW;
+            wc.hInstance = GetModuleHandleW(nullptr);
+            wc.lpszClassName = L"d2_trophy_card";
+            RegisterClassExW(&wc);
+            card_wnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"d2_trophy_card", L"", WS_POPUP, 0, 0, w, h, game,
+                                       nullptr, GetModuleHandleW(nullptr), nullptr);
+        }
+        d2card::Canvas canvas(w, h);
+        if (usable && card_wnd && canvas.bits) {
+            d2card::paint(canvas.dc, canvas.bits, w, h, s, trophy_card(e), icon, px);
+            SIZE size = {w, h};
+            POINT from = {0, 0};
+            BLENDFUNCTION blend = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+            usable = UpdateLayeredWindow(card_wnd, nullptr, nullptr, &size, canvas.dc, &from, 0, &blend, ULW_ALPHA) != 0;
+        } else usable = false;
+    }
+    if (!card_wnd) return;
+    if (!usable) { ShowWindow(card_wnd, SW_HIDE); return; }
+    POINT o = {0, 0};
+    ClientToScreen(game, &o);
+    const int right = std::min((int)(x + (d2card::X + d2card::W) * sx), (int)client.right);   // its right edge is that of the box with the buttons
+    SetWindowPos(card_wnd, HWND_TOP, o.x + right - w, o.y + std::max((int)(y + d2card::Y * sy), 0), 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
 }
 
 /* The next key pressed goes to the action that is waiting for one. */
