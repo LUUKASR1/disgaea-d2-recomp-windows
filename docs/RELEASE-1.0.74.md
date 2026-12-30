@@ -14,7 +14,8 @@
 
 - **Botão Sair do Jogo:** no menu do jogo, em **Settings → □ Tela e Controles → Sistema**, última linha. Aperte duas vezes para confirmar; sem o segundo aperto, em 6 segundos ele se cancela. Se um save estiver sendo gravado, o jogo espera terminar antes de fechar. O que não foi salvo se perde.
 - **Imagens dos troféus dentro do jogo:** na página Troféus do mesmo menu, um cartão ao lado da lista mostra a imagem do troféu escolhido, com nome, tipo e descrição, como no app de Android. Fica colorida depois de conquistado e cinza enquanto bloqueado. As imagens vêm da sua própria cópia do jogo; se o arquivo de troféus não for encontrado, a lista fica como antes. O cartão não sai nas capturas feitas com F12.
-- **Uma compilação nova:** no primeiro Jogar, o jogo é compilado de novo (alguns minutos). Os saves continuam onde estão.
+- **Uma compilação nova:** no primeiro Jogar, o jogo é compilado de novo (alguns minutos).
+- **Saves, opções e troféus:** continuam onde estão. No teste, ficaram idênticos depois de abrir e fechar esta versão.
 - **Só em ZIP:** baixe `DisgaeaD2Launcher-1.0.74-Windows-x64.zip`, extraia a pasta inteira e abra `DisgaeaD2Launcher.exe`. O instalador continua de fora, porque a Microsoft marcou o da 1.0.73 como `Wacatac.B!ml`, o que parece ser um falso positivo.
 
 ### Android
@@ -45,7 +46,8 @@ Quem vem de uma versão mais antiga também recebe o launcher novo, a instalaç�
 
 - **Quit Game button:** in the game's menu, under **Settings → □ Display and Controls → System**, last line. Press it twice to confirm; without the second press it cancels itself after 6 seconds. If a save is being written, the game waits for it before closing. Anything not saved is lost.
 - **Trophy pictures inside the game:** on the Trophies page of the same menu, a card beside the list shows the picture of the chosen trophy, with its name, grade and description, as in the Android app. It is in colour once earned and grey while locked. The pictures come from your own copy of the game; if the trophy file is not found, the list stays as before. The card does not appear in screenshots taken with F12.
-- **One new build:** on the first Play, the game is built again (a few minutes). Your saves stay where they are.
+- **One new build:** on the first Play, the game is built again (a few minutes).
+- **Saves, options and trophies:** they stay where they are. In our test they were identical after opening and closing this version.
 - **ZIP only:** download `DisgaeaD2Launcher-1.0.74-Windows-x64.zip`, extract the whole folder and open `DisgaeaD2Launcher.exe`. The installer still stays out, because Microsoft flagged the one of 1.0.73 as `Wacatac.B!ml`, which looks like a false positive.
 
 ### Android
