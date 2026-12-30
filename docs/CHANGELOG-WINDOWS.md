@@ -1,6 +1,6 @@
 # Próxima versão
 
-- Botão Sair do Jogo: última linha de Configurações → □ Tela e Controles → Sistema, e na aba Sistema do painel F1. O primeiro aperto pede confirmação por 6 segundos; o segundo fecha pelo mesmo caminho do Alt+F4, que espera um save em andamento terminar. O app de Android já tinha.
+- Botão Sair do Jogo: última linha de Configurações → □ Tela e Controles → Sistema. No painel F1, que só abre quando o jogo não tem essa página (algumas versões japonesas), fica na aba Sistema. O primeiro aperto pede confirmação por 6 segundos; o segundo fecha pelo mesmo caminho do Alt+F4, que espera um save em andamento terminar. O app de Android já tinha.
 - Android: Restaurar Padrões, na página de vídeo do menu do jogo, volta a deixar o vídeo de abertura desligado, como no padrão do app 1.0.6.
 
 # 1.0.73 — Instalação rápida e a mesma aparência do Android
