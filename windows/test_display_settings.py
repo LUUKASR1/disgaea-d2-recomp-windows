@@ -13,13 +13,26 @@ from unittest.mock import patch
 import display_settings as display
 import launcher
 
+WINDOWED = dict(display.DEFAULTS, mode='windowed', quality_preset='custom')
+
 
 class DisplayTests(unittest.TestCase):
-    def test_opening_movie_is_on_by_default_and_can_be_turned_off(self):
-        self.assertEqual(display.display_environment({'D2_MOVIE_SKIP': '1'}, display.DEFAULTS)['D2_MOVIE_SKIP'], '0')
-        self.assertEqual(display.display_environment({}, dict(display.DEFAULTS, intro_movie=False))['D2_MOVIE_SKIP'], '1')
+    def test_opening_movie_is_off_by_default_and_can_be_turned_on(self):
+        self.assertEqual(display.display_environment({'D2_MOVIE_SKIP': '0'}, display.DEFAULTS)['D2_MOVIE_SKIP'], '1')
+        self.assertEqual(display.display_environment({}, dict(display.DEFAULTS, intro_movie=True))['D2_MOVIE_SKIP'], '0')
         with self.assertRaises(ValueError):
             display.display_environment({}, dict(display.DEFAULTS, intro_movie='sim'))
+
+    def test_opening_movie_saved_as_on_by_an_earlier_version_is_turned_off_once(self):
+        with tempfile.TemporaryDirectory() as home:
+            path = Path(home) / 'launcher-settings.json'
+            for earlier in ({}, {'version': 2}):
+                path.write_text(json.dumps(dict({'intro_movie': True, 'vsync': True}, **earlier)))
+                loaded = display.load_settings(home)
+                self.assertFalse(loaded['intro_movie'])
+                self.assertTrue(loaded['vsync'])
+            display.save_settings(home, dict(loaded, intro_movie=True))   # turned on in this version
+            self.assertTrue(display.load_settings(home)['intro_movie'])
 
     def test_graphics_api_migration_persistence_and_launch_gate(self):
         self.assertEqual(display.validate_settings({})['graphics_api'], 'd3d12')
@@ -77,6 +90,42 @@ class DisplayTests(unittest.TestCase):
         self.assertEqual(result['OTHER'], 'keep')
         self.assertEqual(env['D2_PRESENT_INTERVAL'], '8')
 
+    def test_automatic_picture_follows_the_screen(self):
+        for screen, expected in (((1920, 1080), ('1920x1080', '1280x720', 'fsr1')), ((2560, 1440), ('2560x1440', '1706x960', 'fsr1')),
+                                 ((3840, 2160), ('3840x2160', '1920x1080', 'fsr1')), ((1920, 1200), ('1920x1080', '1280x720', 'fsr1')),
+                                 ((3440, 1440), ('2560x1440', '1706x960', 'fsr1')), ((1280, 800), ('1280x720', '1280x720', 'native'))):
+            with self.subTest(screen=screen):
+                self.assertEqual(display.picture(display.DEFAULTS, screen), expected)
+                env = display.display_environment({}, display.DEFAULTS, desktop=screen)
+                self.assertEqual('%s %s' % (env['D2_OUTPUT_WIDTH'], env['D2_RENDER_WIDTH']), ' '.join(size.split('x')[0] for size in expected[:2]))
+        self.assertEqual(display.picture(dict(display.DEFAULTS, mode='windowed', resolution='1600x900'), (3840, 2160))[0], '1600x900')
+        # A render size chosen for a large screen is still accepted on a small one: FSR 1 only enlarges.
+        self.assertEqual(display.picture(dict(display.DEFAULTS, quality_preset='custom', render_resolution='1920x1080', upscaler='fsr1'), (1280, 720)),
+                         ('1280x720', '1280x720', 'fsr1'))
+
+    def test_untouched_old_defaults_move_to_the_new_ones_and_choices_stay(self):
+        with tempfile.TemporaryDirectory() as home:
+            path = Path(home) / 'launcher-settings.json'
+            path.write_text(json.dumps(dict(display.OLD_DEFAULTS, vsync=True)))
+            self.assertEqual(display.load_settings(home), dict(display.DEFAULTS, vsync=True))
+            path.write_text(json.dumps(dict(display.OLD_DEFAULTS, resolution='1920x1080')))
+            chosen = display.load_settings(home)
+            self.assertEqual((chosen['mode'], chosen['resolution'], chosen['fsr_sharpness']), ('windowed', '1920x1080', 0.2))
+            display.save_settings(home, dict(display.DEFAULTS, **display.OLD_DEFAULTS))   # chosen again in the new version
+            self.assertEqual(display.load_settings(home)['mode'], 'windowed')
+
+    def test_starting_mode_only_overrides_f11_when_the_launcher_choice_changes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path, env = Path(folder) / 'settings.ini', {'D2_SETTINGS_DIR': folder}
+            path.write_text('volume=7\nfullscreen=0\n')
+            self.assertEqual(display.starting_mode({'mode': 'borderless'}, env), 'borderless')
+            self.assertEqual(path.read_text(), 'volume=7\nfullscreen=1\nlauncher_mode=borderless\n')
+            path.write_text(path.read_text().replace('fullscreen=1', 'fullscreen=0'))     # the player pressed F11
+            self.assertEqual(display.starting_mode({'mode': 'borderless'}, env), 'windowed')
+            self.assertEqual(display.starting_mode({'mode': 'windowed'}, env), 'windowed')
+            self.assertIn('launcher_mode=windowed', path.read_text())
+        self.assertEqual(display.starting_mode({'mode': 'borderless'}, {}), 'borderless')
+
     def test_settings_roundtrip_preserves_build_and_save(self):
         with tempfile.TemporaryDirectory() as root:
             home = Path(root)
@@ -110,18 +159,17 @@ class DisplayTests(unittest.TestCase):
             self.assertEqual(display.load_settings(root), display.DEFAULTS)
 
     def test_render_size_and_output_size_are_independent(self):
-        value = dict(display.DEFAULTS, resolution='2560x1440', render_resolution='1280x720', upscaler='fsr1')
+        value = dict(WINDOWED, resolution='2560x1440', render_resolution='1280x720', upscaler='fsr1')
         env = display.display_environment({'D2_UPSCALER': 'dlss'}, value)
         self.assertEqual((env['D2_RENDER_WIDTH'], env['D2_OUTPUT_WIDTH']), ('1280', '2560'))
         self.assertEqual(env['D2_UPSCALER'], 'fsr1')
         for bad in ({'upscaler': 'dlss'}, {'frame_generation': True}, {'fsr_sharpness': float('nan')},
                     {'fsr_sharpness': True}, {'resolution': '1280x720', 'render_resolution': '3840x2160', 'upscaler': 'fsr1'}):
-            with self.assertRaises(ValueError): display.validate_settings(dict(display.DEFAULTS, **bad))
+            with self.assertRaises(ValueError): display.validate_settings(dict(WINDOWED, **bad))
 
     def test_quality_presets_pick_render_size_and_upscaler(self):
         def at(preset, out):
-            v = display.validate_settings(dict(display.DEFAULTS, quality_preset=preset, resolution=out))
-            return v['render_resolution'], v['upscaler']
+            return display.preset_render(preset, out)
         self.assertEqual(at('native', '1920x1080'), ('native', 'native'))
         self.assertEqual(at('ssaa2', '1920x1080'), ('3840x2160', 'native'))
         self.assertEqual(at('ssaa2', '1280x720'), ('2560x1440', 'native'))
@@ -137,14 +185,14 @@ class DisplayTests(unittest.TestCase):
     def test_preset_environment_reaches_the_game_and_respects_its_limits(self):
         for preset in display.QUALITY_PRESETS[1:]:
             for out in display.RESOLUTIONS:
-                env = display.display_environment({}, dict(display.DEFAULTS, quality_preset=preset, resolution=out))
+                env = display.display_environment({}, dict(WINDOWED, quality_preset=preset, resolution=out))
                 self.assertTrue(320 <= int(env['D2_RENDER_WIDTH']) <= 4096 and 320 <= int(env['D2_RENDER_HEIGHT']) <= 4096)
                 if env['D2_UPSCALER'] == 'fsr1':
                     self.assertLessEqual(int(env['D2_RENDER_WIDTH']), int(env['D2_OUTPUT_WIDTH']))
-        custom = display.validate_settings(dict(display.DEFAULTS, render_resolution='1500x844', upscaler='fsr1', resolution='1920x1080'))
+        custom = display.validate_settings(dict(WINDOWED, render_resolution='1500x844', upscaler='fsr1', resolution='1920x1080'))
         self.assertEqual(custom['render_resolution'], '1500x844')      # hand-typed sizes keep working
-        with self.assertRaises(ValueError): display.validate_settings(dict(display.DEFAULTS, render_resolution='100x100'))
-        with self.assertRaises(ValueError): display.validate_settings(dict(display.DEFAULTS, render_resolution='5000x3000'))
+        with self.assertRaises(ValueError): display.validate_settings(dict(WINDOWED, render_resolution='100x100'))
+        with self.assertRaises(ValueError): display.validate_settings(dict(WINDOWED, render_resolution='5000x3000'))
 
     def test_frame_log_is_opt_in_and_points_inside_the_launcher_home(self):
         self.assertNotIn('D2_FRAME_LOG', display.display_environment({'D2_FRAME_LOG': 'x'}, display.DEFAULTS, 'C:/home'))
@@ -159,12 +207,12 @@ class DisplayTests(unittest.TestCase):
         self.assertNotIn('D2_SHADER_CACHE_DIR', vulkan)
 
     def test_window_fits_monitor_and_retains_aspect(self):
-        value = dict(display.DEFAULTS, resolution='3840x2160')
+        value = dict(WINDOWED, resolution='3840x2160')
         x, y, width, height = display.window_bounds(value, (0, 0, 1920, 1040), (0, 0, 1920, 1080), (16, 39))
         self.assertGreaterEqual(x, 0); self.assertGreaterEqual(y, 0)
         self.assertLessEqual(x + width, 1920); self.assertLessEqual(y + height, 1040)
         self.assertAlmostEqual((width - 16) / (height - 39), 16 / 9, places=2)
-        self.assertEqual(display.window_bounds(display.DEFAULTS, (0, 0, 1920, 1040), (0, 0, 1920, 1080), (16, 39)), (312, 140, 1296, 759))
+        self.assertEqual(display.window_bounds(WINDOWED, (0, 0, 1920, 1040), (0, 0, 1920, 1080), (16, 39)), (312, 140, 1296, 759))
 
     def test_borderless_uses_monitor_with_negative_origin(self):
         value = dict(display.DEFAULTS, mode='borderless')
@@ -209,7 +257,7 @@ class WindowsDisplayTests(unittest.TestCase):
                 pid = os.getpid()
                 def poll(self): return None
             notifications = []
-            result = display.configure_game_window(Process(), display.DEFAULTS, notifications.append, threading.Event(), timeout=1)
+            result = display.configure_game_window(Process(), WINDOWED, notifications.append, threading.Event(), timeout=1)
             self.assertIsNotNone(result)
             rect = w.RECT(); self.assertTrue(user.GetClientRect(hwnd, ctypes.byref(rect)))
             # CI monitor may be smaller than 720p; clamping must preserve 16:9.
@@ -219,7 +267,7 @@ class WindowsDisplayTests(unittest.TestCase):
             self.assertEqual(user.GetWindowLongW(hwnd, -16) & 0x00CF0000, 0)
             # The game already in its own full screen: the launcher's window size must not touch it.
             before = w.RECT(); self.assertTrue(user.GetClientRect(hwnd, ctypes.byref(before)))
-            self.assertEqual(display.apply_window(hwnd, display.DEFAULTS), (before.right, before.bottom))
+            self.assertEqual(display.apply_window(hwnd, WINDOWED), (before.right, before.bottom))
             after = w.RECT(); self.assertTrue(user.GetClientRect(hwnd, ctypes.byref(after)))
             self.assertEqual((after.right, after.bottom), (before.right, before.bottom))
             self.assertEqual(len(notifications), 1)
@@ -255,7 +303,7 @@ class WindowsDisplayTests(unittest.TestCase):
         thread = threading.Thread(target=game); thread.start()
         try:
             self.assertTrue(created.wait(10)); self.assertTrue(window[0])
-            self.assertEqual(display.apply_window(window[0], display.DEFAULTS), (500, 300))
+            self.assertEqual(display.apply_window(window[0], WINDOWED), (500, 300))
             rect = w.RECT(); self.assertTrue(user.GetWindowRect(window[0], ctypes.byref(rect)))
             self.assertEqual((rect.right - rect.left, rect.bottom - rect.top), (500, 300))
         finally:

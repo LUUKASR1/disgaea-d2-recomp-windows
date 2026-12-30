@@ -13,22 +13,16 @@ class BrandingTests(unittest.TestCase):
         self.assertEqual(depth, 8)
         self.assertIn(kind, (4, 6))  # PNG grayscale/RGB with alpha.
 
-    def test_cartoon_button_states_and_logo_exist_with_alpha(self):
-        for name, size in (('play', (340, 84)), ('iso', (164, 60)), ('gear', (164, 60))):
-            for state in 'nhpd':
-                data = (Path(__file__).parent / ('assets/btn-%s-%s.png' % (name, state))).read_bytes()
-                self.assertEqual(data[:8], b'\x89PNG\r\n\x1a\n')
-                self.assertEqual(struct.unpack('>II', data[16:24]), size)
-                self.assertIn(data[25], (4, 6))  # alpha: rounded corners
-        logo = (Path(__file__).parent / 'assets/logo-disgaea.png').read_bytes()
-        self.assertEqual(struct.unpack('>II', logo[16:24])[0], 336)
-        self.assertIn(logo[25], (4, 6))
-
-    def test_home_slides_have_rounded_transparent_corners(self):
-        for number in range(1, 6):
-            data = (Path(__file__).parent / ('assets/hero-%d.png' % number)).read_bytes()
-            self.assertEqual(struct.unpack('>II', data[16:24]), (760, 430))
+    def test_titles_have_alpha_and_fit_their_places(self):
+        for name, width, height in (('logo-disgaea', 336, 163), ('logo-sidebar', 200, 84)):
+            data = (Path(__file__).parent / ('assets/%s.png' % name)).read_bytes()
+            size = struct.unpack('>II', data[16:24])
+            self.assertTrue(size[0] <= width and size[1] <= height, (name, size))
             self.assertIn(data[25], (4, 6))
+
+    def test_own_home_picture_has_the_expected_size(self):
+        data = (Path(__file__).parent / 'assets/hero-1.png').read_bytes()
+        self.assertEqual(struct.unpack('>II', data[16:24]), (760, 430))
 
     def test_icon_has_valid_small_and_large_windows_entries(self):
         data = (Path(__file__).parent / 'assets/launcher.ico').read_bytes()

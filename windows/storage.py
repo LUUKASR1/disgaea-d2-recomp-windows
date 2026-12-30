@@ -18,6 +18,7 @@ import stat
 import sys
 
 RUNTIME_FOLDERS = ('graphics-builds', 'iso-builds')
+GAME_COPIES = ('iso-descriptografada', 'jogo-pkg')
 
 
 def folder_size(path):
@@ -104,8 +105,27 @@ def last_played_runtime(home):
     return newest[1] if newest else None
 
 
+def stale_game_copies(home):
+    """Copies the launcher made of the player's game (decrypted image, extracted PKG) that no saved profile opens.
+    The player's own files are outside these folders and are never listed."""
+    home, used = Path(home), []
+    for record in [home / 'build-atual.json', home / 'preparacao-inputs.json', *sorted(home.glob('build-atual-*.json'))]:
+        try:
+            config = json.loads(record.read_text(encoding='utf-8'))
+            used += [config[key] for key in ('iso_path', 'game_root') if config.get(key)]
+        except (OSError, ValueError, AttributeError, TypeError):
+            continue
+    items = []
+    for folder in GAME_COPIES:
+        parent = home / folder
+        for child in sorted(parent.iterdir()) if parent.is_dir() else ():
+            if not child.is_symlink() and not any(_same(child, known) for known in used):
+                items.append((child, child.stat().st_size if child.is_file() else folder_size(child)))
+    return items
+
+
 def stale_items(home, keep_runtimes=()):
-    """Old workspaces and runtimes that no saved profile uses: [(path, size in bytes)]."""
+    """Old workspaces, runtimes and game copies that no saved profile uses: [(path, size in bytes)]."""
     home = Path(home)
     keep = referenced_workspaces(home) + [Path(p) for p in keep_runtimes]
     if last_played_runtime(home):
@@ -119,7 +139,7 @@ def stale_items(home, keep_runtimes=()):
             linked = child.is_symlink() or (hasattr(child, 'is_junction') and child.is_junction())
             if child.is_dir() and not linked and not any(_same(child, known) for known in keep):
                 items.append((child, folder_size(child)))
-    return items
+    return items + stale_game_copies(home)
 
 
 def _remove_tree(path):
@@ -127,13 +147,16 @@ def _remove_tree(path):
     def retry(function, name, *unused):
         os.chmod(name, stat.S_IWRITE)
         function(name)
+    if Path(path).is_file():
+        Path(path).unlink()
+        return
     if sys.version_info >= (3, 12):
         shutil.rmtree(path, onexc=retry)
     else:
         shutil.rmtree(path, onerror=retry)
 
 
-def free_space(home, keep_runtimes=(), stamp=None):
+def free_space(home, keep_runtimes=(), stamp=None, progress=lambda done, total: None):
     """Delete stale workspaces/runtimes, keeping every trophy file.
 
     Returns (bytes freed, trophy backup folder or None, [(path, error)] for folders that could not be removed)."""
@@ -146,7 +169,8 @@ def free_space(home, keep_runtimes=(), stamp=None):
     backup = None
     stamp = stamp or datetime.now().strftime('%Y%m%d-%H%M%S')
     freed, failures = 0, []
-    for path, size in items:
+    for number, (path, size) in enumerate(items):
+        progress(number, len(items))
         try:
             leftovers = trophy_files(path) if path.parent.name == 'builds' else []
             if leftovers:

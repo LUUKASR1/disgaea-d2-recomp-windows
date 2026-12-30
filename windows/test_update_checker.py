@@ -93,7 +93,7 @@ class UpdateCheckerTests(unittest.TestCase):
                 with patch('update_checker.check_latest', return_value=updates.parse_release(release(), '0.2.4')):
                     button('Verificar atualizações').invoke()
                     wait_for('Nova versão disponível: 1.0.0')
-                self.assertEqual(str(button('▶  JOGAR DISGAEA D2')['state']), 'normal')
+                self.assertEqual(str(button('INSTALAR JOGO')['state']), 'normal')
                 _, language = app._launcher_i18n; language('en');app.update()
                 with patch('webbrowser.open') as browser:
                     button('Download update on GitHub').invoke()
@@ -102,7 +102,7 @@ class UpdateCheckerTests(unittest.TestCase):
                 with patch('update_checker.check_latest', side_effect=OSError('offline')):
                     button('Check for updates').invoke()
                     wait_for('Could not check right now. You can play normally.')
-                self.assertEqual(str(button('▶  PLAY DISGAEA D2')['state']), 'normal')
+                self.assertEqual(str(button('INSTALL GAME')['state']), 'normal')
             finally:
                 app.destroy()
 
@@ -137,6 +137,21 @@ NOTES = '''# Disgaea D2 — 1.0.2
 
 
 class NewsTests(unittest.TestCase):
+    def test_home_page_items(self):
+        self.assertEqual(updates.news_items(NOTES, 'pt-BR'), ('Novidades da 1.0.2 (Windows)', [
+            ('Save', 'Corrigido: veja o guia.'), ('', 'Testado com git isolado.')]))
+        mixed = "# A\n## Novidades da 2.0.0\n### Android\n- **App:** celular.\n### Windows\n- **Barra:** mostra `tudo`.\n\n**Aviso:** leia.\n### Outro\n- não\n"
+        self.assertEqual(updates.news_items(mixed, 'en'), ('Novidades da 2.0.0', [('Barra', 'Mostra tudo.'), ('Aviso', 'Leia.')]))
+        self.assertIsNone(updates.news_items('nada', 'en'))
+
+    def test_notes_of_this_version_have_the_same_items_in_both_languages(self):
+        from launcher import RELEASE_VERSION
+        note = (Path(updates.__file__).resolve().parents[1] / ('docs/RELEASE-%s.md' % RELEASE_VERSION)).read_text(encoding='utf-8')
+        (_, portuguese), (_, english) = updates.news_items(note, 'pt-BR'), updates.news_items(note, 'en')
+        self.assertGreater(len(portuguese), 3)
+        self.assertEqual(len(portuguese), len(english))
+        self.assertTrue(all(details for _, details in portuguese + english))
+
     def test_sections_follow_language_and_installed_version(self):
         self.assertEqual(updates.news_sections(NOTES, 'pt-BR'), [
             ('Novidades da 1.0.2 (Windows)', ['•  Save corrigido: veja o guia.', '•  Testado com git isolado.']),

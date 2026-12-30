@@ -75,3 +75,9 @@ Trocar DirectX 12 ↔ Vulkan sem reiniciar o jogo (ver lista de desejos: troca c
 
 ## Versão 1.0.0
 - Lançada como estável D3D12 (branch `release/windows-1.0.0`, workflow `official-release-100.yml`). Notas: `docs/RELEASE-1.0.0.md`. Seletor de ISO em vidro: `windows/glass_picker.py`.
+
+## Anotado para as próximas versões (dezembro de 2026)
+- **Imagens das conquistas reais no menu de Troféus dentro do jogo** (pedido do usuário; não começado): mostrar, ao lado direito da lista, a imagem do troféu selecionado. As imagens (`TROPnnn.PNG`) estão no `TROPHY.TRP` da cópia do jogador, que o jogo já abre para ler nomes e descrições (`D2_TROPHY_TRP`, `port/src/d2_trophy_list.cpp`); nada é distribuído. Ainda não bloqueado: em cinza, como na faixa de troféus do launcher. Sem `TROPHY.TRP`: a lista fica como está. A decidir: como desenhar a imagem, porque a página (`T_TROPHIES` em `port/d2_d3d12_options.inc`) usa os menus do próprio jogo, que só têm texto.
+- **Ritmo dos quadros:** correção feita (`D2_GCM_READY_WAKE=1`), falta confirmar no jogo. Nas duas sessões registradas, 217 de 243 engasgos duraram dois quadros. Com a "Trava de FPS" em 60 (F1), dois resumos seguidos (10 s) tiveram 60 FPS e 1 engasgo, mas a sessão durou só 23 s.
+- **Pausas ao carregar cenas** (não começado): 12 quadros de 110 a 196 ms aos 15, 21, 24 e 28 s da primeira sessão. Aos 21 s, 43% das amostras da thread principal estavam numa única função do jogo (`exe+0x239f100`), provavelmente descompressão.
+- **Android: vídeo de abertura desligado por padrão** (não começado): no app 1.0.5, "Pular Vídeos" começa desligado, e a issue #61 (Samsung A14 5G) relata tela preta com áudio. Precisa de um app novo (`KEY_SKIP_MOVIES`, `D2AndroidOptions::skip_movies`).

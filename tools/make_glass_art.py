@@ -1,4 +1,7 @@
-"""Generate the launcher's glass theme: soft wallpapers and the sprite sheets of cards, buttons, switches and icons.
+"""Generate the launcher's theme: wallpapers and the sprite sheets of cards, buttons, switches and icons.
+
+The shapes and colours are those of the Android app (MainActivity.java: gothicCard, chunkyLayers and paneTitle), so both
+launchers look the same: obsidian cards with a brushed silver edge and gold diamonds, bevelled buttons, crimson and gold.
 
     python tools/make_glass_art.py
 
@@ -14,45 +17,42 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'windows'))
-from glass_sprites import BAR_HEIGHT, BUTTON, CARD, CUP, ICON, MARGIN, NAV, NAV_ICONS, RADIO, SEGMENT, SHEET, SPRITES, SWITCH, WALL  # noqa: E402
+from glass_sprites import (BAR_HEIGHT, BUTTON, CARD, CUP, ICON, MARGIN, NAV, NAV_ICONS, PLAY, RADIO, RULE, SEGMENT, SHEET, SPRITES,  # noqa: E402
+                           SWITCH, TRACK, WALL)
 
 OUT = ROOT / 'windows/assets'
 S = 4  # supersampling
 
+GOLD, GOLD_RIM = (217, 166, 72), (242, 200, 100)
 THEMES = {
     'dark': dict(
-        wall=((30, 20, 58), (13, 9, 27)),
-        glows=(((0.86, 0.06), 0.52, (196, 44, 104), 0.50), ((0.08, 0.78), 0.55, (92, 58, 214), 0.52),
-               ((0.60, 0.92), 0.46, (34, 96, 190), 0.34), ((0.36, 0.10), 0.34, (128, 74, 214), 0.30)),
-        fill=(255, 255, 255, 20), sheen=26, rim=(255, 255, 255), rim_top=96, rim_low=26, hair=None,
-        shadow=(4, 2, 14, 120), notice=(255, 184, 72, 34), notice_rim=(255, 196, 96),
-        ghost=((255, 255, 255, 30), (255, 255, 255, 52), (255, 255, 255, 18), (255, 255, 255, 12)), ghost_rim=(70, 110, 50, 24),
-        switch_off=(255, 255, 255, 46), knob=(255, 255, 255), icon=(205, 197, 232), track=(0, 0, 0, 70)),
+        wall=((20, 24, 36), (11, 13, 20), (30, 19, 29)),
+        card=((17, 20, 30, 222), (10, 12, 18, 222)), silver=(180, 188, 201, 255), inner=(62, 69, 84, 153),
+        notice=((58, 42, 18, 236), (30, 21, 12, 236)), shadow=(0, 0, 0, 120),
+        slab=(9, 10, 14, 255), stroke=(143, 151, 166, 255), gloss=38,
+        ghost=((46, 52, 66), (27, 31, 41)), nav=((34, 38, 49), (21, 24, 33)), install=((79, 89, 110), (50, 57, 71)),
+        switch_off=(62, 69, 84, 255), icon=(158, 166, 181), track=(10, 12, 18, 200), rule=((217, 166, 72), (108, 116, 132))),
     'light': dict(
-        wall=((244, 240, 254), (226, 234, 251)),
-        glows=(((0.86, 0.06), 0.52, (255, 176, 200), 0.62), ((0.08, 0.78), 0.55, (190, 176, 255), 0.62),
-               ((0.60, 0.92), 0.46, (160, 208, 255), 0.55), ((0.36, 0.10), 0.34, (224, 206, 255), 0.55)),
-        fill=(255, 255, 255, 150), sheen=60, rim=(255, 255, 255), rim_top=255, rim_low=190, hair=(96, 78, 160, 46),
-        shadow=(70, 52, 140, 62), notice=(255, 236, 190, 190), notice_rim=(240, 160, 30),
-        ghost=((255, 255, 255, 170), (255, 255, 255, 235), (232, 226, 250, 220), (255, 255, 255, 80)), ghost_rim=(255, 255, 255, 160),
-        switch_off=(92, 84, 140, 90), knob=(255, 255, 255), icon=(84, 78, 128), track=(92, 78, 160, 34)),
+        wall=((250, 249, 252), (236, 234, 242), (246, 236, 239)),
+        card=((255, 255, 255, 232), (246, 244, 250, 232)), silver=(139, 146, 162, 255), inner=(205, 201, 214, 200),
+        notice=((255, 246, 222, 240), (252, 234, 196, 240)), shadow=(60, 50, 80, 60),
+        slab=(168, 163, 180, 255), stroke=(139, 146, 162, 255), gloss=150,
+        ghost=((255, 255, 255), (226, 223, 233)), nav=((255, 255, 255), (230, 227, 236)), install=((120, 130, 152), (84, 93, 112)),
+        switch_off=(176, 172, 188, 255), icon=(84, 78, 100), track=(216, 212, 224, 220), rule=((190, 136, 36), (139, 146, 162))),
 }
-RED_TOP, RED_LOW = (255, 92, 122), (208, 34, 82)
+PRIMARY, SELECTED = ((200, 50, 70), (124, 24, 40)), ((163, 38, 56), (95, 19, 32))
 
 
 def wallpaper(theme):
+    """A quiet diagonal gradient of three colours."""
     w, h = WALL
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-    top, low = (np.array(c, np.float32) for c in theme['wall'])
-    img = top + (low - top) * (yy / (h - 1))[..., None]
-    for (cx, cy), radius, color, strength in theme['glows']:
-        distance = np.hypot(xx - cx * w, yy - cy * h) / (radius * w)
-        weight = np.clip(1 - distance, 0, 1)
-        weight = weight * weight * (3 - 2 * weight) * strength
-        img += (np.array(color, np.float32) - img) * weight[..., None]
-    # one level of ordered noise hides the banding of the soft gradients
-    noise = (np.random.default_rng(2).random((h, w, 1), np.float32) - 0.5) * 1.0
-    return Image.fromarray(np.clip(img + noise + 0.5, 0, 255).astype(np.uint8), 'RGB')
+    place = ((xx / (w - 1) + yy / (h - 1)) / 2)[..., None]
+    first, middle, last = (np.array(c, np.float32) for c in theme['wall'])
+    img = np.where(place < 0.5, first + (middle - first) * place * 2, middle + (last - middle) * (place * 2 - 1))
+    # an ordered 4x4 pattern of less than one level hides the banding and still packs well
+    pattern = np.array(((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5)), np.float32) / 16
+    return Image.fromarray(np.clip(img + pattern[np.mgrid[0:h, 0:w][0] % 4, np.mgrid[0:h, 0:w][1] % 4][..., None], 0, 255).astype(np.uint8), 'RGB')
 
 
 def mask(size, box, radius):
@@ -84,46 +84,68 @@ def rim(size, box, radius, width=1.0):
     return ImageChops.subtract(mask(size, box, radius), mask(size, (x0 + width, y0 + width, x1 - width, y1 - width), radius - width))
 
 
-def glass(size, box, radius, theme, fill, rim_color, rim_top, rim_low, shadow=True):
-    body = mask(size, box, radius)
-    img = Image.new('RGBA', size, (0, 0, 0, 0))
-    if shadow:
-        blur = mask(size, (box[0] + 2, box[1] + 5, box[2] - 2, box[3] + 5), radius).filter(ImageFilter.GaussianBlur(7))
-        img.alpha_composite(flat(size, theme['shadow'], scaled(ImageChops.multiply(blur, ImageChops.invert(body)), theme['shadow'][3] / 255)))
-    # frosted body, brighter in a short band at the top
-    img.alpha_composite(flat(size, fill, scaled(body, fill[3] / 255)))
-    sheen = ramp(size, theme['sheen'], 0, box[1], box[1] + 30)
-    img.alpha_composite(flat(size, (255, 255, 255), ImageChops.multiply(body, sheen)))
-    if theme['hair']:
-        outer = ImageChops.subtract(mask(size, (box[0] - 1, box[1] - 1, box[2] + 1, box[3] + 1), radius + 1), body)
-        img.alpha_composite(flat(size, theme['hair'], scaled(outer, theme['hair'][3] / 255)))
-    edge = ramp(size, rim_top, rim_low, box[1], box[1] + 34)
-    img.alpha_composite(flat(size, rim_color, ImageChops.multiply(rim(size, box, radius, 1.2), edge)))
+def gradient(size, top, low, start=0, end=None):
+    """A picture going from `top` to `low` (RGB or RGBA) between two rows."""
+    end = size[1] if end is None else end
+    column = np.clip((np.arange(size[1]) - start) / max(1, end - start - 1), 0, 1)[:, None]
+    top, low = (np.array(tuple(c) + (255,) * (4 - len(c)), np.float32) for c in (top, low))
+    rows = (top + (low - top) * column + 0.5).astype(np.uint8)
+    return Image.fromarray(np.repeat(rows[:, None, :], size[0], 1), 'RGBA')
+
+
+def cut(img, shape):
+    """Keep only the part of a picture inside a mask."""
+    img.putalpha(ImageChops.multiply(img.getchannel('A'), shape))
     return img
 
 
-def button(kind, state, theme):
-    size, box, radius = BUTTON, (1, 1, BUTTON[0] - 1, BUTTON[1] - 1), 12
-    if kind == 'ghost':
-        index = 'nhpd'.index(state)
-        fill = theme['ghost'][index]
-        img = flat(size, fill, scaled(mask(size, box, radius), fill[3] / 255))
-        if theme['hair'] and state != 'd':
-            img.alpha_composite(flat(size, theme['hair'], scaled(rim(size, (0, 0, size[0], size[1]), radius + 1), 0.35)))
-        img.alpha_composite(flat(size, (255, 255, 255), scaled(rim(size, box, radius, 1.2), theme['ghost_rim'][min(index, len(theme['ghost_rim']) - 1)] / 255)))
-        return img
-    column = np.linspace(0, 1, size[1])[:, None, None]
-    colors = np.array(RED_TOP) + (np.array(RED_LOW) - np.array(RED_TOP)) * column
-    factor = {'n': 1.0, 'h': 1.10, 'p': 0.86, 'd': 1.0}[state]
-    if state == 'd':
-        gray = colors.mean(2, keepdims=True)
-        colors = gray + (colors - gray) * 0.18
-    body = Image.fromarray(np.clip(np.repeat(colors, size[0], 1) * factor, 0, 255).astype(np.uint8), 'RGB').convert('RGBA')
-    body.putalpha(scaled(mask(size, box, radius), 0.42 if state == 'd' else 1))
-    if state != 'd':
-        body.alpha_composite(flat(size, (255, 255, 255), ImageChops.multiply(mask(size, (3, 3, size[0] - 3, 20), 9), ramp(size, 64, 10, 3, 20))))
-        body.alpha_composite(flat(size, (255, 255, 255), ImageChops.multiply(rim(size, box, radius, 1.2), ramp(size, 150, 30))))
-    return body
+def gothic(size, box, radius, theme, fill, corners=True):
+    """Android's gothicCard: gradient body, silver edge, a thin inner line and a gold diamond on each corner."""
+    x0, y0, x1, y1 = box
+    body = mask(size, box, radius)
+    img = Image.new('RGBA', size, (0, 0, 0, 0))
+    blur = mask(size, (x0 + 1, y0 + 4, x1 - 1, y1 + 4), radius).filter(ImageFilter.GaussianBlur(5))
+    img.alpha_composite(flat(size, theme['shadow'], scaled(ImageChops.multiply(blur, ImageChops.invert(body)), theme['shadow'][3] / 255)))
+    # the middle of the sprite repeats: the gradient has to end inside the top corner
+    img.alpha_composite(cut(gradient(size, fill[0], fill[1], y0, min(y1, y0 + 38)), body))
+    img.alpha_composite(flat(size, theme['inner'], scaled(rim(size, (x0 + 3, y0 + 3, x1 - 3, y1 - 3), radius - 3, 1), theme['inner'][3] / 255)))
+    img.alpha_composite(flat(size, theme['silver'], rim(size, box, radius, 1.5)))
+    if corners:
+        def paint(d):
+            for cx in (x0 + 5, x1 - 5):
+                for cy in (y0 + 5, y1 - 5):
+                    d.polygon([v * S for v in (cx, cy - 4, cx + 4, cy, cx, cy + 4, cx - 4, cy)], fill=GOLD + (255,))
+        img.alpha_composite(draw_big(size, paint))
+    return img
+
+
+def bevel(size, colors, theme, state='n', gold=False):
+    """Android's chunkyLayers: a dark slab under a gradient face with a silver edge; gold while chosen."""
+    w, h = size
+    top, low = colors
+    if state == 'h':
+        top, low = (tuple(min(255, round(v * 1.14 + 6)) for v in c) for c in colors)
+    drop, lift = (2, 1) if state == 'p' else (0, 3)
+    face = (0, drop, w, h - lift)
+    img = flat(size, theme['slab'], mask(size, (0, 3, w, h), 8))
+    img.alpha_composite(cut(gradient(size, top, low, face[1], face[3]), mask(size, face, 8)))
+    img.alpha_composite(flat(size, (255, 255, 255), ImageChops.multiply(mask(size, (3, drop + 2, w - 3, drop + 16), 6),
+                                                                      ramp(size, theme['gloss'], 0, drop + 2, drop + 16))))
+    edge = GOLD_RIM + (255,) if gold else theme['stroke']
+    img.alpha_composite(flat(size, edge, rim(size, face, 8, 2 if gold else 1)))
+    return fade(img, 0.45) if state == 'd' else img
+
+
+def rule(theme):
+    first, second = theme['rule']
+    img = Image.new('RGBA', RULE)
+    for x in range(RULE[0]):
+        place = x / (RULE[0] - 1)
+        color = (tuple(round(a + (b - a) * place * 2) for a, b in zip(first, second)) + (255,) if place < 0.5 else
+                 second + (round(255 * (2 - place * 2)),))
+        for y in range(RULE[1]):
+            img.putpixel((x, y), color)
+    return img
 
 
 def draw_big(size, painter):
@@ -141,10 +163,10 @@ def switch(on, theme, disabled):
     w, h = SWITCH
 
     def paint(d):
-        body = RED_LOW + (255,) if on else theme['switch_off']
-        d.rounded_rectangle([S, S, (w - 1) * S, (h - 1) * S], h * S // 2, fill=body, outline=(255, 255, 255, 70), width=S)
+        body = PRIMARY[0] + (255,) if on else theme['switch_off']
+        d.rounded_rectangle([S, S, (w - 1) * S, (h - 1) * S], h * S // 2, fill=body, outline=theme['stroke'], width=S)
         cx, r = (w - h / 2 if on else h / 2) * S, (h / 2 - 4) * S
-        d.ellipse([cx - r, h * S / 2 - r, cx + r, h * S / 2 + r], fill=theme['knob'] + (255,))
+        d.ellipse([cx - r, h * S / 2 - r, cx + r, h * S / 2 + r], fill=(255, 255, 255, 255))
     return fade(draw_big(SWITCH, paint), 0.45 if disabled else 1)
 
 
@@ -152,9 +174,9 @@ def radio(on, theme, disabled):
     w, h = RADIO
 
     def paint(d):
-        d.ellipse([2 * S, 2 * S, (w - 2) * S, (h - 2) * S], fill=theme['switch_off'], outline=(RED_LOW if on else theme['icon']) + (255,), width=2 * S)
+        d.ellipse([2 * S, 2 * S, (w - 2) * S, (h - 2) * S], fill=theme['switch_off'], outline=(PRIMARY[0] if on else theme['icon']) + (255,), width=2 * S)
         if on:
-            d.ellipse([7 * S, 7 * S, (w - 7) * S, (h - 7) * S], fill=RED_LOW + (255,))
+            d.ellipse([7 * S, 7 * S, (w - 7) * S, (h - 7) * S], fill=PRIMARY[0] + (255,))
     return fade(draw_big(RADIO, paint), 0.45 if disabled else 1)
 
 
@@ -164,41 +186,7 @@ def icon(name, color):
     def paint(d):
         def p(*values):
             return [v * S for v in values]
-        if name == 'home':
-            d.line(p(3, 11, 11, 4, 19, 11), fill=c, width=line, joint='curve')
-            d.line(p(5.5, 10, 5.5, 18.5, 16.5, 18.5, 16.5, 10), fill=c, width=line, joint='curve')
-            d.rectangle(p(9.5, 13.5, 12.5, 18.5), fill=c)
-        elif name == 'news':
-            for cx, cy, r in ((9.5, 12, 8), (17, 5, 4)):
-                points = []
-                for k in range(8):
-                    angle, reach = k * math.pi / 4, r if k % 2 == 0 else r * 0.32
-                    points.append(((cx + math.sin(angle) * reach) * S, (cy - math.cos(angle) * reach) * S))
-                d.polygon(points, fill=c)
-        elif name == 'video':
-            d.rounded_rectangle(p(2.5, 4, 19.5, 15), 2 * S, outline=c, width=line)
-            d.line(p(7, 18.5, 15, 18.5), fill=c, width=line)
-            d.line(p(11, 15, 11, 18.5), fill=c, width=line)
-        elif name == 'pad':
-            d.rounded_rectangle(p(2, 6, 20, 16.5), 5.2 * S, outline=c, width=line)
-            d.line(p(7, 9, 7, 13.4), fill=c, width=line)
-            d.line(p(4.8, 11.2, 9.2, 11.2), fill=c, width=line)
-            d.ellipse(p(13, 11.4, 15.2, 13.6), fill=c)
-            d.ellipse(p(15.4, 8.8, 17.6, 11), fill=c)
-        elif name == 'tools':
-            d.line(p(11, 3, 11, 13), fill=c, width=line)
-            d.line(p(6.8, 9, 11, 13.2, 15.2, 9), fill=c, width=line, joint='curve')
-            d.line(p(3.5, 13.5, 3.5, 18.5, 18.5, 18.5, 18.5, 13.5), fill=c, width=line, joint='curve')
-        elif name == 'folder':
-            d.line(p(2.8, 17.5, 2.8, 4.8, 8.6, 4.8, 10.8, 7.4, 19.2, 7.4, 19.2, 17.5, 2.8, 17.5, 2.8, 16), fill=c, width=line, joint='curve')
-        elif name == 'cup':
-            d.line(p(6.6, 3.4, 15.4, 3.4), fill=c, width=line)
-            d.line(p(6.8, 3.4, 6.8, 7.2, 8.0, 10.2, 11, 11.8, 14.0, 10.2, 15.2, 7.2, 15.2, 3.4), fill=c, width=line, joint='curve')
-            d.line(p(6.8, 5, 3.6, 5, 4.0, 7.6, 7.2, 9), fill=c, width=line, joint='curve')
-            d.line(p(15.2, 5, 18.4, 5, 18.0, 7.6, 14.8, 9), fill=c, width=line, joint='curve')
-            d.line(p(11, 11.8, 11, 16.6), fill=c, width=line)
-            d.line(p(7.2, 18.2, 14.8, 18.2), fill=c, width=line)
-        elif name == 'sun':
+        if name == 'sun':
             d.ellipse(p(7, 7, 15, 15), fill=c)
             for k in range(8):
                 x, y = math.cos(k * math.pi / 4), math.sin(k * math.pi / 4)
@@ -235,24 +223,6 @@ def cup(grade):
     return img
 
 
-def pill(size, fill, radius, rim_alpha=0):
-    box = (0, 0) + tuple(size)
-    img = flat(size, fill, scaled(mask(size, box, radius), fill[3] / 255))
-    if rim_alpha:
-        img.alpha_composite(flat(size, (255, 255, 255), ImageChops.multiply(rim(size, box, radius, 1.2), ramp(size, rim_alpha, rim_alpha // 4))))
-    return img
-
-
-def red_pill(size, radius):
-    column = np.linspace(0, 1, size[1])[:, None, None]
-    colors = np.repeat(np.array(RED_TOP) + (np.array(RED_LOW) - np.array(RED_TOP)) * column, size[0], 1)
-    img = Image.fromarray(colors.astype(np.uint8), 'RGB').convert('RGBA')
-    box = (0, 0) + tuple(size)
-    img.putalpha(mask(size, box, radius))
-    img.alpha_composite(flat(size, (255, 255, 255), ImageChops.multiply(rim(size, box, radius, 1.2), ramp(size, 150, 30))))
-    return img
-
-
 def sheet(theme):
     img = Image.new('RGBA', SHEET, (0, 0, 0, 0))
 
@@ -262,24 +232,26 @@ def sheet(theme):
         img.paste(picture, (x, y))
 
     box = (MARGIN, MARGIN, CARD - MARGIN, CARD - MARGIN)
-    put('card', glass((CARD, CARD), box, 18, theme, theme['fill'], theme['rim'], theme['rim_top'], theme['rim_low']))
-    put('notice', glass((CARD, CARD), box, 18, theme, theme['notice'], theme['notice_rim'], 255, 190))
-    put('bar', glass((CARD, BAR_HEIGHT + 2 * MARGIN), (MARGIN, MARGIN, CARD - MARGIN, MARGIN + BAR_HEIGHT), 16, theme, theme['fill'],
-                     theme['rim'], theme['rim_top'], theme['rim_low']))
-    for kind in ('primary', 'ghost'):
-        for state in 'nhpd':
-            put('%s-%s' % (kind, state), button(kind, state, theme))
-    put('ring', flat(BUTTON, (255, 200, 107), rim(BUTTON, (0, 0) + BUTTON, 13, 2)))
+    put('card', gothic((CARD, CARD), box, 10, theme, theme['card']))
+    put('notice', gothic((CARD, CARD), box, 10, theme, theme['notice']))
+    put('bar', gothic((CARD, BAR_HEIGHT + 2 * MARGIN), (MARGIN, MARGIN, CARD - MARGIN, MARGIN + BAR_HEIGHT), 10, theme, theme['card']))
+    for state in 'nhpd':
+        put('primary-' + state, bevel(BUTTON, PRIMARY, theme, state))
+        put('ghost-' + state, bevel(BUTTON, theme['ghost'], theme, state))
+        put('play-ready-' + state, bevel(PLAY, PRIMARY, theme, state, gold=True))
+        put('play-install-' + state, bevel(PLAY, theme['install'], theme, state, gold=True))
+    put('ring', flat(BUTTON, GOLD_RIM, rim(BUTTON, (0, 0, BUTTON[0], BUTTON[1] - 3), 8, 2)))
     for on in (False, True):
         for disabled in (False, True):
             suffix = ('on' if on else 'off') + ('-d' if disabled else '')
             put('switch-' + suffix, switch(on, theme, disabled))
             put('radio-' + suffix, radio(on, theme, disabled))
-    hover = theme['ghost'][0]
-    put('nav-on', red_pill(NAV, 12))
-    put('nav-hover', pill(NAV, hover, 12, 40))
-    put('track', pill(NAV, theme['track'], 12))
-    put('segment', pill(SEGMENT, theme['ghost'][1], 10, 110))
+    put('nav-on', bevel(NAV, SELECTED, theme))
+    put('nav-n', bevel(NAV, theme['nav'], theme))
+    put('nav-h', bevel(NAV, theme['nav'], theme, 'h', gold=True))
+    put('track', flat(TRACK, theme['track'], scaled(mask(TRACK, (0, 0) + TRACK, 8), theme['track'][3] / 255)))
+    put('segment', bevel(SEGMENT, theme['ghost'], theme, gold=True))
+    put('rule', rule(theme))
     for name in NAV_ICONS:
         put('icon-' + name, icon(name, theme['icon']))
         put('icon-%s-on' % name, icon(name, (255, 255, 255)))

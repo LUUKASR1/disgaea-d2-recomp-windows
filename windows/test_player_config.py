@@ -20,6 +20,11 @@ class PlayerConfigTests(unittest.TestCase):
         for blocked in ('D2_OUTPUT_WIDTH', 'D2_VSYNC', 'D2_CAPTURE_F8', 'D2_GAME_ISO', 'PATH'):
             self.assertFalse(any(line.startswith('env.' + blocked + '=') for line in lines), blocked)
 
+    def test_fsr_render_size_is_not_stored(self):
+        env = {'D2_UPSCALER': 'fsr1', 'D2_RENDER_WIDTH': '1920', 'D2_RENDER_HEIGHT': '1080', 'D2_OUTPUT_WIDTH': '3840'}
+        self.assertNotIn('D2_RENDER', build_player_config('e', 'c', None, env, {}))
+        self.assertIn('env.D2_RENDER_WIDTH=1920', build_player_config('e', 'c', None, dict(env, D2_UPSCALER='native'), {}))
+
     def test_written_next_to_executable_with_utf8(self):
         with tempfile.TemporaryDirectory() as folder:
             exe = Path(folder) / 'DisgaeaD2Recomp.exe'
@@ -28,6 +33,12 @@ class PlayerConfigTests(unittest.TestCase):
             text = path.read_text(encoding='utf-8')
             self.assertIn('eboot=C:/Usuário/EBOOT.elf', text)
             self.assertIn('env.PS3_HDD0_ROOT=D:/Dados é', text)
+
+    def test_a_ready_frame_does_not_wait_for_another_refresh(self):
+        # Off, a frame ready just after the 60 Hz tick slept until the next one: 33 ms instead of 17.
+        import json
+        profile = json.loads((Path(__file__).parent / 'perfil.json').read_text())
+        self.assertEqual(profile['environment']['D2_GCM_READY_WAKE'], '1')
 
 
 if __name__ == '__main__':

@@ -25,9 +25,11 @@ def build_player_config(elf, cwd, iso, env, base_env, clear=()):
              'eboot=' + str(elf), 'cwd=' + str(cwd)]
     if iso:
         lines.append('iso=' + str(iso))
+    # Without the launcher the picture is 1280x720, and FSR 1 refuses to start from a larger one.
+    skipped = SKIP_NAMES | ({'D2_RENDER_WIDTH', 'D2_RENDER_HEIGHT'} if env.get('D2_UPSCALER') == 'fsr1' else set())
     for name in sorted(env):
         value = env[name]
-        if name in SKIP_NAMES or name.startswith(SKIP_PREFIXES) or '\n' in value or '=' in name:
+        if name in skipped or name.startswith(SKIP_PREFIXES) or '\n' in value or '=' in name:
             continue
         if base_env.get(name) != value:
             lines.append('env.' + name + '=' + value)

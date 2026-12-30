@@ -1,5 +1,6 @@
-"""Bounded PS3 PKG importer for owned USA 1.40 and NPUB31321 DLC content, and the
-owned Japan BLJS10206 disc updates 1.10 + 1.20 + 1.30 (installed together).
+"""Bounded PS3 PKG importer for owned USA 1.40 and NPUB31321 DLC content, the
+owned Japan BLJS10206 disc updates 1.10 + 1.20 + 1.30 (installed together) and the
+owned NPUB31321 digital game (--game-folder: laid out like the extracted disc).
 
 Streams AES-CTR retail or SHA-1 debug packages. Validates paths and supported
 metadata before writing; commits each package as a new directory. No firmware,
@@ -18,6 +19,9 @@ from Crypto.Util.strxor import strxor
 from prepare_owned_self import SELF_SHA, SELF_SHA_JP
 
 JP_UPDATES = ('01.10', '01.20', '01.30')   # incremental; 1.30 carries the supported EBOOT
+
+FILE_KINDS = (1, 2, 3, 5, 6, 9)            # NPDRM executable, EDAT, regular, two unnamed ones, SDAT
+GAME_FILES = ('usrdir/eboot.bin', 'usrdir/data/start.dat', 'usrdir/data/anm_hi.dat')   # only the full game has them all
 
 PKG_KEY = bytes.fromhex('2e7b71d7c9c9a14ea3221f188828b8f8')
 
@@ -80,9 +84,9 @@ class Package:
                 if folded in names: raise ValueError('Duplicate PKG path')
                 names.add(folded)
                 kind = flags & 255
-                if flags & 0x10000000 or kind not in (1, 2, 3, 4): raise ValueError('Unsupported PKG entry type')
+                if flags & 0x10000000 or kind not in (*FILE_KINDS, 4): raise ValueError('Unsupported PKG entry type')
                 if kind == 4 and size: raise ValueError('Nonempty directory entry')
-                if off > self.size or size > self.size-off or size > 2*1024**3: raise ValueError('Bad PKG file range')
+                if off > self.size or size > self.size-off: raise ValueError('Bad PKG file range')
                 self.entries.append((name, off, size, kind))
             files = {name: (off, size) for name, off, size, kind in self.entries if kind != 4}
             # Reject file/directory collisions before creating a staging tree.
@@ -91,13 +95,15 @@ class Package:
                 parts = name.split('/')
                 if any('/'.join(parts[:i]).casefold() in file_names for i in range(1, len(parts))):
                     raise ValueError('PKG file shadows a directory')
-            if sum(size for name, off, size, kind in self.entries) > 8*1024**3: raise ValueError('PKG extraction quota exceeded')
+            if sum(size for name, off, size, kind in self.entries) > max(8*1024**3, self.size): raise ValueError('PKG extraction quota exceeded')
             if 'PARAM.SFO' in files:
                 off, size = files['PARAM.SFO']
                 if size > 1024*1024: raise ValueError('SFO exceeds limit')
                 fields = sfo_fields(self.read(off, size))
                 if fields.get('TITLE_ID') != self.title: raise ValueError('PKG/SFO title mismatch')
             elif self.title in ('BLUS31313', 'BLJS10206'): raise ValueError('Update PARAM.SFO absent')
+            folded = {name.casefold(): place for name, place in files.items()}
+            self.kind = 'dlc' if self.title == 'NPUB31321' else 'update'
             self.app_ver = fields.get('APP_VER') if 'PARAM.SFO' in files else None
             if self.title == 'BLUS31313':
                 if fields.get('APP_VER') != '01.40' or 'USRDIR/Data/START_7.dat' not in files:
@@ -111,6 +117,11 @@ class Package:
                     off, size = files.get('USRDIR/EBOOT.BIN', (0, 0))
                     if size > 16*1024*1024 or hashlib.sha256(self.read(off, size)).hexdigest() != SELF_SHA_JP:
                         raise ValueError('EBOOT da atualização não corresponde à versão suportada')
+            elif all(name in folded for name in GAME_FILES):
+                if 'PARAM.SFO' not in files: raise ValueError('PARAM.SFO do jogo ausente no PKG')
+                if self.read(folded['usrdir/data/start.dat'][0], 4) == b'NPD\0':
+                    raise ValueError('Os dados deste PKG estão presos a uma licença da PSN e não podem ser usados.')
+                self.kind = 'game'
             elif not any(re.fullmatch(r'USRDIR/Data/flag/flag\d{8}\.edat', n) and size for n, (off, size) in files.items()):
                 raise ValueError('Pacote não contém os flags DLC NPUB31321 esperados')
         except BaseException:
@@ -162,6 +173,59 @@ def intact(target, receipt):
     return saved if saved.get('files') == snapshot else None
 
 
+class Meter:
+    """Prints one line for each percent of a large copy; the launcher's bar reads it (windows/stage_progress.py)."""
+    def __init__(self, *packages):
+        self.total = sum(size for package in packages for name, offset, size, kind in package.entries)
+        self.done, self.shown = 0, -1
+
+    def add(self, count):
+        self.done += count
+        if self.total > 16*1024*1024 and self.done*100//self.total != self.shown:
+            self.shown = self.done*100//self.total
+            print(f'progresso={self.done}/{self.total} MB', flush=True)
+
+
+def extract(package, folder):
+    meter = Meter(package)
+    for name, offset, size, kind in package.entries:
+        out = folder.joinpath(*name.split('/'))
+        if kind == 4: out.mkdir(parents=True, exist_ok=True); continue
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with out.open('xb') as f:
+            for position in range(0, size, 1024*1024):
+                data = package.read(offset+position, min(1024*1024, size-position))
+                f.write(data)
+                meter.add(len(data))
+
+
+def extract_game(source, folder):
+    """Lay the digital game out as folder/<package id>/PS3_GAME and return that folder; a complete one is reused.
+    Its executable stays encrypted and unused: the game runs with the one of the 1.40 disc update."""
+    package = Package(source)
+    try:
+        if package.kind != 'game': raise ValueError('Este PKG não é o jogo completo.')
+        root = Path(folder); target = root / package.qa.hex()
+        def whole(name, size):
+            path = target.joinpath('PS3_GAME', *name.split('/'))
+            return path.is_file() and path.stat().st_size == size
+        if target.exists():
+            if all(kind == 4 or whole(name, size) for name, offset, size, kind in package.entries): return target
+            print('Previous folder kept as ' + set_aside(target).name)
+        root.mkdir(parents=True, exist_ok=True)
+        if shutil.disk_usage(root).free < package.size + 512*1024**2:
+            raise ValueError('Falta espaço no disco para extrair o jogo do PKG.')
+        staging = Path(tempfile.mkdtemp(prefix='.pkg-pending-', dir=root))
+        try:
+            extract(package, staging / 'PS3_GAME')
+            staging.rename(target)
+        finally:
+            if staging.exists(): shutil.rmtree(staging)
+        print('Independent game PKG extraction PASS: ' + package.title + ', files=' + str(len(package.entries)))
+        return target
+    finally: package.close()
+
+
 def install(source, hdd, replace=False):
     """Install one package. DLC comes in one or in several packages for the same title: each one is added to the
     folder this tool installed before. Any other existing content is preserved: refused, or with replace=True moved
@@ -170,6 +234,7 @@ def install(source, hdd, replace=False):
     try:
         if package.title == 'BLJS10206':
             raise ValueError('As atualizações japonesas são incrementais: informe 1.10, 1.20 e 1.30 juntas (--pkg três vezes).')
+        if package.kind == 'game': raise ValueError('Este PKG é o jogo completo, não uma atualização ou DLC.')
         root = Path(hdd) / 'game'; root.mkdir(parents=True, exist_ok=True)
         target = root / package.title; digest = file_hash(source)
         receipt = Path(hdd) / 'package-receipts' / (package.title + '.json')
@@ -185,13 +250,7 @@ def install(source, hdd, replace=False):
                 print('Previous folder kept as ' + set_aside(target).name); saved, packages = None, []
         staging = Path(tempfile.mkdtemp(prefix='.pkg-pending-', dir=root))
         try:
-            for name, offset, size, kind in package.entries:
-                out = staging.joinpath(*name.split('/'))
-                if kind == 4: out.mkdir(parents=True, exist_ok=True); continue
-                out.parent.mkdir(parents=True, exist_ok=True)
-                with out.open('xb') as f:
-                    for position in range(0, size, 1024*1024):
-                        f.write(package.read(offset+position, min(1024*1024, size-position)))
+            extract(package, staging)
             files = {p.relative_to(staging).as_posix(): file_hash(p) for p in staging.rglob('*') if p.is_file()}
             if saved:   # another DLC of the same title: its files join the ones already there
                 for name in files:
@@ -259,6 +318,7 @@ def install_jp(sources, hdd):
         if not installed(target, receipts / 'BLJS10206.json', record):
             staging = Path(tempfile.mkdtemp(prefix='.pkg-pending-', dir=root))
             try:
+                meter = Meter(*packages)
                 for version in JP_UPDATES:                      # later updates replace earlier files
                     package = by_version[version][0]
                     for name, offset, size, kind in package.entries:
@@ -268,7 +328,9 @@ def install_jp(sources, hdd):
                         out.unlink(missing_ok=True)
                         with out.open('xb') as f:
                             for position in range(0, size, 1024*1024):
-                                f.write(package.read(offset+position, min(1024*1024, size-position)))
+                                data = package.read(offset+position, min(1024*1024, size-position))
+                                f.write(data)
+                                meter.add(len(data))
                 files = commit(staging, target, receipts / 'BLJS10206.json', record)
                 print('Independent PKG import PASS: BLJS10206 1.10+1.20+1.30, files=' + str(len(files)))
             finally:
@@ -292,7 +354,13 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--pkg', required=True, type=Path, action='append',
                         help='Package to import; repeat for the three Japanese updates (1.10, 1.20, 1.30).')
-    parser.add_argument('--hdd', required=True, type=Path)
+    place = parser.add_mutually_exclusive_group(required=True)
+    place.add_argument('--hdd', type=Path)
+    place.add_argument('--game-folder', type=Path, help='Extract the full game here instead of installing a package.')
+    parser.add_argument('--result', type=Path, help='With --game-folder: file that receives the resulting folder.')
     args = parser.parse_args()
-    if len(args.pkg) == 1: install(args.pkg[0], args.hdd)
+    if args.game_folder:
+        game = extract_game(args.pkg[0], args.game_folder)
+        if args.result: args.result.write_text(str(game), encoding='utf-8')
+    elif len(args.pkg) == 1: install(args.pkg[0], args.hdd)
     else: install_jp(args.pkg, args.hdd)

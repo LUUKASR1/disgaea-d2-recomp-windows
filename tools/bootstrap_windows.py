@@ -20,7 +20,7 @@ def bootstrap(destination):
         raise RuntimeError('Windows SDK patch checksum mismatch.')
     if destination.exists():
         raise RuntimeError('SDK destination already exists; choose a new directory. Nothing was overwritten.')
-    run('git', 'clone', '-c', 'core.autocrlf=false', '--no-checkout', lock['repository'], destination)
+    run('git', 'clone', '--progress', '-c', 'core.autocrlf=false', '--no-checkout', lock['repository'], destination)
     run('git', '-C', destination, 'checkout', '--detach', lock['base'])
     run('git', '-C', destination, 'apply', '--check', '--index', patch)
     run('git', '-C', destination, 'apply', '--index', patch)

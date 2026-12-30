@@ -15,10 +15,10 @@ import unittest
 from launcher_i18n import LANGUAGES, SOURCE_LANGUAGE, Localizer
 
 HERE = Path(__file__).resolve().parent
-SOURCES = ('launcher.py', 'launcher_gui.py')
+SOURCES = ('launcher.py', 'launcher_gui.py', 'stage_progress.py', 'display_settings.py', 'portable_tools.py', 'glass_picker.py')
 UI_CALLS = {'label', 'button', 'small', 'side_label', 'notify', 'RuntimeError', 'ValueError', 'showinfo', 'showerror',
-            'showwarning', 'askyesno', 'askokcancel', 'set', 'title', 'TextVariable'}
-UI_KEYWORDS = {'text', 'value', 'title', 'message'}
+            'showwarning', 'askyesno', 'askyesnocancel', 'askokcancel', 'set', 'title', 'TextVariable'}
+UI_KEYWORDS = {'text', 'value', 'title', 'message', 'label'}   # label: a step, shown as 'Executando: {operation}'
 # Names, technical values and developer-only self-test messages: the same in every language.
 LANGUAGE_NEUTRAL = {
     'DISGAEA D2', 'Disgaea D2', 'WIN PORT', 'Idioma / Language', 'DirectX 12', 'Vulkan (experimental)', 'vulkan', 'native',
@@ -35,13 +35,18 @@ def literal_strings(value):
         value = value.func.value
     if isinstance(value, ast.IfExp):
         return literal_strings(value.body) + literal_strings(value.orelse)
+    if isinstance(value, ast.JoinedStr):
+        return [''.join(part.value if isinstance(part, ast.Constant) else '{x}' for part in value.values)]
     if isinstance(value, ast.Constant) and isinstance(value.value, str):
         return [value.value]
     return []
 
 
 def ui_strings(path):
-    tree = ast.parse(path.read_text(encoding='utf-8'))
+    return ui_strings_in(ast.parse(path.read_text(encoding='utf-8')), path.name)
+
+
+def ui_strings_in(tree, filename):
     found = {}
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
@@ -52,7 +57,7 @@ def ui_strings(path):
         for value in values:
             for text in literal_strings(value):
                 if re.search(r'[A-Za-zÀ-ÿ]{3}', text):
-                    found.setdefault(text, f'{path.name}:{node.lineno}')
+                    found.setdefault(text, f'{filename}:{node.lineno}')
     return found
 
 
@@ -66,6 +71,21 @@ class CoverageTests(unittest.TestCase):
         self.strings = {}
         for name in SOURCES:
             self.strings.update(ui_strings(HERE / name))
+        # game_files.py returns its reasons instead of showing them: every sentence in it reaches the player.
+        source = (HERE / 'game_files.py').read_text(encoding='utf-8')
+        documentation = {ast.get_docstring(node, clean=False) for node in ast.walk(ast.parse(source))
+                         if isinstance(node, (ast.Module, ast.FunctionDef, ast.ClassDef))}
+        for node in ast.walk(ast.parse(source)):
+            if (isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value not in documentation and
+                    re.match(r'[A-ZÀ-Ý]\S* .* ', node.value)):
+                self.strings.setdefault(node.value, f'game_files.py:{node.lineno}')
+
+        # Reasons for refusing a PKG: the Portuguese ones are for the player, the others are technical details.
+        source = (HERE.parent / 'tools/import_owned_pkg.py').read_text(encoding='utf-8')
+        package = next(node for node in ast.parse(source).body if isinstance(node, ast.ClassDef) and node.name == 'Package')
+        for text, where in ui_strings_in(package, 'import_owned_pkg.py').items():
+            if re.search(r'[À-ÿ]|ausente', text):
+                self.strings.setdefault(text, where)
 
     def test_sources_are_scanned(self):
         self.assertGreater(len(self.strings), 150)

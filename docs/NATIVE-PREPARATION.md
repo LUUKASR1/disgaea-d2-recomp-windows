@@ -27,6 +27,23 @@ da etapa ISO validada; o launcher, Python e Crypto ficam dentro de um `.exe`.
 - A pasta base permanece na ISO. Somente PARAM.SFO entra no cache de metadados;
   a atualização e os DLCs são importados para `hdd0`. Saves ficam nesse perfil.
 
+## Acréscimos da Instalação rápida
+
+O texto acima descreve a prévia 0.1.13. Depois dela, o perfil passou a aceitar também:
+
+- a pasta extraída do jogo e o PKG do jogo digital NPUB31321 (somente os dados; o executável continua sendo o da
+  atualização 1.40 do disco);
+- uma ISO criptografada, com a chave que o jogador extraiu do próprio disco. `windows/game_files.py` lê a tabela de
+  regiões do primeiro setor e aplica AES-128-CBC por setor (IV = número do setor), numa cópia separada. O projeto não
+  contém, gera nem procura chaves de disco;
+- o EBOOT.BIN europeu criptografado. Só nesse caso o RPCS3 oficial é baixado, para descriptografar esse arquivo; o
+  ELF precisa ter o hash suportado. O caminho americano e o japonês continuam sem RPCS3.
+
+A atualização oficial pode vir do servidor da Sony (`{TITLE_ID}-ver.xml`). O certificado desse servidor é assinado por
+uma autoridade da própria Sony (SCEI DNAS Root 05), que os PCs não conhecem; ela está fixada em `windows/game_files.py`,
+e a conexão da lista é verificada contra ela. Os pacotes vêm por HTTP comum, como no console: tamanho e SHA-1 precisam
+ser os da lista verificada, e depois valem as conferências do importador (título, versão e SHA-256 fixo do executável).
+
 ## Verificação
 
 O PKG local de referência produziu 33 arquivos idênticos, byte por byte, à

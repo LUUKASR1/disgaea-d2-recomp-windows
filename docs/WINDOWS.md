@@ -69,8 +69,8 @@ repository root. Then run:
 
 Normal mode disables detailed diagnostics, keeps the confirmed texture/font,
 palette, depth/stencil and graphics idle settings, and enables particle batch
-and constant caches. VP direct, ready-wake and vertex-context experiments are
-disabled. The launcher does not switch the compiled SIMD option.
+and constant caches. VP direct and vertex-context experiments are
+disabled; ready-wake is enabled, so a frame that is ready does not wait for another 60 Hz tick. The launcher does not switch the compiled SIMD option.
 Saves remain under the configured local HDD data path.
 
 ## Before a public release

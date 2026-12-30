@@ -22,17 +22,27 @@ App **1.0.5** (código 33). Instale por cima: o jogo, o save e o programa já mo
 
 ### Windows
 
-- **Tela cheia:** em telas que não são 16:9, o jogo não some mais da barra de tarefas.
-- **Abrir em tela cheia:** o jogo não abre mais numa janela sem bordas no meio da tela.
+- **Mesma aparência do app de Android:** barra lateral com o estado do jogo e o botão JOGAR, menus com os mesmos nomes e a arte do jogo na tela inicial inteira. A tela inicial agora mostra uma imagem só, com o que mudou em cada versão.
+- **Barra de progresso:** downloads, importação de PKG, descriptografia da ISO, conversão e compilação mostram a porcentagem e quanto falta. Quando não dá para saber o total, a barra fica em movimento.
+- **Instalação rápida:** selecione tudo de uma vez: ISO, pasta ou PKG do jogo, atualização, DLCs e, para ISO criptografada, a chave do seu disco (`.dkey`). O launcher reconhece cada arquivo e explica o que não serve.
+- **Atualização baixada pelo launcher:** a atualização oficial do jogo pode vir direto do servidor da Sony, com conferência do arquivo. O jogo e as DLCs continuam vindo da sua cópia.
+- **Tela cheia na resolução do Windows:** o jogo abre no tamanho da sua área de trabalho. F11 ou Alt+Enter troca para janela, e a escolha fica guardada.
+- **Imagem mais nítida:** o jogo era desenhado em 1280 × 720 e esticado, o que borrava as letras. O modo Automático, novo padrão, amplia com o FSR 1 até o tamanho da tela.
+- **Texturas em HD (opcional, desligadas):** em Configurações, escolha só as letras ou letras, menus e cenários. São feitas no seu PC, a partir da sua cópia. Os personagens continuam com a arte original.
+- **Menos engasgos:** o jogo jogava fora texturas que usaria no quadro seguinte e as criava de novo. Agora guarda mais e descarta a mais antiga. Um quadro que ficava pronto logo depois da virada dos 60 Hz também não espera mais a virada seguinte.
+- **Pré-carregamento:** os shaders e efeitos das partidas anteriores são preparados quando o jogo abre, fora da thread que desenha. Um efeito visto pela primeira vez ainda pode causar uma pausa curta.
+- **Vídeo de abertura desligado:** em alguns computadores ele não aparecia direito. O jogo agora vai direto para a tela inicial, também para quem já usava o launcher. Para ver o vídeo, ligue **Tocar o vídeo de abertura** nas configurações.
+- **Tela cheia fora de 16:9:** o jogo não some mais da barra de tarefas nem abre numa janela sem bordas no meio da tela.
+- **Inglês e espanhol:** as mensagens da instalação e da preparação que ainda apareciam em português foram traduzidas.
 - **Launcher em pasta comum:** ele deixou de ser um arquivo único empacotado e usa o Python oficial. No ZIP, extraia a pasta inteira.
-- No primeiro **Jogar**, o jogo é compilado de novo (alguns minutos). Os saves continuam onde estão.
+- **Uma compilação nova:** no primeiro Jogar, o jogo é compilado de novo (alguns minutos). Os saves continuam onde estão.
 
 **Sobre o antivírus:** o launcher é um programa novo e ainda sem assinatura digital, e alguns antivírus desconfiam disso. Enviamos o arquivo à Microsoft como falso positivo. Baixe só por esta página e confira o `SHA256SUMS.txt`.
 
 ## O que foi testado
 
 - **Android:** no RG477M, a instalação por cima da 1.0.4 manteve os saves, e o jogo ficou em 60 FPS no Hall por cerca de 3 minutos, sem reiniciar o aparelho. A batalha foi testada só no POCO X6 Pro, com versões de teste anteriores, e teve quedas curtas para 50 a 57 FPS. O app final muda em relação ao testado no RG477M apenas no texto das novidades. A posição do toque em telas que não são 16:9 ainda não foi conferida num aparelho. Não testamos em aparelhos com Mali-G615 MC2.
-- **Windows:** num PC com Windows 11, o jogo compilou, abriu em tela cheia e em janela, trocou com Alt+Tab e ficou perto de 60 FPS no Hall. Não testamos batalha nem som nesta versão.
+- **Windows:** num PC com Windows 11, o jogo compilou, abriu em tela cheia e em janela, trocou com Alt+Tab e ficou perto de 60 FPS no Hall. Não testamos batalha nem som nesta versão. Num segundo teste curto, de cerca de 4 minutos, o jogo abriu em tela cheia a 2560 × 1440 e ainda tinha engasgos pequenos. A correção para eles, a dos 60 Hz, veio depois e só passou por testes automáticos: ainda não foi medida no jogo. O FSR 1 automático, as texturas em HD e a instalação rápida também só passaram por testes automáticos, sem os arquivos do jogo.
 
 # Disgaea D2 Recomp 1.0.73 — Windows and Android
 
@@ -58,14 +68,24 @@ App **1.0.5** (code 33). Install it over the old one: your game, your save and t
 
 ### Windows
 
-- **Full screen:** on displays that are not 16:9, the game no longer leaves the taskbar.
-- **Starting in full screen:** the game no longer opens as a borderless window in the middle of the screen.
+- **Same look as the Android app:** side bar with the state of the game and the PLAY button, menus with the same names, and the game's art over the whole home page. The home page now shows a single picture, with what changed in each version.
+- **Progress bar:** downloads, PKG import, ISO decryption, conversion and compilation show the percentage and how much is left. When the total cannot be known, the bar keeps moving.
+- **Quick install:** select everything at once: ISO, folder or PKG of the game, update, DLC and, for an encrypted ISO, the key of your disc (`.dkey`). The launcher recognizes each file and explains what cannot be used.
+- **Update downloaded by the launcher:** the game's official update can come straight from Sony's server, and the file is checked. The game and the DLC still come from your own copy.
+- **Full screen at the Windows resolution:** the game opens at the size of your desktop. F11 or Alt+Enter switches to a window, and the choice is remembered.
+- **Sharper picture:** the game was drawn at 1280 × 720 and stretched, which blurred the letters. The Automatic mode, the new default, enlarges with FSR 1 up to the size of the screen.
+- **HD textures (optional, off):** in Settings, choose only the letters, or letters, menus and scenery. They are made on your PC from your own copy. The characters keep the original art.
+- **Less stutter:** the game threw away textures it needed in the next frame and created them again. It now keeps more of them and drops the oldest. A frame that was ready just after the 60 Hz tick also no longer waits for the next one.
+- **Preloading:** the shaders and effects of earlier sessions are prepared when the game opens, away from the thread that draws. An effect seen for the first time can still cause a short pause.
+- **Opening movie off:** on some computers it did not show properly. The game now goes straight to the title screen, also for those who already used the launcher. To see the movie, turn on **Play the opening movie** in the settings.
+- **Full screen on displays that are not 16:9:** the game no longer leaves the taskbar or opens as a borderless window in the middle of the screen.
+- **English and Spanish:** installation and preparation messages that still appeared in Portuguese were translated.
 - **Launcher as a plain folder:** it is no longer a single packed file, and it uses the official Python. With the ZIP, extract the whole folder.
-- On the first **Play**, the game is built again (a few minutes). Your saves stay where they are.
+- **One new build:** on the first Play, the game is built again (a few minutes). Your saves stay where they are.
 
 **About antivirus programs:** the launcher is a new program without a digital signature yet, and some antivirus engines distrust that. We reported the file to Microsoft as a false positive. Download it only from this page and check `SHA256SUMS.txt`.
 
 ## What was tested
 
 - **Android:** on the RG477M, installing over 1.0.4 kept the saves, and the game held 60 FPS in the hall for about 3 minutes without restarting the device. Battle was tested only on the POCO X6 Pro, with earlier test builds, and had short drops to 50 to 57 FPS. The final app differs from the one tested on the RG477M only in the news text. The touch position on displays that are not 16:9 has not been checked on a device yet. Not tested on devices with a Mali-G615 MC2.
-- **Windows:** on a Windows 11 PC, the game compiled, opened in full screen and in a window, switched with Alt+Tab and stayed near 60 FPS in the hall. Battle and sound were not tested in this version.
+- **Windows:** on a Windows 11 PC, the game compiled, opened in full screen and in a window, switched with Alt+Tab and stayed near 60 FPS in the hall. Battle and sound were not tested in this version. In a second, short test of about 4 minutes, the game opened in full screen at 2560 × 1440 and still had small stutters. The fix for them, the 60 Hz one, came later and has only passed automated tests: it has not been measured in the game yet. Automatic FSR 1, HD textures and quick install have also only passed automated tests, without the game's files.

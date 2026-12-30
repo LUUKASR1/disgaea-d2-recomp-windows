@@ -35,6 +35,14 @@ def run(command, cwd=None, env=None):
     subprocess.run(list(map(str, command)), cwd=cwd, env=env, check=True, stdout=sys.stdout, stderr=sys.stderr)
 
 
+def report(done, total, shown):
+    """One line for each percent; the launcher's bar reads it (windows/stage_progress.py)."""
+    percent = done * 100 // total if total else shown
+    if percent != shown:
+        print(f'progresso={done}/{total} MB', flush=True)
+    return percent
+
+
 def sha1_of(path):
     digest = hashlib.sha1()
     with open(path, 'rb') as handle:
@@ -60,7 +68,11 @@ def extract_ndk(archive, destination):
                 raise SystemExit('Caminho inseguro no NDK: ' + name)
             if not name.startswith(NDK_FOLDER + '/sources/third_party/'):
                 wanted.append(entry)
-        package.extractall(long_path(destination), wanted)
+        total, done, shown = sum(entry.file_size for entry in wanted), 0, -1
+        for entry in wanted:
+            package.extract(entry, long_path(destination))
+            done += entry.file_size
+            shown = report(done, total, shown)
 
 
 def ensure_ndk(work, given):
@@ -82,7 +94,11 @@ def ensure_ndk(work, given):
         print('Baixando o Android NDK r28c (cerca de 750 MB, somente uma vez)...', flush=True)
         part = archive.with_suffix('.part')
         with urllib.request.urlopen(url, timeout=120) as response, part.open('wb') as out:
-            shutil.copyfileobj(response, out, 1 << 20)
+            total, done, shown = int(response.headers.get('Content-Length') or 0), 0, -1
+            while data := response.read(1 << 20):
+                out.write(data)
+                done += len(data)
+                shown = report(done, total, shown)
         if sha1_of(part) != sha1:
             part.unlink(missing_ok=True)
             raise SystemExit('O NDK baixado falhou na verificacao SHA-1.')

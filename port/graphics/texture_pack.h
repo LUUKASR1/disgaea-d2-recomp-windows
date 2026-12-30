@@ -12,6 +12,11 @@
 #pragma once
 #include <windows.h>
 #include <atomic>
+#include <condition_variable>
+#include <deque>
+#include <functional>
+#include <memory>
+#include <thread>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -143,6 +148,34 @@ inline void decode_block(const uint8_t *b, int kind, uint8_t out[16][4]) {
   }
 }
 
+// Disk and PNG work away from the thread that draws. Never destroyed: the thread may outlive main.
+struct Worker {
+  std::mutex lock;
+  std::condition_variable wake;
+  std::deque<std::function<void()>> jobs;
+  int threads = 0;
+  void add(std::function<void()> job, int most) {
+    std::lock_guard<std::mutex> hold(lock);
+    jobs.push_back(std::move(job));
+    if (threads < most) {
+      ++threads;
+      std::thread([this] {
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+        std::unique_lock<std::mutex> hold(lock);
+        for (;;) {
+          wake.wait(hold, [this] { return !jobs.empty(); });
+          auto job = std::move(jobs.front());
+          jobs.pop_front();
+          hold.unlock();
+          job();
+          hold.lock();
+        }
+      }).detach();
+    }
+    wake.notify_one();
+  }
+};
+
 // Converts a decoded texture (rows of `pitch` bytes) to RGBA8. Returns false for formats that cannot be shown.
 inline bool to_rgba(int kind, const uint8_t *data, uint32_t w, uint32_t h, uint32_t pitch, std::vector<uint8_t> &rgba) {
   rgba.assign(size_t(w) * h * 4, 255);
@@ -189,28 +222,48 @@ inline void dump(const uint8_t *source, uint32_t source_bytes, uint32_t w, uint3
   static std::mutex lock;
   static std::unordered_set<uint64_t> seen;
   static unsigned written = 0;
+  static size_t waiting = 0;
+  static Worker *worker = new Worker;
+  // A film or an animated surface changes the same place many times a second: those pictures are not textures to improve.
+  struct Changes { unsigned long long last = 0; unsigned count = 0; };
+  static std::unordered_map<const uint8_t *, Changes> changes;
+  const uint32_t rows = kind >= BC1 && kind <= BC3 ? (h + 3) / 4 : h;
+  const size_t bytes = size_t(pitch) * rows;
   const uint64_t hash = hash_bytes(source, source_bytes, w, h, format);
   {
     std::lock_guard<std::mutex> g(lock);
-    if (!seen.insert(hash).second || written >= 30000) return;
+    if (written >= 30000 || seen.count(hash)) return;
+    Changes &c = changes[source];
+    const unsigned long long now = GetTickCount64();
+    if (now - c.last > 1000) c.count = 0;
+    c.last = now;
+    if (++c.count > 4) return;
+    if (waiting + bytes > (256u << 20)) return; // too much at once: saved the next time the game uploads it
+    seen.insert(hash);
+    waiting += bytes;
   }
-  const std::string base = pack_dir();
-  if (base.empty()) return;
-  const std::string dir = base + "\\dump";
-  make_dirs(dir);
-  char name[96];
-  std::snprintf(name, sizeof name, "\\%016llx_%ux%u_f%02X.png", static_cast<unsigned long long>(hash), w, h, format & 0xFFu);
-  const std::string path = dir + name;
-  if (std::FILE *probe = std::fopen(path.c_str(), "rb")) {
-    std::fclose(probe);
-    return;
-  }
-  std::vector<uint8_t> rgba;
-  if (!to_rgba(kind, static_cast<const uint8_t *>(decoded), w, h, pitch, rgba)) return;
-  if (stbi_write_png(path.c_str(), int(w), int(h), 4, rgba.data(), int(w) * 4)) {
-    std::lock_guard<std::mutex> g(lock);
-    if (++written == 1) std::fprintf(stderr, "[textures] saving textures to %s\n", dir.c_str());
-  }
+  auto copy = std::make_shared<std::vector<uint8_t>>(static_cast<const uint8_t *>(decoded), static_cast<const uint8_t *>(decoded) + bytes);
+  worker->add([=] {
+    struct Done { size_t n; ~Done() { std::lock_guard<std::mutex> g(lock); waiting -= n; } } done{bytes};
+    const std::string base = pack_dir();
+    if (base.empty()) return;
+    const std::string dir = base + "\\dump";
+    make_dirs(dir);
+    char name[96];
+    std::snprintf(name, sizeof name, "\\%016llx_%ux%u_f%02X.png", static_cast<unsigned long long>(hash), w, h, format & 0xFFu);
+    const std::string path = dir + name, temporary = path + ".tmp";
+    if (std::FILE *probe = std::fopen(path.c_str(), "rb")) {
+      std::fclose(probe);
+      return;
+    }
+    std::vector<uint8_t> rgba;
+    if (!to_rgba(kind, copy->data(), w, h, pitch, rgba)) return;
+    if (stbi_write_png(temporary.c_str(), int(w), int(h), 4, rgba.data(), int(w) * 4) &&
+        MoveFileExA(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+      std::lock_guard<std::mutex> g(lock);
+      if (++written == 1) std::fprintf(stderr, "[textures] saving textures to %s\n", dir.c_str());
+    }
+  }, 1);
 }
 
 // ---- replacement ------------------------------------------------------------------------------------------------
@@ -265,6 +318,52 @@ inline uint8_t *replacement(const uint8_t *source, uint32_t source_bytes, uint32
   *ow = uint32_t(x);
   *oh = uint32_t(y);
   return px; // stbi allocates with malloc
+}
+
+// The same without holding the frame: another thread reads the file and *pending asks for a new call in a later frame.
+// *hash is 0 in the first call for a texture and keeps its key afterwards.
+inline uint8_t *replacement_async(const uint8_t *source, uint32_t source_bytes, uint32_t w, uint32_t h, uint32_t format,
+                                  uint64_t *hash, uint32_t *ow, uint32_t *oh, int *pending) {
+  struct Picture { uint8_t *px = nullptr; int w = 0, h = 0; bool ready = false; };
+  static std::mutex lock;
+  static std::unordered_map<uint64_t, Picture> pictures;
+  static Worker *worker = new Worker;
+  *pending = 0;
+  if (!pack_enabled() || !source || !source_bytes) return nullptr;
+  auto &idx = pack_index();
+  if (!*hash) *hash = hash_bytes(source, source_bytes, w, h, format);
+  const uint64_t key = *hash;
+  const auto it = idx.find(key);
+  if (it == idx.end()) return nullptr;
+  std::lock_guard<std::mutex> g(lock);
+  const auto found = pictures.find(key);
+  if (found == pictures.end()) {
+    pictures.emplace(key, Picture{});
+    const std::string path = it->second;
+    worker->add([key, path] {
+      Picture p;
+      int n = 0;
+      p.px = stbi_load(path.c_str(), &p.w, &p.h, &n, 4);
+      p.ready = true;
+      std::lock_guard<std::mutex> g(lock);
+      pictures[key] = p;
+    }, 2);
+    *pending = 1;
+    return nullptr;
+  }
+  if (!found->second.ready) {
+    *pending = 1;
+    return nullptr;
+  }
+  const Picture p = found->second;
+  pictures.erase(found); // the caller owns the pixels
+  if (!p.px || p.w <= 0 || p.h <= 0 || p.w > 16384 || p.h > 16384) {
+    std::free(p.px);
+    return nullptr;
+  }
+  *ow = uint32_t(p.w);
+  *oh = uint32_t(p.h);
+  return p.px;
 }
 
 } // namespace d2tex

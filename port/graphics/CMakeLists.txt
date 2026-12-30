@@ -92,6 +92,11 @@ if(BUILD_TESTING)
     target_compile_definitions(d2_graphics_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
     add_test(NAME graphics_gpu COMMAND d2_graphics_tests)
     set_tests_properties(graphics_gpu PROPERTIES TIMEOUT 120 ENVIRONMENT "D2_PAUSE_UNFOCUSED=0")
+    add_executable(d2_loading_tests tests/loading_tests.cpp)
+    target_link_libraries(d2_loading_tests PRIVATE d2_graphics)
+    target_compile_definitions(d2_loading_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+    add_test(NAME shaders_and_textures_ahead COMMAND d2_loading_tests)
+    set_tests_properties(shaders_and_textures_ahead PROPERTIES TIMEOUT 120)
     add_executable(d2_capture_tests tests/capture_tests.cpp)
     target_link_libraries(d2_capture_tests PRIVATE d2_graphics)
     target_compile_definitions(d2_capture_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
@@ -117,6 +122,18 @@ if(D2_GRAPHICS_SDK_DIR)
     set(gcm_adapted "${CMAKE_CURRENT_BINARY_DIR}/cellGcmSys.c")
     execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/adapt_pacing.py"
         "${D2_GRAPHICS_SDK_DIR}/libs/video/cellGcmSys.c" "${gcm_adapted}" COMMAND_ERROR_IS_FATAL ANY)
+    if(BUILD_TESTING)
+        # The real wait of the frame loop: a frame that is ready must not sleep until the next 60 Hz tick.
+        execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_ready_wait.py"
+            "${gcm_adapted}" "${CMAKE_CURRENT_BINARY_DIR}/ready_wait_function.inc" COMMAND_ERROR_IS_FATAL ANY)
+        add_executable(d2_ready_wait_tests tests/ready_wait_tests.c)
+        target_include_directories(d2_ready_wait_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+            "${CMAKE_CURRENT_BINARY_DIR}" "${D2_GRAPHICS_SDK_DIR}/libs/video")
+        add_test(NAME ready_wait_enabled COMMAND d2_ready_wait_tests)
+        set_tests_properties(ready_wait_enabled PROPERTIES ENVIRONMENT "D2_GCM_READY_WAKE=1")
+        add_test(NAME ready_wait_disabled COMMAND d2_ready_wait_tests)
+        set_tests_properties(ready_wait_disabled PROPERTIES ENVIRONMENT "D2_GCM_READY_WAKE=0")
+    endif()
     add_library(d2_graphics_sdk_check OBJECT "${adapted}" "${gcm_adapted}")
     target_include_directories(d2_graphics_sdk_check PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
         "${D2_GRAPHICS_SDK_DIR}/include" "${D2_GRAPHICS_SDK_DIR}/libs/video"

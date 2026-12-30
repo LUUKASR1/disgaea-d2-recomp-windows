@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Make docs/launcher (pictures and slides.json) for the launcher's home page from docs/launcher/slides.source.json.
+"""Make docs/launcher (pictures and slides.json) for the home page of older launchers from docs/launcher/slides.source.json.
 
-The launcher downloads these from the eu-preview branch at run time, so new slides need no new launcher.
+Launchers up to 1.0.72 download these from the eu-preview branch at run time; later ones show their own release note instead.
 Needs Pillow. Sources are this project's own published screenshots."""
 import hashlib
 import json

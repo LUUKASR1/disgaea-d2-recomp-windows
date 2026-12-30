@@ -1,3 +1,27 @@
+# Próxima versão — Instalação rápida e a mesma aparência do Android
+
+- Aparência do app de Android no launcher: barra lateral com logo, estado e o botão JOGAR / INSTALAR JOGO; menus com os mesmos nomes e ordem; cartões de obsidiana com borda prateada e losangos dourados; botões chanfrados; arte do jogo na tela inicial inteira. Cores e formas vêm de MainActivity.java (gothicCard, chunkyLayers, paneTitle) e ficam em tools/make_glass_art.py e windows/glass_ui.py. O tema claro continua, com as mesmas formas. O seletor de ISO usa as mesmas cores.
+- Página Saves nova; o resumo de vídeo foi para Configurações. Os atalhos da tela inicial antiga estão nos menus.
+- windows/art_scale.py: escala suave da arte só com a biblioteca padrão (o Tk repete ou descarta pontos inteiros).
+- Faixa de troféus da tela inicial: percent() era chamada com os argumentos errados e a exceção era ignorada; mostrava sempre 0/74 e nenhum ícone.
+- windows/game_files.py: reconhece pelo conteúdo o jogo (ISO, pasta, PKG digital NPUB31321), a atualização, as DLCs, a chave do disco e o executável. O botão Instalação rápida (e o primeiro Jogar) recebe tudo de uma vez e lista os arquivos que não servem, com o motivo.
+- ISO criptografada: com a chave do disco do próprio jogador (.dkey, 32 dígitos hexadecimais, ou .key, 16 bytes), o launcher grava uma cópia descriptografada em iso-descriptografada/. O original só é lido, a chave não vai para o log e nenhuma chave acompanha o launcher. A cópia que nenhum perfil usa entra em "Liberar espaço".
+- Atualização oficial (USA 1.40; Japão 1.10, 1.20 e 1.30): pode ser baixada do servidor da Sony. A lista vem por conexão verificada com o certificado da própria Sony (SCEI DNAS Root 05, fixado no código). O SHA-1 anunciado é conferido, e o importador ainda confere título, versão e o SHA-256 do executável. O jogo e as DLCs não são baixados: são sempre do jogador.
+- Versão europeia: não pede mais o EBOOT.elf. O EBOOT.BIN sai da pasta ou da ISO e é descriptografado pelo RPCS3 oficial, baixado só nesse caso; o resultado precisa ter o hash da versão suportada.
+- PKG do jogo digital (NPUB31321), experimental: os dados são extraídos em jogo-pkg/ no formato do disco, e o executável usado é o da atualização 1.40 do disco. Dados presos a uma licença da PSN são recusados.
+- Pasta do jogo: aceita também USRDIR e uma pasta com um único jogo dentro; se só houver uma ISO, o aviso diz isso. A pasta escolhida vai para o preparacao.log, e uma pasta errada é pedida de novo em vez de repetir o erro.
+- O perfil oficial aceita a pasta extraída do jogo americano, não só a ISO.
+- Barra de progresso: windows/stage_progress.py lê o que as ferramentas já escrevem no log (ninja, git, conversão) e Backend.progress leva os números à barra (glass_ui.ProgressTrack), com o degradê do app de Android.
+- Início: uma imagem só (a arte do título da cópia do jogador) e a parte Windows das notas da versão (update_checker.news_items). windows/home_slides.py saiu; docs/launcher continua porque os launchers até a 1.0.72 ainda leem de lá.
+- windows/display_settings.py: padrão em tela cheia e predefinição 'auto' (interna = tela ÷ 1,5, entre 1280x720 e 1920x1080, com FSR 1). Quem nunca mudou os padrões antigos passa para os novos; escolhas próprias ficam. O launcher só escreve fullscreen= no settings.ini quando a escolha dele muda.
+- windows/hd_textures.py: letras em 2x a partir do font.lzs dos START*.dat (e da tradução), com nome = hash que o jogo já usa; as outras texturas são salvas pelo jogo (D2_TEXTURE_DUMP) e ampliadas ao fechar com o Real-ESRGAN oficial, baixado e conferido por SHA-256 só nessa opção. Texturas de paleta (personagens) não são trocadas.
+- port/graphics: 256 espaços de textura com descarte da menos usada (eram 96, com a primeira livre do quadro), 512 shaders de vértice e 2048 pipelines, como no SDK v0.20. O espaço 31 em diante escrevia a referência por cima da de outro desenho: faixa própria no heap.
+- port/graphics/graphics.cpp: cache de shaders lido por uma thread na abertura e gravado por outra; arquivos lib- guardam a descrição inteira do pipeline, e uma thread os recria antes de o jogo pedir. Teste: port/graphics/tests/loading_tests.cpp, com três processos seguidos.
+- port/graphics/texture_pack.h: PNG lido e salvo fora da thread que desenha; no máximo 16 MB de trocas por quadro.
+- Inglês e espanhol: nomes das etapas de preparação, motivos de recusa de um PKG e o aviso de troféus movidos apareciam em português. test_i18n_coverage.py agora confere também esses textos.
+- Vídeo de abertura desligado por padrão (intro_movie, configurações versão 3), inclusive para quem já tinha configurações salvas, uma vez só.
+- Ritmo dos quadros: D2_GCM_READY_WAKE=1 no perfil. Quando a FIFO termina depois da virada dos 60 Hz, o quadro já pode ser apresentado, mas ninguém sinaliza o laço, que dormia até a virada seguinte (33 ms em vez de 17). No registro de um PC com RTX 5070, 217 de 243 engasgos duraram dois quadros. O teste da função real de espera (ready_wait_tests) voltou da branch feature/native-graphics para o CI. Falta medir no jogo.
+
 # 1.0.73 — Pacote sem PyInstaller, tela cheia na barra de tarefas
 
 - tools/package_folder.py e windows/host: o launcher é uma pasta comum. DisgaeaD2Launcher.exe é o WinMain.c do pythonw.exe mais o caminho de _internal/start.py; python312.dll e os .pyd são os arquivos assinados do python.org; a biblioteca padrão, os pacotes e os scripts ficam em _internal. O executável feito pelo PyInstaller, sozinho, levava 10 de 70 no VirusTotal (1.0.68).

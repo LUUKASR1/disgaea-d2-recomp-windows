@@ -1,4 +1,4 @@
-"""Generate the project's own artwork (no game art): launcher logos, icon and home slides, Android home images.
+"""Generate the project's own artwork (no game art): launcher logos, icon and home picture, Android home images.
 
     python tools/make_original_art.py
 
@@ -173,7 +173,7 @@ def night_scene(w, h, seed, top, bottom, moon=True):
 
 
 def glass_panel(img, box, radius):
-    """Frosted panel at the left of the home slides (where the launcher draws the logo and buttons): the scene behind it,
+    """Frosted panel at the left of the home picture (where the launcher draws the logo and buttons): the scene behind it,
     blurred and tinted with the night colour, a light band at the top and a rim that fades downwards."""
     x0, y0, x1, y1 = box
     blurred = img.crop(box).filter(ImageFilter.GaussianBlur(16))
@@ -210,26 +210,12 @@ def icon(size):
     return img.resize((size, size), Image.LANCZOS)
 
 
-SLIDES = [((60, 30, 120), (176, 54, 104)), ((24, 44, 108), (92, 70, 190)), ((92, 24, 60), (224, 90, 80)),
-          ((20, 60, 90), (60, 150, 150)), ((48, 20, 90), (130, 60, 170))]
-
-
-def home_slides():
-    for i, (top, bottom) in enumerate(SLIDES, 1):
-        scene = night_scene(760, 430, 100 + i, top, bottom)
-        slide = glass_panel(scene, (12, 12, 376, 418), 16).convert('RGBA')
-        slide.putalpha(corner_mask(slide.size, 20))   # rounded: the launcher's wallpaper shows at the corners
-        slide.save(WIN / ('hero-%d.png' % i), optimize=True)
-    # dark edge behind the logo and buttons over pictures that are only known at run time (title art, game pictures)
-    fade = [min(1.0, max(0.0, (x - 250) / 270)) for x in range(520)]
-    ramp = Image.new('L', (520, 1))
-    ramp.putdata([round(222 * (1 - t * t * (3 - 2 * t))) for t in fade])
-    panel = Image.new('RGBA', (520, 430), (11, 12, 18, 0))
-    panel.putalpha(ImageChops.multiply(ramp.resize((520, 430)), corner_mask((760, 430), 20).crop((0, 0, 520, 430))))
-    panel.save(WIN / 'glass-panel.png', optimize=True)
-    pill = Image.new('RGBA', (324, 32), (12, 8, 28, 0))
-    pill.putalpha(corner_mask((324, 32), 16).point(lambda v: v * 150 // 255))
-    pill.save(WIN / 'pill.png', optimize=True)
+def home_picture():
+    """Shown on the launcher's home page while there is no title art of the player's copy."""
+    scene = night_scene(760, 430, 101, (60, 30, 120), (176, 54, 104))
+    picture = glass_panel(scene, (12, 12, 376, 418), 16).convert('RGBA')
+    picture.putalpha(corner_mask(picture.size, 20))
+    picture.save(WIN / 'hero-1.png', optimize=True)
 
 
 def home_logo():
@@ -243,15 +229,15 @@ def home_logo():
 
 
 def sidebar_logo():
-    logo = wordmark(175, 134, 'WIN PORT', (90, 170, 255), vertical=True)
-    ramp = Image.new('L', logo.size, 255)   # the glow reaches the top edge: fade it out there
-    ramp.paste(Image.linear_gradient('L').resize((logo.width, 14)), (0, 0))
-    logo.putalpha(ImageChops.multiply(logo.getchannel('A'), ramp))
+    """The horizontal title at the size of the sidebar (needs logo-disgaea.png)."""
+    logo = Image.open(WIN / 'logo-disgaea.png').convert('RGBA')
+    logo = logo.crop(logo.getbbox())
+    logo.thumbnail((188, 84), Image.LANCZOS)
     logo.save(WIN / 'logo-sidebar.png', optimize=True)
 
 
 def main():
-    home_slides()
+    home_picture()
     home_logo()
     wordmark(480, 270, 'WIN PORT', (90, 170, 255)).save(WIN / 'logo-winport.png', optimize=True)
     sidebar_logo()

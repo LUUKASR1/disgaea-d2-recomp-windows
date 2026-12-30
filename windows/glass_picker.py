@@ -11,8 +11,9 @@ import queue
 import threading
 import time
 
-BG, PANEL, CARD = '#130e1d', '#21152c', '#2b1c38'
-TEXT, MUTED, RED, GOLD = '#fff2e6', '#b7a7c5', '#c32d55', '#ffb16a'
+# The dark colours of the launcher (glass_ui.THEMES), shared with the Android app.
+BG, PANEL, CARD = '#0a0c12', '#141824', '#11141e'
+TEXT, MUTED, RED, GOLD = '#f2f4f8', '#9ea6b5', '#c83246', '#d9a648'
 KEY = '#010203'                      # colour key: pixels of this colour are see-through (rounded corners)
 WIDTH, HEIGHT, RADIUS = 700, 620, 28
 MIN_ISO_BYTES = 500 * 1024 * 1024    # the game image is several GB; smaller files are not it
@@ -187,6 +188,12 @@ class GlassIsoPicker:
         self.empty_label = tk.Label(self.list_frame, text=t('Procurando ISOs…'), bg=self.list_frame['bg'], fg=MUTED,
                                     font=('Segoe UI', 10))
         self.empty_label.pack(expand=True)
+        from glass_ui import ProgressTrack
+        self.search_bar = tk.Canvas(self.list_frame, bg=self.list_frame['bg'], width=260, height=14, highlightthickness=0, bd=0)
+        self.search_bar.place(relx=0.5, rely=0.5, y=28, anchor='center')
+        self.search_track = ProgressTrack(self.search_bar)
+        self.search_track.place(4, 256, 7)
+        self.search_track.show()
 
         self.confirm_button = self._button(canvas, t('Usar esta ISO'), self.confirm, primary=True)
         self.cancel_button = self._button(canvas, t('Cancelar'), self.cancel, primary=False)
@@ -214,11 +221,11 @@ class GlassIsoPicker:
     # -- drawing -------------------------------------------------------------------------------------------------
     def glass(self, amount):
         """A frosted-glass tone: the panel colour lifted towards white."""
-        return mix('#241636', '#ffffff', amount)
+        return mix('#11141e', '#ffffff', amount)
 
     def _paint_background(self):
         canvas = self.canvas
-        top, bottom = '#33194f', '#0f0a18'
+        top, bottom = '#151822', '#0a0c12'
         r = RADIUS
         for row in range(HEIGHT):
             inset = 0
@@ -227,18 +234,13 @@ class GlassIsoPicker:
             elif row >= HEIGHT - r:
                 inset = r - int((r * r - (row - (HEIGHT - r) + 0.5) ** 2) ** 0.5)
             canvas.create_line(inset, row, WIDTH - inset, row, fill=mix(top, bottom, row / (HEIGHT - 1)))
-        # soft glowing orbs behind the glass
-        for cx, cy, radius, color in ((WIDTH - 90, 70, 190, RED), (70, HEIGHT - 120, 210, '#5b3bc4'), (WIDTH // 2, HEIGHT + 20, 170, GOLD)):
-            steps = 26
-            for i in range(steps):
-                f = i / (steps - 1)
-                rr = radius * (1 - f)
-                base = mix(top, bottom, min(1.0, max(0.0, cy / HEIGHT)))
-                canvas.create_oval(cx - rr, cy - rr, cx + rr, cy + rr, outline='', fill=mix(base, color, 0.38 * f * f))
-        # glass edge: bright on top, faint at the bottom
-        canvas.create_polygon(_rounded_points(2, 2, WIDTH - 3, HEIGHT - 3, RADIUS), smooth=True, fill='',
-                              outline=mix(top, '#ffffff', 0.42), width=2)
-        canvas.create_line(RADIUS + 6, 4, WIDTH - RADIUS - 6, 4, fill=mix(top, '#ffffff', 0.7))
+        # the launcher's card: silver edge, thin inner line and a gold diamond on each corner
+        for inset, color, width in ((2, '#b4bcc9', 2), (7, '#3e4554', 1)):
+            canvas.create_polygon(_rounded_points(inset, inset, WIDTH - 1 - inset, HEIGHT - 1 - inset, RADIUS - inset + 2), smooth=True, fill='',
+                                  outline=color, width=width)
+        for x in (11, WIDTH - 12):
+            for y in (11, HEIGHT - 12):
+                canvas.create_polygon(x, y - 6, x + 6, y, x, y + 6, x - 6, y, fill=GOLD, outline='')
 
     def _round_corners(self):
         """Windows 11 can also round and shadow the window itself; harmless elsewhere."""
@@ -255,7 +257,7 @@ class GlassIsoPicker:
     def _button(self, parent, text, command, primary):
         tk = self.tk
         base = RED if primary else self.glass(0.14)
-        hover = '#d94566' if primary else self.glass(0.24)
+        hover = '#e0455a' if primary else self.glass(0.24)
         button = tk.Label(parent, text=text, bg=base, fg=TEXT, font=('Segoe UI', 11, 'bold' if primary else 'normal'),
                           cursor='hand2', bd=0, padx=14, pady=8)
         button._base, button._hover, button._enabled, button._command = base, hover, True, command
@@ -267,7 +269,7 @@ class GlassIsoPicker:
     def _enable_confirm(self, enabled):
         button = self.confirm_button
         button._enabled = enabled
-        button.configure(bg=button._base if enabled else self.glass(0.06), fg=TEXT if enabled else '#7b6e8c',
+        button.configure(bg=button._base if enabled else self.glass(0.06), fg=TEXT if enabled else '#6c7484',
                          cursor='hand2' if enabled else 'arrow')
 
     # -- behaviour -----------------------------------------------------------------------------------------------
@@ -284,7 +286,7 @@ class GlassIsoPicker:
         ok, message = check_iso(path)
         self.path_var.set(self._shorten(path, 50))
         self.status_var.set(('✓  ' if ok else '!  ') + self.translate(message))
-        self.status_label.configure(fg='#8fe3a8' if ok else '#ff9a8a')
+        self.status_label.configure(fg='#6ce59a' if ok else '#e06c75')
         self._enable_confirm(ok)
         self._highlight()
 

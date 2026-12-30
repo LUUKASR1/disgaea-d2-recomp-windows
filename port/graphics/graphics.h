@@ -47,11 +47,15 @@ int d2_camera_get(float world_to_clip[16]);
 unsigned d2_buttons_revision(void); /* changes when the button icons do */
 int d2_buttons_sheet(const uint8_t* source,uint32_t source_bytes,uint32_t w,uint32_t h,uint32_t format);
 uint8_t* d2_texture_replacement(const uint8_t* source,uint32_t source_bytes,uint32_t w,uint32_t h,uint32_t format,uint32_t* out_w,uint32_t* out_h);
+/* The same without waiting for the disk. *hash: 0 the first time, then what this wrote there. *pending = 1: ask again next frame. */
+uint8_t* d2_texture_replacement_async(const uint8_t* source,uint32_t source_bytes,uint32_t w,uint32_t h,uint32_t format,uint64_t* hash,uint32_t* out_w,uint32_t* out_h,int* pending);
 void d2_texture_free(void* p);
 /* On-disk cache for the shaders and pipelines the game builds on the fly (D2_SHADER_CACHE_DIR; without it these just forward).
- * The first run still compiles; later runs reuse the result instead of stalling a frame on D3DCompile / the driver. */
+ * The first run still compiles; later runs reuse the result instead of stalling a frame on D3DCompile / the driver: a thread
+ * reads every file when the game starts and creates the saved pipelines ahead. */
 long d2_cached_compile(const char* hlsl, size_t length, const char* name, const char* target, void** blob, void** errors);
 long d2_create_pso_cached(void* device, const void* desc, void** pso);
+int d2_pipelines_warmed(void); /* pipelines of earlier sessions created ahead by the loading thread */
 
 #ifdef __cplusplus
 }

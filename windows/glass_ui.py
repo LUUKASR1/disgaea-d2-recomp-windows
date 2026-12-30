@@ -13,16 +13,22 @@ import tkinter as tk
 import tkinter.font as tkfont
 import uuid
 
-from glass_sprites import BAR_HEIGHT, BUTTON, CARD, ICON, MARGIN, NAV, RADIO, SEGMENT, SPRITES, SWITCH, WALL
+from glass_sprites import BAR_HEIGHT, BUTTON, MARGIN, RADIO, SPRITES, SWITCH, WALL
 
+# The colours of the Android app (MainActivity.java), so both launchers have one identity.
 THEMES = {
-    'dark': {'BG': '#0b0c12', 'PANEL': '#14121b', 'CARD': '#171923', 'TEXT': '#f4f1f8', 'MUTED': '#a9afc2', 'RED': '#b92338',
-             'GOLD': '#e7bc55', 'EDGE': '#464b5d', 'DISABLED': '#6d7285', 'THUMB': '#a07d2f', 'ONRED': '#ffffff', 'NOTICE': '#f2c864'},
-    'light': {'BG': '#eeebf2', 'PANEL': '#ffffff', 'CARD': '#f8f6fb', 'TEXT': '#16141f', 'MUTED': '#524d66', 'RED': '#9f1c32',
-              'GOLD': '#8a5a08', 'EDGE': '#cfc8d8', 'DISABLED': '#8a8596', 'THUMB': '#9b7a38', 'ONRED': '#ffffff', 'NOTICE': '#7a4800'},
+    'dark': {'BG': '#0a0c12', 'PANEL': '#141824', 'CARD': '#11141e', 'TEXT': '#f2f4f8', 'MUTED': '#9ea6b5', 'RED': '#c83246',
+             'GOLD': '#d9a648', 'EDGE': '#3e4554', 'DISABLED': '#6c7484', 'THUMB': '#d9a648', 'ONRED': '#f4f6fa', 'NOTICE': '#f0c35e',
+             'GOOD': '#6ce59a', 'BAD': '#e06c75', 'INKSHADOW': '#0a0b0e'},
+    'light': {'BG': '#ecebf2', 'PANEL': '#ffffff', 'CARD': '#f8f6fb', 'TEXT': '#16141f', 'MUTED': '#524d66', 'RED': '#9f1c32',
+              'GOLD': '#8a5a08', 'EDGE': '#c5c0d0', 'DISABLED': '#8a8596', 'THUMB': '#b98a30', 'ONRED': '#ffffff', 'NOTICE': '#7a4800',
+              'GOOD': '#17713a', 'BAD': '#a3222f', 'INKSHADOW': '#ffffff'},
 }
+# The sidebar: its background from top to bottom, and the line that separates it from the page.
+SIDE = {'dark': ('#151822', '#0c0e14', '#18121b'), 'light': ('#faf9fc', '#efedf4', '#f5ecef')}
+SIDE_LINE = {'dark': ('#3e4554', '#d9a648', '#a8b0bc', '#c83246', '#3e4554'), 'light': ('#c5c0d0', '#c9962f', '#a8b0bc', '#c83246', '#c5c0d0')}
 FONT = 'Segoe UI'
-CORNERS = {'card': (44, 58, 44, 44), 'notice': (44, 58, 44, 44), 'bar': (44, 0, 44, 0)}
+CORNERS = {'card': (44, 60, 44, 44), 'notice': (44, 60, 44, 44), 'bar': (44, 0, 44, 0)}
 
 
 # ---- the saved choice ------------------------------------------------------------------------------------------------
@@ -59,6 +65,14 @@ def save_theme(home, theme):
         os.replace(temporary, home / 'launcher-theme.json')
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def mix(colors, place):
+    """The colour at `place` (0 to 1) of a gradient through `colors`."""
+    at = max(0.0, min(1.0, place)) * (len(colors) - 1)
+    index = min(int(at), len(colors) - 2)
+    first, second = ([int(c[i:i + 2], 16) for i in (1, 3, 5)] for c in colors[index:index + 2])
+    return '#%02x%02x%02x' % tuple(round(a + (b - a) * (at - index)) for a, b in zip(first, second))
 
 
 # ---- pictures --------------------------------------------------------------------------------------------------------
@@ -164,7 +178,30 @@ class GlassUI:
 
     def card(self, target, name, x, y, w, h):
         """A card whose glass covers (x, y, w, h); its shadow falls outside."""
+        if name == 'rule':   # the line under a page's title
+            sx, sy, sw, sh = SPRITES[name]
+            _copy(target, self.sheet(), (sx, sy, sx + min(sw, w), sy + sh), x, y)
+            return
         self.nine(target, name, x - MARGIN, y - MARGIN, w + 2 * MARGIN, h + 2 * MARGIN, CORNERS[name])
+
+    def card_picture(self, w, h, name='card'):
+        """A card with see-through glass, for canvas items; place it MARGIN pixels up and to the left."""
+        picture = tk.PhotoImage(master=self.app, width=w + 2 * MARGIN, height=h + 2 * MARGIN)
+        self.card(picture, name, MARGIN, MARGIN, w, h)
+        return picture
+
+    def sidebar(self, w, h, rule):
+        """The sidebar's background: dark gradient, the line on its right edge and the gold one at height `rule`."""
+        picture = tk.PhotoImage(master=self.app, width=w, height=h)
+        for y in range(h):
+            place = y / max(1, h - 1)
+            picture.put(mix(SIDE[self.theme], place), to=(0, y, w - 2, y + 1))
+            picture.put(mix(SIDE_LINE[self.theme], place), to=(w - 2, y, w, y + 1))
+        under = mix(SIDE[self.theme], rule / max(1, h - 1))
+        colors = (under, self.color('GOLD'), self.color('RED'), under)
+        for x in range(12, w - 14):
+            picture.put(mix(colors, (x - 12) / (w - 27)), to=(x, rule, x + 1, rule + 2))
+        return picture
 
     def font(self, spec):
         if spec not in self._fonts:
@@ -193,7 +230,8 @@ class Surface:
     body stays a readable column in the middle and the wallpaper fills the sides."""
     COLUMN = 1040
 
-    def __init__(self, ui, canvas, body, window, origin):
+    def __init__(self, ui, canvas, body, window, origin, full=False):
+        self.full = full   # the body covers the whole page, whatever its width
         self.ui, self.canvas, self.body, self.window, self.origin = ui, canvas, body, window, origin
         self.signature, self.picture, self.left = None, None, 0
         self.behind = canvas.create_image(0, 0, anchor='nw')
@@ -250,7 +288,7 @@ class Surface:
                     widget.configure(image='', compound='center', bd=0, padx=0, pady=0, highlightthickness=0)
                     widget._text, widget._slice = text, None
         view_w, view_h = self.canvas.winfo_width(), self.canvas.winfo_height()
-        column = min(view_w, self.COLUMN)
+        column = view_w if self.full else min(view_w, self.COLUMN)
         self.left = (view_w - column) // 2
         self.canvas.coords(self.window, self.left, 0)
         self.canvas.itemconfigure(self.window, width=column)
@@ -555,22 +593,24 @@ class GlassScale(GlassCanvas):
 
 
 class NavButton(tk.Button):
-    """A sidebar entry. The Tk button is the (never shown) model; the pictures live on the sidebar's canvas."""
+    """A sidebar entry. The Tk button is the (never shown) model; the pictures live on the sidebar's canvas.
+    `sprites` = the pictures used while chosen, under the mouse and at rest (None: nothing)."""
 
-    def __init__(self, ui, canvas, x, y, icon, text, command, sprites=('nav-on', 'nav-hover'), size=11):
+    def __init__(self, ui, canvas, x, y, text, command, icon=None, sprites=('nav-on', 'nav-h', 'nav-n'), size=10, anchor='w'):
         super().__init__(canvas, text=text, command=command)
-        self.ui, self._cv, self._x, self._y, self._icon_name = ui, canvas, x, y, icon
-        self._on, self._hover = sprites
-        self._bw, self._bh = SPRITES[self._on][2:]
+        self.ui, self._cv, self._x, self._y, self._icon_name, self._sprites = ui, canvas, x, y, icon, sprites
+        self._bw, self._bh = SPRITES[sprites[0]][2:]
         self._selected, self._look = False, 'n'
         self._pill = canvas.create_image(x, y, anchor='nw')
-        self._icon = canvas.create_image(x + (12 if self._bw > 120 else 7), y + (self._bh - ICON) // 2, anchor='nw')
-        self._label = canvas.create_text(x + (44 if self._bw > 120 else 32), y + self._bh // 2, anchor='w', text=text, font=(FONT, size))
+        middle = y + (self._bh - 3) // 2
+        self._icon = canvas.create_image(x + 7, middle, anchor='w')
+        left = x + (self._bw // 2 if anchor == 'center' else 32 if icon else 13)
+        self._shadow, self._label = (canvas.create_text(left, middle + drop, anchor=anchor, text=text, font=(FONT, size, 'bold')) for drop in (1, 0))
         ui.listeners.append(self.draw)
         self.draw()
 
     def move(self, y):
-        for item in (self._pill, self._icon, self._label):
+        for item in (self._pill, self._icon, self._shadow, self._label):
             self._cv.move(item, 0, y - self._y)
         self._y = y
 
@@ -588,20 +628,46 @@ class NavButton(tk.Button):
         self._selected = selected
         self.draw()
 
+    def _picture(self):
+        """(sprite, ink) for the present state."""
+        chosen, over, rest = self._sprites
+        if self._selected:
+            return chosen, 'ONRED' if chosen == 'nav-on' else 'TEXT'
+        return over if self._look in 'hp' else rest, 'TEXT'
+
     def draw(self):
-        ui, red = self.ui, self._on == 'nav-on'
-        shown = self._on if self._selected else self._hover if self._look in 'hp' and self._hover else None
-        self._cv.itemconfigure(self._pill, image=ui.sprite(shown) if shown else '')
-        lit = self._selected and red
-        self._cv.itemconfigure(self._icon, image=ui.sprite('icon-%s%s' % (self._icon_name, '-on' if lit else '')))
-        self._cv.itemconfigure(self._label, fill=ui.color('ONRED' if lit else 'TEXT' if self._selected or self._look != 'n' else 'MUTED'))
+        sprite, ink = self._picture()
+        self._cv.itemconfigure(self._pill, image=self.ui.sprite(sprite) if sprite else '')
+        if self._icon_name:
+            self._cv.itemconfigure(self._icon, image=self.ui.sprite('icon-' + self._icon_name))
+        self._cv.itemconfigure(self._label, fill=self.ui.color(ink))
+        self._cv.itemconfigure(self._shadow, fill=self.ui.color('INKSHADOW') if ink != 'ONRED' else '#3d0912')
 
     def configure(self, cnf=None, **options):
         result = super().configure(cnf, **options) if (cnf or options) else super().configure()
-        if hasattr(self, '_label') and 'text' in options:
-            self._cv.itemconfigure(self._label, text=options['text'])
+        if hasattr(self, '_label'):
+            if 'text' in options:
+                for item in (self._shadow, self._label):
+                    self._cv.itemconfigure(item, text=options['text'])
+            if 'state' in options:
+                self.look('n')
         return result
     config = configure
+
+
+class PlayButton(NavButton):
+    """The big button of the sidebar: crimson when the game can start, slate while it still has to be installed."""
+
+    def __init__(self, ui, canvas, x, y, text, command):
+        self._kind = 'install'
+        super().__init__(ui, canvas, x, y, text, command, sprites=('play-install-n',) * 3, size=12, anchor='center')
+
+    def kind(self, kind):
+        self._kind = kind
+        self.draw()
+
+    def _picture(self):
+        return 'play-%s-%s' % (self._kind, 'd' if not self.enabled() else self._look), 'ONRED'
 
 
 class ScrollThumb(tk.Frame):
@@ -628,17 +694,105 @@ class ScrollThumb(tk.Frame):
         self.canvas.yview_moveto(first + (event.y_root - start) / max(1, self.canvas.winfo_height()))
 
 
+class ProgressTrack:
+    """The Android app's progress bar, drawn on a canvas: filled up to a share, or a moving piece while the size is unknown."""
+    STOPS = ((0xC8, 0x32, 0x46), (0xD9, 0xA6, 0x48), (0xF5, 0xD4, 0x7A))
+    TRACK, EDGE, HEIGHT = '#0a0c12', '#3e4554', 8
+
+    def __init__(self, canvas):
+        self.canvas, self.share, self.width, self.step, self._timer, self.shown = canvas, None, 0, 0, None, False
+        line = dict(capstyle='round', state='hidden')
+        self.edge = canvas.create_line(0, 0, 0, 0, width=self.HEIGHT + 2, fill=self.EDGE, **line)
+        self.fill = canvas.create_image(0, 0, anchor='w', state='hidden')
+        self.covers = [canvas.create_line(0, 0, 0, 0, width=self.HEIGHT, fill=self.TRACK, capstyle=end, state='hidden') for end in ('butt', 'butt')]
+        self.end = canvas.create_oval(0, 0, 0, 0, fill=self.TRACK, outline='', state='hidden')
+        self.items = (self.edge, self.fill, *self.covers, self.end)
+        canvas.bind('<Destroy>', lambda event: self._stop_timer(), add='+')
+
+    def place(self, left, right, y):
+        self.left, self.y = left, y
+        if right - left != self.width and right - left > 20:
+            self.width = right - left
+            row = []
+            for x in range(self.width):
+                at = x / (self.width - 1) * 2
+                first, last = self.STOPS[int(min(at, 1))], self.STOPS[int(min(at, 1)) + 1]
+                row.append('#%02x%02x%02x' % tuple(round(a + (b - a) * (at - int(min(at, 1)))) for a, b in zip(first, last)))
+            self.picture = tk.PhotoImage(master=self.canvas, width=self.width, height=self.HEIGHT)
+            for y_row, cut in enumerate((3, 1, 1, 0, 0, 1, 1, 3)):   # rounded ends
+                self.picture.put('{' + ' '.join(row[cut:self.width - cut]) + '}', to=(cut, y_row))
+            self.canvas.itemconfigure(self.fill, image=self.picture)
+        self.draw()
+
+    def draw(self):
+        if self.width < 20:
+            return
+        left, right, y = self.left, self.left + self.width, self.y
+        if self.share is None:
+            piece = self.width // 4
+            start = self.step % (self.width + piece) - piece
+            shown = max(0, start), min(self.width, start + piece)
+        else:
+            shown = 0, round(self.width * self.share)
+        self.canvas.coords(self.edge, left + 3, y, right - 3, y)
+        self.canvas.coords(self.fill, left, y)
+        half = self.HEIGHT // 2
+        for cover, (a, b) in zip(self.covers, ((left + 1, left + shown[0]), (left + shown[1], right - half))):
+            self.canvas.coords(cover, a, y, max(a, b), y)
+            self.canvas.itemconfigure(cover, state='normal' if self.shown and b > a else 'hidden')
+        self.canvas.coords(self.end, right - self.HEIGHT, y - half, right, y + half)
+        self.canvas.itemconfigure(self.end, state='normal' if self.shown and shown[1] < self.width - half else 'hidden')
+
+    def colors(self, track, edge):
+        self.canvas.itemconfigure(self.edge, fill=edge)
+        for item in (*self.covers, self.end):
+            self.canvas.itemconfigure(item, fill=track)
+
+    def show(self, share=None):
+        """share 0..1, or None = working, nobody knows how much is left."""
+        self.share = None if share is None else min(1.0, max(0.0, share))
+        if not self.shown:
+            self.shown = True
+            for item in (self.edge, self.fill):
+                self.canvas.itemconfigure(item, state='normal')
+        self.draw()
+        if self.share is None and self._timer is None:
+            self._tick()
+
+    def hide(self):
+        self.shown = False
+        self._stop_timer()
+        for item in self.items:
+            self.canvas.itemconfigure(item, state='hidden')
+
+    def _stop_timer(self):
+        if self._timer is not None:
+            self.canvas.after_cancel(self._timer)
+            self._timer = None
+
+    def _tick(self):
+        self._timer = None
+        try:
+            if self.shown and self.share is None and self.canvas.winfo_exists():
+                self.step += 7
+                self.draw()
+                self._timer = self.canvas.after(30, self._tick)
+        except tk.TclError:
+            pass   # window closed
+
+
 class StatusBar(tk.Canvas):
-    """The floating bar at the bottom: a line of text and, while something runs, a moving stripe."""
+    """The floating bar at the bottom: a line of text and, while something runs, how far it is."""
     HEIGHT = BAR_HEIGHT + 24
 
     def __init__(self, ui, parent, variable, origin):
         super().__init__(parent, height=self.HEIGHT, highlightthickness=0, bd=0)
-        self.ui, self.variable, self.origin, self._running, self._step, self._size = ui, variable, origin, None, 0, None
+        self.ui, self.variable, self.origin, self._size, self._amount = ui, variable, origin, None, ''
         ui.track(self, bg='BG')
         self._behind = self.create_image(0, 0, anchor='nw')
         self._text = self.create_text(44, 6 + BAR_HEIGHT // 2, anchor='w', font=(FONT, 10))
-        self._stripe = self.create_line(0, 0, 0, 0, width=3, capstyle='round', state='hidden')
+        self._share = self.create_text(0, 0, anchor='e', font=(FONT, 10, 'bold'))
+        self.track = ProgressTrack(self)
         variable.trace_add('write', lambda *_: self.draw())
         ui.listeners.append(self.draw)
         self.bind('<Configure>', lambda event: self.draw())
@@ -654,8 +808,23 @@ class StatusBar(tk.Canvas):
                 self._picture = self.ui.wallpaper(self.origin, top, w, self.HEIGHT)
                 self._bar(w)
                 self.itemconfigure(self._behind, image=self._picture)
-            self.itemconfigure(self._text, text=tk.StringVar.get(self.variable), fill=self.ui.color('MUTED'), width=w - 100)
-            self.itemconfigure(self._stripe, fill=self.ui.color('RED'))
+            middle = 6 + BAR_HEIGHT // 2
+            text = tk.StringVar.get(self.variable)
+            if not self.track.shown:
+                self.coords(self._text, 44, middle)
+                self.itemconfigure(self._share, state='hidden')
+                self.itemconfigure(self._text, text=text, fill=self.ui.color('MUTED'), width=w - 100)
+                return
+            self.coords(self._text, 44, middle - 8)
+            self.coords(self._share, w - 44, middle - 8)
+            self.itemconfigure(self._share, text=self._amount, fill=self.ui.color('GOLD'), state='normal')
+            room = w - 100 - (self.bbox(self._share)[2] - self.bbox(self._share)[0] if self._amount else 0)
+            self.itemconfigure(self._text, text=text, fill=self.ui.color('TEXT'), width=0)
+            while len(text) > 8 and self.bbox(self._text)[2] - 44 > room:   # one line: the bar is right below
+                text = text[:-6].rstrip() + '…'
+                self.itemconfigure(self._text, text=text)
+            self.track.colors(*(('#0a0c12', '#3e4554') if self.ui.theme == 'dark' else ('#d6d8e2', '#9aa1b0')))
+            self.track.place(44, w - 44, middle + 12)
         except tk.TclError:
             pass
 
@@ -667,22 +836,21 @@ class StatusBar(tk.Canvas):
         _copy(self._picture, layer, (0, cut, layer.width(), min(layer.height(), cut + self.HEIGHT)), 24 - MARGIN, 0)
 
     def start(self):
-        if self._running is None:
-            self.itemconfigure(self._stripe, state='normal')
-            self._tick()
+        self.show(0, 0)
+
+    def show(self, done, total, unit=''):
+        """How far the work is; total 0 = working, nobody knows how much is left."""
+        from stage_progress import amount
+        share = min(1.0, done / total) if total else None
+        text = amount(done, total, unit)
+        self._amount = '%d%%  •  %s' % (share * 100, text) if total else text
+        self.track.show(share)
+        self.draw()
 
     def stop(self):
-        if self._running is not None:
-            self.after_cancel(self._running)
-            self._running = None
-        self.itemconfigure(self._stripe, state='hidden')
-
-    def _tick(self):
-        left, right, y, length = 44, self.winfo_width() - 44, 6 + BAR_HEIGHT - 5, 130
-        self._step = (self._step + 7) % max(1, right - left + length)
-        head = left + self._step
-        self.coords(self._stripe, max(left, head - length), y, min(right, head), y)
-        self._running = self.after(30, self._tick)
+        self.track.hide()
+        self._amount = ''
+        self.draw()
 
 
 def dark_title_bar(window, dark):

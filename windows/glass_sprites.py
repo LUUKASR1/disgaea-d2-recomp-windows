@@ -5,12 +5,15 @@ CARD = 200           # card picture: shadow margin + glass body + shadow margin
 BUTTON = (64, 40)
 SWITCH = (44, 24)
 RADIO = (24, 24)
-NAV = (188, 38)
+NAV = (200, 30)      # sidebar pages
+PLAY = (200, 42)     # the big button above them
 ICON = 22
 CUP = 30             # trophy cups of the trophy page
-SEGMENT = (92, 30)
+TRACK = (200, 34)
+SEGMENT = (97, 28)
+RULE = (420, 2)      # the line under a page's title
 BAR_HEIGHT = 46
-NAV_ICONS = ('home', 'news', 'video', 'pad', 'tools', 'folder', 'cup', 'sun', 'moon')
+NAV_ICONS = ('sun', 'moon')
 
 
 def _layout():
@@ -35,10 +38,14 @@ def _layout():
         put('switch-' + state, *SWITCH)
     for state in ('off', 'on', 'off-d', 'on-d'):
         put('radio-' + state, *RADIO)
-    put('nav-on', *NAV)
-    put('nav-hover', *NAV)
-    put('track', *NAV)
+    for state in ('on', 'n', 'h'):
+        put('nav-' + state, *NAV)
+    for kind in ('ready', 'install'):
+        for state in 'nhpd':
+            put('play-%s-%s' % (kind, state), *PLAY)
+    put('track', *TRACK)
     put('segment', *SEGMENT)
+    put('rule', *RULE)
     for name in NAV_ICONS:
         put('icon-' + name, ICON, ICON)
     for name in NAV_ICONS:
