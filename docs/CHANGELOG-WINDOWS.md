@@ -11,6 +11,7 @@
 - PKG do jogo digital (NPUB31321), experimental: os dados são extraídos em jogo-pkg/ no formato do disco, e o executável usado é o da atualização 1.40 do disco. Dados presos a uma licença da PSN são recusados.
 - Pasta do jogo: aceita também USRDIR e uma pasta com um único jogo dentro; se só houver uma ISO, o aviso diz isso. A pasta escolhida vai para o preparacao.log, e uma pasta errada é pedida de novo em vez de repetir o erro.
 - O perfil oficial aceita a pasta extraída do jogo americano, não só a ISO.
+- Inglês e espanhol: nomes das etapas de preparação, motivos de recusa de um PKG e o aviso de troféus movidos apareciam em português. test_i18n_coverage.py agora confere também esses textos.
 
 # 1.0.73 — Pacote sem PyInstaller, tela cheia na barra de tarefas
 

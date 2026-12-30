@@ -479,5 +479,21 @@
   "Dados do jogo": "Datos del juego",
   "Clique em Instalar jogo e selecione os arquivos da sua cópia.": "Haz clic en Instalar juego y selecciona los archivos de tu propia copia.",
   "Os saves ficam no seu PC e não são apagados ao atualizar o launcher.": "Las partidas se quedan en tu PC y no se borran al actualizar el launcher.",
-  "Backups de saves guarda cópias e volta para uma delas quando você quiser. O launcher também faz uma cópia antes de abrir o jogo.": "Copias de seguridad de partidas guarda copias y vuelve a una de ellas cuando quieras. El launcher también hace una copia antes de abrir el juego."
+  "Backups de saves guarda cópias e volta para uma delas quando você quiser. O launcher também faz uma cópia antes de abrir o jogo.": "Copias de seguridad de partidas guarda copias y vuelve a una de ellas cuando quieras. El launcher también hace una copia antes de abrir el juego.",
+  "Instalar firmware PS3": "Instalar el firmware de PS3",
+  "Preparar ELF europeu": "Preparar el ELF europeo",
+  "Extrair jogo do PKG": "Extraer el juego del PKG",
+  "Importar as atualizações japonesas": "Importar las actualizaciones japonesas",
+  "Preparar o executável japonês 1.30": "Preparar el ejecutable japonés 1.30",
+  "Gerar e compilar jogo japonês (prévia)": "Generar y compilar el juego japonés (vista previa)",
+  "Preparar SDK Windows (atualização)": "Preparar el SDK de Windows (actualización)",
+  "Gerar e compilar jogo (atualização do SDK)": "Generar y compilar el juego (actualización del SDK)",
+  "Este PKG não pode ser usado: {error}": "Este PKG no se puede usar: {error}",
+  "{count} arquivo(s) de troféus movido(s) para:\n{backup}": "{count} archivo(s) de trofeos movido(s) a:\n{backup}",
+  "Atualização USA 1.40 ausente": "Falta la actualización de EE. UU. 1.40",
+  "EBOOT da atualização não corresponde à versão suportada": "El EBOOT de la actualización no corresponde a la versión compatible",
+  "Atualização japonesa 1.10/1.20/1.30 esperada": "Se esperaba una actualización japonesa 1.10/1.20/1.30",
+  "PARAM.SFO do jogo ausente no PKG": "Falta el PARAM.SFO del juego en el PKG",
+  "Atualizar SDK da preparação": "Actualizar el SDK de la preparación",
+  "Compilar núcleo Android (ARM64)": "Compilar el núcleo Android (ARM64)"
 }

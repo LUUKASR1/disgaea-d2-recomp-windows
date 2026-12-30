@@ -295,7 +295,10 @@ def identify(path):
         stream.seek(16 * SECTOR)
         volume = stream.read(6)
     if head == PKG_MAGIC:
-        package = _package_module().Package(path)
+        try:
+            package = _package_module().Package(path)
+        except ValueError as error:
+            raise ValueError('Este PKG não pode ser usado: {error}'.format(error=error)) from error
         try:
             return Source('game_pkg' if package.kind == 'game' else package.kind, path, EDITIONS[package.title], package.app_ver)
         finally:

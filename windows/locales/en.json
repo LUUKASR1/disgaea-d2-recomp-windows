@@ -479,5 +479,21 @@
   "Dados do jogo": "Game data",
   "Clique em Instalar jogo e selecione os arquivos da sua cópia.": "Click Install game and select the files from your own copy.",
   "Os saves ficam no seu PC e não são apagados ao atualizar o launcher.": "Saves stay on your PC and are not deleted when the launcher is updated.",
-  "Backups de saves guarda cópias e volta para uma delas quando você quiser. O launcher também faz uma cópia antes de abrir o jogo.": "Save backups keeps copies and goes back to one of them whenever you want. The launcher also makes a copy before opening the game."
+  "Backups de saves guarda cópias e volta para uma delas quando você quiser. O launcher também faz uma cópia antes de abrir o jogo.": "Save backups keeps copies and goes back to one of them whenever you want. The launcher also makes a copy before opening the game.",
+  "Instalar firmware PS3": "Install PS3 firmware",
+  "Preparar ELF europeu": "Prepare European ELF",
+  "Extrair jogo do PKG": "Extract game from PKG",
+  "Importar as atualizações japonesas": "Import the Japanese updates",
+  "Preparar o executável japonês 1.30": "Prepare the Japanese 1.30 executable",
+  "Gerar e compilar jogo japonês (prévia)": "Generate and compile the Japanese game (preview)",
+  "Preparar SDK Windows (atualização)": "Prepare Windows SDK (update)",
+  "Gerar e compilar jogo (atualização do SDK)": "Generate and compile the game (SDK update)",
+  "Este PKG não pode ser usado: {error}": "This PKG cannot be used: {error}",
+  "{count} arquivo(s) de troféus movido(s) para:\n{backup}": "{count} trophy file(s) moved to:\n{backup}",
+  "Atualização USA 1.40 ausente": "The US 1.40 update is missing",
+  "EBOOT da atualização não corresponde à versão suportada": "The update EBOOT does not match the supported version",
+  "Atualização japonesa 1.10/1.20/1.30 esperada": "A Japanese 1.10/1.20/1.30 update is expected",
+  "PARAM.SFO do jogo ausente no PKG": "The game PARAM.SFO is missing from the PKG",
+  "Atualizar SDK da preparação": "Update the SDK of the preparation",
+  "Compilar núcleo Android (ARM64)": "Compile Android core (ARM64)"
 }
