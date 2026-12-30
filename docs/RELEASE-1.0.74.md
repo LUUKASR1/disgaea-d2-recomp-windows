@@ -29,6 +29,7 @@ Quem vem de uma versão mais antiga também recebe o launcher novo, a instalaç�
 ## O que foi testado
 
 - **Windows:** num PC com Windows 11, com a versão americana numa janela de 1280 × 720, o botão pediu confirmação, cancelou sozinho e fechou o jogo no segundo aperto. O cartão dos troféus acompanhou a lista do primeiro ao último item, com o jogo em 60 FPS. O teste foi na tela de título, com o teclado. Não testamos em tela cheia, com os menus em português, com controle ou mouse, nem sair no meio da gravação de um save.
+- **Android:** num RG477M (Android 14), o app 1.0.7 entrou por cima do 1.0.6 e usou o jogo já montado. O jogo abriu direto na tela de título, sem o vídeo, a 60 FPS, e o save ficou idêntico. Não testamos no aparelho a própria opção **Restaurar Padrões**.
 
 # Disgaea D2 Recomp 1.0.74 — Windows and Android
 
@@ -61,3 +62,4 @@ If you come from an older version, you also get the new launcher, quick install 
 ## What was tested
 
 - **Windows:** on a Windows 11 PC, with the US version in a 1280 × 720 window, the button asked for confirmation, cancelled by itself and closed the game on the second press. The trophy card followed the list from the first to the last line, with the game at 60 FPS. The test was on the title screen, with the keyboard. Not tested in full screen, with the menus in Portuguese, with a controller or mouse, or quitting while a save is being written.
+- **Android:** on an RG477M (Android 14), app 1.0.7 was installed over 1.0.6 and used the game already built. The game went straight to the title screen, without the video, at 60 FPS, and the save stayed identical. The **Restore Defaults** option itself was not tested on the device.
