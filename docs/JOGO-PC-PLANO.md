@@ -75,3 +75,7 @@ Trocar DirectX 12 ↔ Vulkan sem reiniciar o jogo (ver lista de desejos: troca c
 
 ## Versão 1.0.0
 - Lançada como estável D3D12 (branch `release/windows-1.0.0`, workflow `official-release-100.yml`). Notas: `docs/RELEASE-1.0.0.md`. Seletor de ISO em vidro: `windows/glass_picker.py`.
+
+## Anotado para as próximas versões (dezembro de 2026)
+- **Imagens das conquistas reais no menu de Troféus dentro do jogo** (pedido do usuário; não começado): mostrar, ao lado direito da lista, a imagem do troféu selecionado. As imagens (`TROPnnn.PNG`) estão no `TROPHY.TRP` da cópia do jogador, que o jogo já abre para ler nomes e descrições (`D2_TROPHY_TRP`, `port/src/d2_trophy_list.cpp`); nada é distribuído. Ainda não bloqueado: em cinza, como na faixa de troféus do launcher. Sem `TROPHY.TRP`: a lista fica como está. A decidir: como desenhar a imagem, porque a página (`T_TROPHIES` em `port/d2_d3d12_options.inc`) usa os menus do próprio jogo, que só têm texto.
+- **Ritmo dos quadros** (engasgos que continuam na 1.0.73): num PC com RTX 5070, em 2560x1440 sem VSync, 126 de 147 engasgos nos primeiros 75 s duraram dois quadros (cerca de 33 ms), com `present` em 0,2 ms e o processador com folga. Indica que a espera de 60 Hz do jogo perde uma vez; não é a troca de texturas nem a compilação de shaders. Falta o registro de uma partida mais longa.
