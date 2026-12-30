@@ -1,6 +1,29 @@
 {
   "versoes": [
     {
+      "versao": "1.0.6",
+      "codigo": 34,
+      "data": "2026-12-30",
+      "notas": {
+        "en": [
+          "The opening video is now off by default: on some phones the screen stayed black with only the sound. To see it, use Opening video in the options.",
+          "The game you already built keeps working: no need to build it again."
+        ],
+        "pt-BR": [
+          "O vídeo de abertura agora vem desligado: em alguns celulares a tela ficava preta, só com o som. Para ver, use Vídeo de abertura nas opções.",
+          "O jogo que você já montou continua valendo: não precisa montar de novo."
+        ],
+        "es": [
+          "El vídeo de apertura ahora viene desactivado: en algunos móviles la pantalla se quedaba en negro, solo con el sonido. Para verlo, usa Vídeo de apertura en las opciones.",
+          "El juego que ya montaste sigue sirviendo."
+        ],
+        "ja": [
+          "オープニング動画は初期設定でスキップされます。一部の端末で音だけが流れ、画面が黒いままになるためです。見るには、オプションの「オープニング動画」を使ってください。",
+          "構築済みのゲームはそのまま使えます。"
+        ]
+      }
+    },
+    {
       "versao": "1.0.5",
       "codigo": 33,
       "data": "2026-12-29",
