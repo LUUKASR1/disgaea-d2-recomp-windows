@@ -163,5 +163,82 @@ class GlassLauncherTests(unittest.TestCase):
                         app.destroy()
 
 
+    def first_run(self, tmp, profile, dialogs, files):
+        """The real window over an empty profile, with a real Backend. Returns (backend, play button, wait)."""
+        import time
+        from unittest.mock import MagicMock, patch
+        from glass_ui import GlassButton
+        import launcher, launcher_gui
+        home = Path(tmp) / profile
+        backend = launcher.Backend(lambda text: None, home=home)
+        for name in ('install_plan', 'play', 'prepare_and_play'): setattr(backend, name, MagicMock())
+        for name, value in (('raw_messagebox', dialogs), ('raw_filedialog', files)):
+            patcher = patch.object(launcher_gui, name, value); patcher.start(); self.addCleanup(patcher.stop)
+        app, show = launcher_gui.run_gui(lambda *a, **k: backend, home, '1.0.2', lambda p: True, preview=True, official=profile.endswith('Preview'))
+        self.addCleanup(app.destroy)
+        errors = []
+        app.report_callback_exception = lambda *details: errors.append(details[1])
+        play = next(w for w in app._launcher_buttons if not isinstance(w, GlassButton))
+        def click():
+            play.invoke()
+            limit = time.time() + 5
+            while time.time() < limit:
+                app.update()
+                if str(play['state']) == 'normal': break
+                time.sleep(.01)
+            self.assertEqual(errors, [])
+        return backend, click
+
+    def test_first_play_installs_every_chosen_file_and_offers_the_update(self):
+        from unittest.mock import MagicMock
+        from test_native_preparation import package
+        from test_launcher import game_fixture
+        with tempfile.TemporaryDirectory() as tmp:
+            game, dlc = Path(tmp) / 'game', Path(tmp) / 'dlc.pkg'
+            game_fixture(game); dlc.write_bytes(package())
+            executable = game / 'PS3_GAME/USRDIR/EBOOT.BIN'
+            executable.write_bytes(b'SCE\0' + bytes(40)); (game / 'PS3_GAME/PARAM.SFO').write_bytes(b'\0PSF BLUS31313')
+            dialogs = MagicMock(**{'askyesnocancel.return_value': True, 'askyesno.return_value': True})
+            files = MagicMock(**{'askopenfilenames.return_value': (str(executable), str(dlc))})
+            backend, click = self.first_run(tmp, 'DisgaeaD2Recomp-Graphics-Preview', dialogs, files)
+            backend.install_plan.return_value = False
+            def finish(plan, download):   # what the real one leaves for the window to read
+                backend.save({'workspace': tmp, 'game_root': str(game), 'profile': 'eu100'}); return False
+            backend.install_plan.side_effect = finish
+            click()
+            (plan, download), _ = backend.install_plan.call_args
+            self.assertEqual((plan.game.kind, plan.game.path, [s.path.name for s in plan.dlc], download),
+                             ('folder', game.resolve(), ['dlc.pkg'], True))
+            self.assertIn('01.40', dialogs.askyesnocancel.call_args.args[1])
+            self.assertIn('dlc.pkg', dialogs.askyesno.call_args.args[1])
+
+    def test_refusing_or_choosing_nothing_useful_installs_nothing(self):
+        from unittest.mock import MagicMock
+        with tempfile.TemporaryDirectory() as tmp:
+            other = Path(tmp) / 'notes.txt'; other.write_text('hello')
+            dialogs, files = MagicMock(), MagicMock(**{'askopenfilenames.return_value': (str(other),)})
+            backend, click = self.first_run(tmp, 'DisgaeaD2Recomp-Graphics-Preview', dialogs, files)
+            click()
+            self.assertIn('notes.txt', dialogs.showerror.call_args.args[1])
+            backend.install_plan.assert_not_called(); backend.play.assert_not_called()
+
+    def test_wrong_folder_is_asked_again_instead_of_staying_chosen(self):
+        from unittest.mock import MagicMock
+        from test_launcher import game_fixture
+        with tempfile.TemporaryDirectory() as tmp:
+            wrong, game = Path(tmp) / 'wrong', Path(tmp) / 'game'
+            wrong.mkdir(); game_fixture(game)
+            update = Path(tmp) / 'update.pkg'
+            files = MagicMock(**{'askdirectory.side_effect': [str(wrong), str(game)], 'askopenfilenames.return_value': (str(update),)})
+            dialogs = MagicMock()
+            backend, click = self.first_run(tmp, 'DisgaeaD2Recomp', dialogs, files)
+            def finish(*arguments): backend.save({'workspace': tmp, 'game_root': str(game)})
+            backend.prepare_and_play.side_effect = finish
+            click()
+            self.assertEqual(files.askdirectory.call_count, 2)
+            dialogs.showerror.assert_called_once()
+            self.assertEqual(backend.prepare_and_play.call_args.args[:2], (str(game), [str(update)]))
+
+
 if __name__ == '__main__':
     unittest.main()

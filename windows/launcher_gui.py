@@ -522,17 +522,25 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
             except (OSError, ValueError) as error:
                 messagebox.showerror('Configurações', str(error)); return
             task(backend.play); return
-        if clean and not ready:
-            play_iso(); return
+        if clean and (not ready or packages):
+            # Ready: only the packages picked in Preparação are missing. Otherwise the game is chosen too.
+            quick_install(list(packages) if ready else None, open_after=True); return
         try:
             save_settings(home, get_settings())
         except (OSError, ValueError) as error:
             messagebox.showerror('Configurações', str(error))
             return
-        if not folder.get():
-            choose_folder()
+        # A wrong folder is asked again: it used to stay chosen, and every click repeated the same error.
+        while True:
             if not folder.get():
-                return
+                choose_folder()
+                if not folder.get():
+                    return
+            try:
+                backend.check_game_files(folder.get()); break
+            except (OSError, ValueError) as error:
+                folder.set('')
+                messagebox.showerror('Pasta do jogo', str(error))
         if not ready and not packages and not (home / ('hdd0/game/BLUS31313/USRDIR/Data/START_7.dat' if standalone else 'auxiliar-rpcs3/dev_hdd0/game/BLUS31313/USRDIR/Data/START_7.dat')).is_file():
             choose_packages()
             if not packages:
@@ -549,38 +557,73 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         return filedialog.askopenfilename(title='Selecionar ISO de Disgaea D2 USA',
             filetypes=[('Imagem ISO', '*.iso'), ('Todos os arquivos', '*.*')], **options)
 
-    def prepare_europe(image=None):
-        use_folder = False if image else messagebox.askyesnocancel('Versão europeia',
+    def prepare_europe():
+        use_folder = messagebox.askyesnocancel('Versão europeia',
             'Usar a pasta do jogo (PS3_GAME)?\nSim = pasta do jogo. Não = imagem ISO.')
         if use_folder is None: return
         if use_folder:
             source = filedialog.askdirectory(title='Pasta do jogo europeu (BLES01939) ou PS3_GAME')
         else:
-            source = image or filedialog.askopenfilename(title='ISO de Disgaea D2 Europa (BLES01939)',
+            source = filedialog.askopenfilename(title='ISO de Disgaea D2 Europa (BLES01939)',
                 filetypes=[('Imagem ISO', '*.iso'), ('Todos os arquivos', '*.*')])
-        if not source: return
-        elf = filedialog.askopenfilename(title='EBOOT.elf descriptografado (Europa)',
-            filetypes=[('EBOOT.elf', '*.elf *.ELF'), ('Todos os arquivos', '*.*')])
-        if not elf: return
-        auto_backup_saves()
-        def work():
-            backend.prepare_eu(source, elf)
-            events.put(('eu_ready', ''))
-        task(work)
+        if source: quick_install([source])
 
     def prepare_japan():
         messagebox.showinfo('Versão japonesa',
-            'Você vai escolher: 1) a pasta do disco japonês (BLJS10206, com PS3_GAME) e 2) as TRÊS atualizações do disco '
-            '(1.10, 1.20 e 1.30), todas obrigatórias. O launcher instala as atualizações e compila o jogo no seu PC.')
+            'Escolha a pasta do disco japonês (BLJS10206, com PS3_GAME). As TRÊS atualizações do disco (1.10, 1.20 e 1.30) são '
+            'obrigatórias: o launcher pode baixá-las da Sony ou usar os seus arquivos .pkg.')
         source = filedialog.askdirectory(title='Pasta do jogo japonês (BLJS10206) ou PS3_GAME')
-        if not source: return
-        pkgs = filedialog.askopenfilenames(title='As três atualizações japonesas (1.10, 1.20 e 1.30)',
-            filetypes=[('Pacote PKG', '*.pkg *.PKG'), ('Todos os arquivos', '*.*')])
-        if not pkgs: return
+        if source: quick_install([source])
+
+    def quick_install(paths=None, open_after=False):
+        """Pick every file at once (game, update, DLC, disc key); each one is recognized by its content."""
+        from game_files import make_plan
+        paths = list(paths or filedialog.askopenfilenames(title='Arquivos da sua cópia: jogo, atualização e DLCs',
+            filetypes=[('Arquivos do jogo', '*.iso *.pkg *.bin *.elf *.dkey *.key'), ('Todos os arquivos', '*.*')]))
+        if not paths: return
+        plan = make_plan([*paths, *packages])
+        problems = '\n'.join('• ' + path.name + ': ' + translate(reason) for path, reason in plan.problems)
+        if plan.game is None and (plan.problems or not backend.saved_build('us140')):
+            messagebox.showerror('Instalação rápida', problems or 'Escolha também o jogo (ISO, pasta ou PKG) na primeira vez.')
+            return
+        download = False
+        missing = plan.missing_updates if plan.game and not (plan.edition == 'us140' and backend.update_installed()) else []
+        if missing:
+            answer = messagebox.askyesnocancel('Atualização do jogo',
+                'Falta a atualização {versions}. Baixar agora do servidor oficial da Sony?\nSim = baixar. Não = escolher o seu arquivo .pkg.'.format(
+                    versions=', '.join(missing)))
+            if answer is None: return
+            if not answer:
+                values = filedialog.askopenfilenames(title='Atualização do jogo', filetypes=[('Pacotes PS3', '*.pkg')])
+                if values: quick_install([*paths, *values], open_after)
+                return
+            download = True
+        kinds = {'iso': 'ISO', 'folder': 'pasta', 'game_pkg': 'PKG'}
+        lines = []
+        if plan.game:
+            lines.append('• ' + translate('Jogo') + ' (' + translate(kinds[plan.game.kind]) + '): ' + plan.game.path.name)
+            if plan.key: lines.append('• ' + translate('ISO criptografada: será feita uma cópia descriptografada na pasta do launcher.'))
+        lines += ['• ' + translate('Atualização') + ' ' + (source.version or '') + ': ' + source.path.name for source in plan.updates]
+        if download: lines.append('• ' + translate('Atualização') + ' ' + ', '.join(missing) + ': ' + translate('baixar da Sony'))
+        lines += ['• DLC: ' + source.path.name for source in plan.dlc]
+        text = '\n'.join(lines)
+        if problems: text += '\n\n' + translate('Estes arquivos não serão usados:') + '\n' + problems
+        text += '\n\n' + translate('Instalar agora? Os seus arquivos não são alterados.')
+        if not messagebox.askyesno('Instalação rápida', text): return
         auto_backup_saves()
+        try:
+            save_settings(home, get_settings())
+        except (OSError, ValueError) as error:
+            messagebox.showerror('Configurações', str(error)); return
         def work():
-            backend.prepare_jp(source, list(pkgs))
-            events.put(('eu_ready', ''))
+            if backend.install_plan(plan, download):
+                events.put(('prepared', '')); backend.play()
+            elif plan.game:
+                events.put(('eu_ready', ''))
+                if plan.updates or plan.dlc: events.put(('packages_ready', ''))
+            else:
+                events.put(('packages_ready', ''))
+                if open_after: backend.play()
         task(work)
 
     def use_profile(name):
@@ -610,9 +653,11 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         if edition and backend.saved_build(edition) and not packages and not firmware.get():
             task(lambda: backend.play_iso(selected, edition, lambda: events.put(('iso_saved', '')))); return
         if edition == 'eu100':
-            prepare_europe(selected); return
+            quick_install([selected]); return
         if edition == 'jp130':
             prepare_japan(); return
+        if not backend.saved_build('us140') and not firmware.get():
+            quick_install([selected]); return
         # An active European/Japanese build is not a US build: the ISO must still be prepared.
         if not ready or config.get('profile') in ('eu100', 'jp130') or packages or firmware.get():
             if not packages and not (home / ('hdd0/game/BLUS31313/USRDIR/Data/START_7.dat' if standalone else 'auxiliar-rpcs3/dev_hdd0/game/BLUS31313/USRDIR/Data/START_7.dat')).is_file():
@@ -1041,7 +1086,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
 
     page = bodies['Preparação']
     heading(page, 'PRIMEIRA VEZ E IMPORTAÇÃO', 'Arquivos da sua cópia')
-    label(page, 'ISO USA + atualização 1.40 em PKG; DLCs opcionais. Sem firmware.' if standalone else 'Jogo USA extraído + atualização 1.40. Os arquivos do jogo não estão incluídos.', 10, MUTED)
+    label(page, 'Escolha todos os arquivos de uma vez: jogo (ISO, PKG ou EBOOT.BIN da pasta extraída), atualização, DLCs e a chave .dkey de uma ISO criptografada. A atualização também pode ser baixada da Sony.' if standalone else 'Jogo USA extraído + atualização 1.40. Os arquivos do jogo não estão incluídos.', 10, MUTED)
     setup = card(page)
     entry = tk.Entry(setup, textvariable=folder, relief='flat', font=(FONT, 10))
     ui.track(entry, bg=PANEL, fg=TEXT, insertbackground=TEXT, disabledbackground=CARD, disabledforeground='DISABLED')
@@ -1052,7 +1097,12 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         if value:
             folder.set(value)
     if not standalone: button(setup, 'Selecionar jogo extraído', choose_folder)
-    else: button(setup, 'Selecionar ISO e preparar', play_iso)
+    else:
+        button(setup, 'Instalação rápida', quick_install, True)
+        def install_folder():
+            value = filedialog.askdirectory(title='Pasta do jogo ou PS3_GAME')
+            if value: quick_install([value])
+        button_row(setup, ('Selecionar ISO e preparar', play_iso), ('Selecionar pasta do jogo', install_folder))
     def choose_firmware():
         value = filedialog.askopenfilename(title='Firmware PS3UPDAT.PUP', filetypes=[('Firmware PS3', '*.PUP *.pup')])
         if value:
@@ -1187,7 +1237,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         os.startfile(path)
     europe = card(page)
     label(europe, 'VERSÃO EUROPEIA (BLES01939)', 12, GOLD, True)
-    label(europe, 'Use a pasta do jogo ou a ISO europeia e o EBOOT.elf descriptografado do seu disco. A primeira preparação compila o jogo e pode demorar bastante. Os perfis americano e europeu ficam salvos separadamente.', 10, MUTED)
+    label(europe, 'Use a pasta do jogo ou a ISO europeia. O launcher descriptografa o EBOOT.BIN da sua cópia (baixa o RPCS3 oficial só para isso). A primeira preparação compila o jogo e pode demorar bastante. Os perfis americano e europeu ficam salvos separadamente.', 10, MUTED)
     button(europe, 'Preparar versão europeia', prepare_europe)
     button_row(europe, ('Usar perfil europeu', lambda: use_profile('eu100')), ('Usar perfil americano', lambda: use_profile('us140')))
     japan = card(page)
@@ -1305,6 +1355,9 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
                 status.set('Perfil europeu ativo. Clique em Jogar.' if active == 'eu100' else
                            'Perfil japonês ativo. Clique em Jogar.' if active == 'jp130' else
                            'Perfil americano ativo. Clique em Jogar.')
+            elif kind == 'packages_ready':
+                packages.clear()
+                package_text.set('Pacotes importados. Não precisam ser selecionados novamente.')
             elif kind == 'iso_saved':   # the image chosen by hand is now the one 'Play' opens
                 config = json.loads((home / 'build-atual.json').read_text(encoding='utf-8'))
                 folder.set(config.get('game_root', '')); ready = True

@@ -73,6 +73,8 @@ The standalone preparation modules are original implementations using published
 PS3 format layouts and public constants. See docs/NATIVE-PREPARATION.md for
 pinned primary references. RPCS3 implementation code and binaries are not
 incorporated in these modules or invoked by the standalone preparation path.
+The one exception is an encrypted European EBOOT.BIN: the official RPCS3 build is
+then downloaded (not bundled) and run only to decrypt that file.
 AES operations use the already bundled PyCryptodome dependency and its existing
 license notices. Owned update/ELF files and generated game code stay local.
 

@@ -66,6 +66,14 @@ class CoverageTests(unittest.TestCase):
         self.strings = {}
         for name in SOURCES:
             self.strings.update(ui_strings(HERE / name))
+        # game_files.py returns its reasons instead of showing them: every sentence in it reaches the player.
+        source = (HERE / 'game_files.py').read_text(encoding='utf-8')
+        documentation = {ast.get_docstring(node, clean=False) for node in ast.walk(ast.parse(source))
+                         if isinstance(node, (ast.Module, ast.FunctionDef, ast.ClassDef))}
+        for node in ast.walk(ast.parse(source)):
+            if (isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value not in documentation and
+                    re.match(r'[A-ZÀ-Ý]\S* .* ', node.value)):
+                self.strings.setdefault(node.value, f'game_files.py:{node.lineno}')
 
     def test_sources_are_scanned(self):
         self.assertGreater(len(self.strings), 150)

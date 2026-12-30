@@ -1,3 +1,13 @@
+# Próxima versão — Instalação rápida
+
+- windows/game_files.py: reconhece pelo conteúdo o jogo (ISO, pasta, PKG digital NPUB31321), a atualização, as DLCs, a chave do disco e o executável. O botão Instalação rápida (e o primeiro Jogar) recebe tudo de uma vez e lista os arquivos que não servem, com o motivo.
+- ISO criptografada: com a chave do disco do próprio jogador (.dkey, 32 dígitos hexadecimais, ou .key, 16 bytes), o launcher grava uma cópia descriptografada em iso-descriptografada/. O original só é lido, a chave não vai para o log e nenhuma chave acompanha o launcher. A cópia que nenhum perfil usa entra em "Liberar espaço".
+- Atualização oficial (USA 1.40; Japão 1.10, 1.20 e 1.30): pode ser baixada do servidor da Sony. O SHA-1 anunciado é conferido, e o importador ainda confere título, versão e o SHA-256 do executável. O jogo e as DLCs não são baixados: são sempre do jogador.
+- Versão europeia: não pede mais o EBOOT.elf. O EBOOT.BIN sai da pasta ou da ISO e é descriptografado pelo RPCS3 oficial, baixado só nesse caso; o resultado precisa ter o hash da versão suportada.
+- PKG do jogo digital (NPUB31321), experimental: os dados são extraídos em jogo-pkg/ no formato do disco, e o executável usado é o da atualização 1.40 do disco. Dados presos a uma licença da PSN são recusados.
+- Pasta do jogo: aceita também USRDIR e uma pasta com um único jogo dentro; se só houver uma ISO, o aviso diz isso. A pasta escolhida vai para o preparacao.log, e uma pasta errada é pedida de novo em vez de repetir o erro.
+- O perfil oficial aceita a pasta extraída do jogo americano, não só a ISO.
+
 # 1.0.73 — Pacote sem PyInstaller, tela cheia na barra de tarefas
 
 - tools/package_folder.py e windows/host: o launcher é uma pasta comum. DisgaeaD2Launcher.exe é o WinMain.c do pythonw.exe mais o caminho de _internal/start.py; python312.dll e os .pyd são os arquivos assinados do python.org; a biblioteca padrão, os pacotes e os scripts ficam em _internal. O executável feito pelo PyInstaller, sozinho, levava 10 de 70 no VirusTotal (1.0.68).

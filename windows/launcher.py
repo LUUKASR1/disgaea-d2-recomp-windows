@@ -175,10 +175,12 @@ GAME_STARTUP_FILES = (
 
 
 def game_root(path):
-    path = Path(path).resolve()
-    if path.name.upper() == 'PS3_GAME':
-        path = path.parent
-    if not (path / 'PS3_GAME/USRDIR/EBOOT.BIN').is_file():
+    from game_files import images_in, locate_game
+    chosen, path = Path(path), locate_game(path)
+    if path is None:
+        images = images_in(chosen)
+        if images:
+            raise ValueError('Esta pasta tem uma ISO ({name}), não o jogo extraído. Escolha o arquivo .iso.'.format(name=images[0]))
         raise ValueError('Selecione a pasta do jogo ou PS3_GAME contendo USRDIR/EBOOT.BIN.')
     missing = [name for name in GAME_STARTUP_FILES
                if not (path / name).is_file() or (path / name).stat().st_size == 0]
@@ -511,8 +513,9 @@ class Backend:
         except (OSError, ValueError, KeyError, TypeError):
             return None
 
-    def helper(self):
-        if self.standalone: raise RuntimeError('O perfil standalone não utiliza RPCS3.')
+    def helper(self, decrypt_only=False):
+        """The official RPCS3, as a preparation tool. The standalone profile uses it only to decrypt a disc EBOOT.BIN."""
+        if self.standalone and not decrypt_only: raise RuntimeError('O perfil standalone não utiliza RPCS3.')
         directory = self.home / 'auxiliar-rpcs3'
         exe = directory / 'rpcs3.exe'
         if exe.is_file():
@@ -560,8 +563,8 @@ class Backend:
         ensure_runtimes(self.home, download, self.notify)
 
     def prepare(self, folder, packages, firmware=None, iso_path=None):
-        if self.standalone and (not iso_path or firmware):
-            raise ValueError('Standalone requer ISO e PKGs; firmware não é necessário.')
+        if self.standalone and firmware:
+            raise ValueError('Este perfil usa a ISO ou a pasta do jogo e os PKGs; firmware não é necessário.')
         game = self.prepare_iso_source(iso_path) if iso_path else self.check_game_files(folder)
         packages = [Path(package).resolve() for package in packages]
         for package in packages:
@@ -710,20 +713,124 @@ class Backend:
         with (self.home / 'preparacao.log').open('a', encoding='utf-8') as log:
             log.write(datetime.now().isoformat(timespec='seconds') + ' ' + message + '\n')
 
-    def prepare_eu(self, source, elf):
-        """Preview: build the European (BLES01939) game from the user's game folder or ISO plus decrypted EBOOT.elf."""
-        source, elf = Path(source).resolve(), Path(elf).resolve()
+    def readable_image(self, image, key=None):
+        """The image itself, or a decrypted copy in the launcher folder when it is an encrypted disc dump."""
+        from game_files import decrypt_image, disc_key_beside, image_is_encrypted
+        image = Path(image).resolve()
+        if image.suffix.lower() != '.iso' or not image.is_file() or not image_is_encrypted(image):
+            return image   # the native reader reports anything else that is wrong with it
+        key = key or disc_key_beside(image)
+        if not key:
+            raise ValueError('ISO criptografada: escolha junto a chave do seu disco (.dkey).')
+        stat = image.stat()
+        name = hashlib.sha256((str(image) + str(stat.st_size) + str(stat.st_mtime_ns)).encode() + key).hexdigest()[:24]
+        target = self.home / 'iso-descriptografada' / (name + '.iso')
+        if not target.is_file() or target.stat().st_size != stat.st_size:
+            self.log_note('etapa=Descriptografar ISO origem=' + str(image))   # the key itself is never logged
+            decrypt_image(image, key, target, lambda percent: self.notify(
+                'Descriptografando a sua ISO: {percent}%'.format(percent=percent)))
+        return target
+
+    def european_executable(self, source, chosen=None):
+        """The decrypted European executable: the chosen file, or EBOOT.BIN from the player's own folder or image."""
+        from game_files import SELF_MAGIC, extract_executable
+        inputs = self.home / 'entrada-local-eu'
+        inputs.mkdir(parents=True, exist_ok=True)
+        binary, elf = inputs / 'EBOOT.BIN', inputs / 'EBOOT.elf'
+        if chosen:
+            if digest(chosen) == EU_ELF_SHA:
+                return Path(chosen)
+            shutil.copyfile(chosen, binary)
+        else:
+            extract_executable(source, binary)
+        if digest(binary) == EU_ELF_SHA:
+            shutil.copyfile(binary, elf)
+            return elf
+        with binary.open('rb') as stream:
+            encrypted = stream.read(4) == SELF_MAGIC
+        if encrypted:
+            helper = self.helper(decrypt_only=True)
+            self.notify('Descriptografando o EBOOT.BIN da sua cópia.')
+            elf.unlink(missing_ok=True)
+            self.run([helper, '--decrypt', binary], timeout=300, cwd=helper.parent, label='Preparar ELF europeu')
+        if not encrypted or not elf.is_file() or digest(elf) != EU_ELF_SHA:
+            raise ValueError('O executável não é o europeu suportado (BLES01939 1.00). Se você já tem o EBOOT.elf, escolha-o junto com o jogo na Instalação rápida.')
+        return elf
+
+    def extract_game_package(self, package):
+        """The digital game (NPUB31321) from its PKG, laid out like the extracted disc."""
+        self.home.mkdir(parents=True, exist_ok=True)
+        result = self.home / ('jogo-pkg-' + uuid.uuid4().hex + '.txt')
+        self.notify('Extraindo o jogo do PKG. Pode demorar alguns minutos.')
+        try:
+            self.run([sys.executable, self.tool('import_owned_pkg.py'), '--pkg', package,
+                      '--game-folder', self.home / 'jogo-pkg', '--result', result], label='Extrair jogo do PKG')
+            return Path(result.read_text(encoding='utf-8'))
+        finally:
+            result.unlink(missing_ok=True)
+
+    def tool(self, name):
+        return ROOT / 'payload/tools' / name
+
+    def update_installed(self):
+        hdd = self.home / ('hdd0' if self.standalone else 'auxiliar-rpcs3/dev_hdd0')
+        return (hdd / 'game/BLUS31313/USRDIR/Data/START_7.dat').is_file()
+
+    def download_updates(self, edition, versions):
+        from game_files import download_updates
+        self.log_note('etapa=Baixar atualização oficial edicao=' + edition + ' versoes=' + ','.join(versions))
+        return download_updates(edition, versions, self.home / 'downloads', self.notify)
+
+    def install_plan(self, plan, download=False):
+        """Quick install: prepare the game from the files game_files.make_plan() recognized. Returns True when the
+        US game is ready to open, False when only the active profile changed or only packages were imported."""
+        packages = [source.path for source in plan.updates]
+        if download and plan.missing_updates:
+            packages += self.download_updates(plan.edition, plan.missing_updates)
+        packages += [source.path for source in plan.dlc]
+        if plan.game is None:
+            self.install_packages(packages)
+            return False
+        game = plan.game.path
+        if plan.game.kind == 'iso':
+            game = self.readable_image(game, plan.key)
+        elif plan.game.kind == 'game_pkg':
+            game = self.extract_game_package(game)
+        if plan.edition == 'eu100':
+            self.prepare_eu(game, plan.eboot)
+        elif plan.edition == 'jp130':
+            self.prepare_jp(game, packages)
+        else:
+            image = game if plan.game.kind == 'iso' else None
+            self.prepare(None if image else game, packages, iso_path=image)
+        return plan.edition == 'us140'
+
+    def install_packages(self, packages):
+        """Add updates or DLC to the US game that is already prepared, without choosing the game again."""
+        config = self.saved_build('us140')
+        if not config:
+            raise RuntimeError('Escolha também o jogo (ISO, pasta ou PKG) na primeira vez.')
+        for package in packages:
+            self.run([sys.executable, self.tool('import_owned_pkg.py'), '--pkg', package, '--hdd', config['hdd0_root']],
+                     label='Importar PKG sem auxiliar: ' + Path(package).name)
+        self.notify('Pacotes instalados: {count}.'.format(count=len(packages)))
+
+    def prepare_eu(self, source, elf=None):
+        """Preview: build the European (BLES01939) game from the user's game folder or ISO. The executable comes from
+        there too, encrypted or not; elf is an optional EBOOT.elf / EBOOT.BIN chosen by hand."""
+        source = Path(source).resolve()
         folder_mode = source.is_dir()
         if not folder_mode and (source.suffix.lower() != '.iso' or not source.is_file()):
             raise ValueError('Selecione a pasta do jogo europeu (BLES01939) ou uma ISO existente.')
-        if not elf.is_file() or digest(elf) != EU_ELF_SHA:
-            raise ValueError('O EBOOT.elf não é o executável europeu suportado (BLES01939). Descriptografe o EBOOT.BIN do seu disco.')
         if folder_mode:
             game = self.check_game_files(source)
             sfo = (game / 'PS3_GAME/PARAM.SFO').read_bytes()
             if b'BLES01939' not in sfo:
                 raise ValueError('A pasta selecionada não é Disgaea D2 europeu (BLES01939).')
         else:
+            source = self.readable_image(source)
+        elf = self.european_executable(game if folder_mode else source, elf)
+        if not folder_mode:
             game = self.prepare_iso_source(source)
         repo = self.build_workspace('eu100', elf, iso_vfs=not folder_mode, label='Gerar e compilar jogo europeu (prévia)',
                                     message='Prévia europeia: preparando fontes e compilando. Pode demorar bastante.')
@@ -841,7 +948,7 @@ class Backend:
         return root
 
     def prepare_iso_and_play(self, image, packages=(), firmware=None, on_prepared=None):
-        image = Path(image).resolve()
+        image = self.readable_image(image)
         self.prepare(None, packages, firmware, iso_path=image)
         if on_prepared: on_prepared()
         self.play()
@@ -853,6 +960,7 @@ class Backend:
             self.home.mkdir(parents=True, exist_ok=True)
             with (self.home / 'preparacao.log').open('a', encoding='utf-8') as log:
                 log.write(datetime.now().isoformat(timespec='seconds') + ' launcher=' + VERSION + ' etapa=Verificar arquivos do jogo\n')
+                log.write('pasta_escolhida=' + str(folder) + '\n')
                 log.write('falha_arquivos=' + str(error) + '\n')
             raise
 
@@ -922,6 +1030,7 @@ class Backend:
         image = Path(image).resolve()
         if image.suffix.lower() != '.iso' or not image.is_file():
             raise ValueError('Selecione uma ISO existente do jogo USA BLUS31313.')
+        image = self.readable_image(image)
         try:
             config = self.saved_build(profile) if profile else None
             config = config or json.loads((self.home / 'build-atual.json').read_text(encoding='utf-8'))
