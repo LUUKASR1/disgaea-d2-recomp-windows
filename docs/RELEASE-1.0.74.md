@@ -2,6 +2,12 @@
 
 **Nenhum arquivo do jogo, atualização, firmware, chave, save ou código compilado do jogo é distribuído.** Você precisa da sua própria cópia do jogo. Projeto independente, sem vínculo com os detentores dos direitos.
 
+## Imagens da 1.0.74
+
+<p align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/28180161a26829595a707206a5b987db44bb92ed/docs/images/1.0.74/trophy-card.webp" width="720"><br><sub>Imagem do troféu ao lado da lista, no jogo em inglês (Windows)</sub></p>
+
+<p align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/28180161a26829595a707206a5b987db44bb92ed/docs/images/1.0.74/quit-game.webp" width="720"><br><sub>Botão de sair do jogo pedindo a confirmação (Windows)</sub></p>
+
 ## Novidades da 1.0.74
 
 ### Windows
@@ -26,6 +32,12 @@ Quem vem de uma versão mais antiga também recebe o launcher novo, a instalaç�
 # Disgaea D2 Recomp 1.0.74 — Windows and Android
 
 **No game files, updates, firmware, keys, saves or compiled game code are distributed.** You need your own copy of the game. Independent project, not affiliated with the rights holders.
+
+## Images of 1.0.74
+
+<p align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/28180161a26829595a707206a5b987db44bb92ed/docs/images/1.0.74/trophy-card.webp" width="720"><br><sub>Trophy picture beside the list (Windows)</sub></p>
+
+<p align="center"><img src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/28180161a26829595a707206a5b987db44bb92ed/docs/images/1.0.74/quit-game.webp" width="720"><br><sub>Quit Game button asking for confirmation (Windows)</sub></p>
 
 ## What's new in 1.0.74
 
