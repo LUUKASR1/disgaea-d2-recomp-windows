@@ -152,12 +152,28 @@ def generate(source, output):
     text = replace(text, '    off = _off0; mapped = _map0;\n    t->up->lpVtbl->Unmap(t->up, 0, NULL);',
         '    if (!cube) d2_texture_dump(vm_base + off, tl.face_bytes, w, h, fmt & 0xFFu, (int)tl.fmt, mapped, pitch);\n'
         '    off = _off0; mapped = _map0;\n    t->up->lpVtbl->Unmap(t->up, 0, NULL);')
+    # Texture slots, vertex shaders and pipelines as in SDK v0.20. The pinned renderer gave a new texture the first slot the frame
+    # had not used yet, throwing away one the next frame needed again: it was created and decoded once more in the middle of play.
+    text = replace(text, '#define VP_TEX_SLOTS 96', '#define VP_TEX_SLOTS 256')
+    text = replace(text, '#define VP_VS_CACHE 128', '#define VP_VS_CACHE 512')
+    text = replace(text, '#define VP_FP_CACHE 256', '#define VP_FP_CACHE 2048')
+    text = replace(text, '            if (c->used) return i;                /* already bound this frame */',
+        '            c->d2_last = s_d3d.frame_count;\n'
+        '            if (c->used) return i;                /* already bound this frame */')
+    text = replace(text, '        if (!c->used && freeslot < 0) freeslot = i;\n',
+        '        if (!c->used && (freeslot < 0 || (s_d3d.vp_tex[freeslot].res &&   /* an empty slot, else the least recently used */\n'
+        '                         (!c->res || c->d2_last < s_d3d.vp_tex[freeslot].d2_last)))) freeslot = i;\n')
+    text = replace(text, '    t->cube = cube; t->used = 1;\n', '    t->cube = cube; t->used = 1; t->d2_last = s_d3d.frame_count;\n')
+    # Slot 31 onwards wrote its view over the textures of the frame's first draws (descriptors 32...): a range of its own.
+    text = replace(text, '#define DRAW_SRV_BASE 32\n', '#define VP_SRV_BASE 32\n#define DRAW_SRV_BASE (VP_SRV_BASE + 256)   /* VP_TEX_SLOTS */\n')
+    text = replace(text, '    sh.ptr += (u64)(1 + slot) * s_d3d.srv_inc;', '    sh.ptr += (u64)(VP_SRV_BASE + slot) * s_d3d.srv_inc;')
     text = replace(text, 'static int vp_upload_tex_slot(u32 off, u32 w, u32 h, u32 fmt, int cube, u32 mips, u32 src_pitch)\n{',
         'static int vp_upload_tex_slot_orig(u32 off, u32 w, u32 h, u32 fmt, int cube, u32 mips, u32 src_pitch)\n{')
     text = replace(text, '    int used;           /* referenced this frame */\n} VPTexSlot;',
         '    int used;           /* referenced this frame */\n'
         '    ID3D12Resource *d2_rep, *d2_rep_up, *d2_orig; /* texture pack replacement (see texture_replace_adapter.inc) */\n'
-        '    u32 d2_key, d2_w, d2_h, d2_fmt, d2_csum, d2_buttons; int d2_valid, d2_swapped, d2_rgba;\n'
+        '    u32 d2_key, d2_w, d2_h, d2_fmt, d2_csum, d2_buttons; int d2_valid, d2_swapped, d2_rgba, d2_pending;\n'
+        '    u64 d2_last, d2_hash; /* frame that last used the slot; texture pack key */\n'
         '} VPTexSlot;')
     text = replace(text, '/* ---------------------------------------------------------------------------\n * Render-to-texture: offscreen RT pool.',
         '#include "texture_replace_adapter.inc"\n/* ---------------------------------------------------------------------------\n * Render-to-texture: offscreen RT pool.')

@@ -10,15 +10,18 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <cwchar>
+#include <deque>
 #include <stdexcept>
 #include <mutex>
 #include <thread>
 #include <vector>
 #include <map>
+#include <unordered_map>
 #include <string>
 #define A_CPU 1
 #include "vendor/fsr1/ffx_a.h"
@@ -363,10 +366,59 @@ namespace shader_cache{
         Header h;std::memcpy(&h,raw.data(),sizeof h);
         if(h.magic!=kMagic||h.size!=raw.size()-sizeof h||h.check!=fnv(raw.data()+sizeof h,h.size))return false;
         payload.assign(raw.begin()+sizeof h,raw.end());return true;}
+    // Everything saved by earlier sessions is read by a thread while the game starts, and new files are written by another: the frame
+    // that needs a shader never waits for the disk (or for the antivirus looking at the file).
+    struct Shared{std::mutex lock;std::condition_variable wake;std::unordered_map<std::wstring,std::vector<unsigned char>> ram;
+        std::deque<std::pair<std::wstring,std::vector<unsigned char>>> writes;bool writer=false,loaded=false;};
+    Shared& shared(){static Shared* s=new Shared;return *s;}   // never destroyed: the threads may outlive main
+    constexpr size_t kMaxRam=512u<<20;
+    void preload(){
+        static std::once_flag once;
+        std::call_once(once,[]{
+            if(!dir())return;
+            std::thread([]{
+                SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_BELOW_NORMAL);
+                auto& s=shared();const std::wstring folder=dir();size_t total=0,files=0;WIN32_FIND_DATAW found;
+                HANDLE h=FindFirstFileW((folder+L"\\*.bin").c_str(),&found);
+                if(h!=INVALID_HANDLE_VALUE){
+                    do{
+                        const std::wstring path=folder+L"\\"+found.cFileName;std::vector<unsigned char> payload;
+                        if(total>=kMaxRam||!load(path,payload))continue;
+                        total+=payload.size();++files;
+                        std::lock_guard<std::mutex> hold(s.lock);s.ram.emplace(path,std::move(payload));
+                    }while(FindNextFileW(h,&found));
+                    FindClose(h);
+                }
+                {std::lock_guard<std::mutex> hold(s.lock);s.loaded=true;}
+                s.wake.notify_all();
+                std::fprintf(stderr,"[D2SHADERS] %zu files (%zu KB) ready in memory\n",files,total>>10);
+            }).detach();
+        });
+    }
+    bool fetch(const std::wstring& path,std::vector<unsigned char>& payload){
+        auto& s=shared();
+        {std::lock_guard<std::mutex> hold(s.lock);auto it=s.ram.find(path);if(it!=s.ram.end()){payload=it->second;return true;}if(s.loaded)return false;}
+        return load(path,payload);}
+    void forget(const std::wstring& path){auto& s=shared();{std::lock_guard<std::mutex> hold(s.lock);s.ram.erase(path);}DeleteFileW(path.c_str());}
     void store(const std::wstring& path,const void* data,size_t size){
         std::vector<unsigned char> raw(sizeof(Header)+size);
         Header h{kMagic,static_cast<unsigned>(size),fnv(data,size)};
-        std::memcpy(raw.data(),&h,sizeof h);std::memcpy(raw.data()+sizeof h,data,size);write_all(path,raw.data(),raw.size());}
+        std::memcpy(raw.data(),&h,sizeof h);std::memcpy(raw.data()+sizeof h,data,size);
+        auto& s=shared();
+        std::lock_guard<std::mutex> hold(s.lock);
+        s.ram[path].assign(raw.begin()+sizeof h,raw.end());s.writes.emplace_back(path,std::move(raw));
+        if(!s.writer){
+            s.writer=true;
+            std::thread([]{
+                auto& s=shared();std::unique_lock<std::mutex> hold(s.lock);
+                for(;;){
+                    s.wake.wait(hold,[&]{return !s.writes.empty();});
+                    auto next=std::move(s.writes.front());s.writes.pop_front();
+                    hold.unlock();write_all(next.first,next.second.data(),next.second.size());hold.lock();
+                }
+            }).detach();
+        }
+        s.wake.notify_all();}
 }
 extern "C" long d2_cached_compile(const char* hlsl,size_t length,const char* name,const char* target,void** blob,void** errors){
     ID3DBlob** out=reinterpret_cast<ID3DBlob**>(blob);ID3DBlob** err=reinterpret_cast<ID3DBlob**>(errors);
@@ -376,7 +428,7 @@ extern "C" long d2_cached_compile(const char* hlsl,size_t length,const char* nam
         a=shader_cache::fnv(hlsl,length);b=shader_cache::fnv(target,std::strlen(target),a^0x9e3779b97f4a7c15ULL);
         path=shader_cache::file_for(target[0]=='v'?L"vs":L"ps",a,b);
         std::vector<unsigned char> bytes;
-        if(shader_cache::load(path,bytes)){
+        if(shader_cache::fetch(path,bytes)){
             ID3DBlob* b2=nullptr;
             if(SUCCEEDED(D3DCreateBlob(bytes.size(),&b2))){std::memcpy(b2->GetBufferPointer(),bytes.data(),bytes.size());*out=b2;shader_cache::dxbc_hit++;return S_OK;}
         }
@@ -387,11 +439,92 @@ extern "C" long d2_cached_compile(const char* hlsl,size_t length,const char* nam
     if(cached&&SUCCEEDED(hr)&&*out)shader_cache::store(path,(*out)->GetBufferPointer(),(*out)->GetBufferSize());
     return hr;
 }
+// Pipelines saved with their whole description ("lib-" files) are created again by a thread when the game starts, so scenes and
+// effects already seen in an earlier session find theirs ready. Anything missing or refused is created when needed, as before.
+namespace pipelines{
+    struct Element{char name[16];UINT index;DXGI_FORMAT format;UINT slot,offset;D3D12_INPUT_CLASSIFICATION kind;UINT step;};
+    struct Saved{unsigned version;D3D12_BLEND_DESC blend;D3D12_RASTERIZER_DESC raster;D3D12_DEPTH_STENCIL_DESC depth;UINT mask;
+        D3D12_PRIMITIVE_TOPOLOGY_TYPE topology;UINT targets;DXGI_FORMAT rtv[8],dsv;DXGI_SAMPLE_DESC sample;D3D12_PIPELINE_STATE_FLAGS flags;
+        D3D12_INDEX_BUFFER_STRIP_CUT_VALUE strip;UINT elements;Element element[16];UINT vs,ps,blob;};
+    constexpr unsigned kVersion=1;
+    struct Shared{std::mutex lock;std::unordered_map<std::wstring,ID3D12PipelineState*> ready;ID3D12RootSignature* root=nullptr;std::atomic<int> warmed{0};};
+    Shared& shared(){static Shared* s=new Shared;return *s;}
+    void keep(const std::wstring& path,ID3D12PipelineState* pso){
+        auto& s=shared();std::lock_guard<std::mutex> hold(s.lock);
+        if(s.ready.emplace(path,pso).second)pso->AddRef();}
+    ID3D12PipelineState* find(const std::wstring& path){
+        auto& s=shared();std::lock_guard<std::mutex> hold(s.lock);auto it=s.ready.find(path);
+        if(it==s.ready.end())return nullptr;
+        it->second->AddRef();return it->second;}
+    void save(const std::wstring& path,const D3D12_GRAPHICS_PIPELINE_STATE_DESC& d,ID3D12PipelineState* pso){
+        if(d.InputLayout.NumElements>16||d.GS.BytecodeLength||d.HS.BytecodeLength||d.DS.BytecodeLength||d.StreamOutput.NumEntries)return;
+        Saved v;std::memset(&v,0,sizeof v);   // no random padding bytes in the file
+        v.version=kVersion;v.blend=d.BlendState;v.raster=d.RasterizerState;v.depth=d.DepthStencilState;v.mask=d.SampleMask;v.topology=d.PrimitiveTopologyType;
+        v.targets=d.NumRenderTargets;std::memcpy(v.rtv,d.RTVFormats,sizeof v.rtv);v.dsv=d.DSVFormat;v.sample=d.SampleDesc;v.flags=d.Flags;v.strip=d.IBStripCutValue;
+        v.elements=d.InputLayout.NumElements;
+        for(UINT i=0;i<v.elements;++i){
+            const auto& e=d.InputLayout.pInputElementDescs[i];if(std::strlen(e.SemanticName)>=sizeof v.element[i].name)return;
+            std::strcpy(v.element[i].name,e.SemanticName);v.element[i].index=e.SemanticIndex;v.element[i].format=e.Format;v.element[i].slot=e.InputSlot;
+            v.element[i].offset=e.AlignedByteOffset;v.element[i].kind=e.InputSlotClass;v.element[i].step=e.InstanceDataStepRate;
+        }
+        Ref<ID3DBlob> blob;const bool has=SUCCEEDED(pso->GetCachedBlob(blob.put()))&&blob.p;
+        v.vs=static_cast<UINT>(d.VS.BytecodeLength);v.ps=static_cast<UINT>(d.PS.BytecodeLength);v.blob=has?static_cast<UINT>(blob->GetBufferSize()):0;
+        std::vector<unsigned char> bytes(sizeof v+v.vs+v.ps+v.blob);unsigned char* at=bytes.data();
+        auto put=[&](const void* p,size_t n){if(n)std::memcpy(at,p,n);at+=n;};
+        put(&v,sizeof v);put(d.VS.pShaderBytecode,v.vs);put(d.PS.pShaderBytecode,v.ps);if(has)put(blob->GetBufferPointer(),v.blob);
+        shader_cache::store(path,bytes.data(),bytes.size());}
+    // False: not a usable file. The pipeline is compiled again (and saved) when only the driver's part is refused.
+    bool create(ID3D12Device* device,ID3D12RootSignature* root,const std::wstring& path,const std::vector<unsigned char>& bytes,ID3D12PipelineState** out){
+        Saved v;if(bytes.size()<sizeof v)return false;
+        std::memcpy(&v,bytes.data(),sizeof v);
+        if(v.version!=kVersion||v.elements>16||bytes.size()!=sizeof v+static_cast<size_t>(v.vs)+v.ps+v.blob)return false;
+        D3D12_INPUT_ELEMENT_DESC layout[16];
+        for(UINT i=0;i<v.elements;++i){
+            v.element[i].name[sizeof v.element[i].name-1]=0;const auto& e=v.element[i];
+            layout[i]={e.name,e.index,e.format,e.slot,e.offset,e.kind,e.step};
+        }
+        D3D12_GRAPHICS_PIPELINE_STATE_DESC d{};const unsigned char* at=bytes.data()+sizeof v;
+        d.pRootSignature=root;d.VS={at,v.vs};d.PS={at+v.vs,v.ps};d.CachedPSO={v.blob?at+v.vs+v.ps:nullptr,v.blob};
+        d.BlendState=v.blend;d.RasterizerState=v.raster;d.DepthStencilState=v.depth;d.SampleMask=v.mask;d.PrimitiveTopologyType=v.topology;
+        d.NumRenderTargets=v.targets;std::memcpy(d.RTVFormats,v.rtv,sizeof v.rtv);d.DSVFormat=v.dsv;d.SampleDesc=v.sample;d.Flags=v.flags;d.IBStripCutValue=v.strip;
+        d.InputLayout={layout,v.elements};
+        if(SUCCEEDED(device->CreateGraphicsPipelineState(&d,IID_ID3D12PipelineState,reinterpret_cast<void**>(out))))return true;
+        if(!v.blob)return false;
+        d.CachedPSO={};   // new driver or video card
+        if(FAILED(device->CreateGraphicsPipelineState(&d,IID_ID3D12PipelineState,reinterpret_cast<void**>(out))))return false;
+        save(path,d,*out);return true;}
+    // The first pipeline of the game brings the root signature all of them use; the saved ones start being created then.
+    void warm(ID3D12Device* device,ID3D12RootSignature* root){
+        auto& s=shared();
+        {std::lock_guard<std::mutex> hold(s.lock);if(s.root)return;s.root=root;}
+        root->AddRef();device->AddRef();
+        std::thread([device,root]{
+            SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_BELOW_NORMAL);
+            std::vector<std::wstring> paths;const double t0=shader_cache::now_us();
+            {
+                auto& c=shader_cache::shared();std::unique_lock<std::mutex> hold(c.lock);
+                c.wake.wait(hold,[&]{return c.loaded;});
+                for(const auto& entry:c.ram)if(entry.first.find(L"\\lib-")!=std::wstring::npos)paths.push_back(entry.first);
+            }
+            for(const auto& path:paths){
+                Ref<ID3D12PipelineState> have;have.p=find(path);if(have.p)continue;   // the game got there first
+                std::vector<unsigned char> bytes;Ref<ID3D12PipelineState> pso;
+                if(!shader_cache::fetch(path,bytes))continue;
+                if(create(device,root,path,bytes,pso.put())){keep(path,pso.p);++shared().warmed;}
+                else shader_cache::forget(path);
+            }
+            std::fprintf(stderr,"[D2SHADERS] %d of %zu pipelines created ahead in %.0f ms\n",shared().warmed.load(),paths.size(),(shader_cache::now_us()-t0)/1000.0);
+        }).detach();
+    }
+}
+extern "C" int d2_pipelines_warmed(void){return pipelines::shared().warmed.load();}
 extern "C" long d2_create_pso_cached(void* device_ptr,const void* desc_ptr,void** pso_out){
     auto* device=static_cast<ID3D12Device*>(device_ptr);
     const auto* desc=static_cast<const D3D12_GRAPHICS_PIPELINE_STATE_DESC*>(desc_ptr);
     ID3D12PipelineState** out=reinterpret_cast<ID3D12PipelineState**>(pso_out);
     if(!shader_cache::dir()){return device->CreateGraphicsPipelineState(desc,IID_ID3D12PipelineState,pso_out);}
+    shader_cache::preload();pipelines::warm(device,desc->pRootSignature);
+    if(desc->pRootSignature!=pipelines::shared().root)return device->CreateGraphicsPipelineState(desc,IID_ID3D12PipelineState,pso_out);
     // Key = everything that shapes the pipeline except the root signature pointer (the signature is fixed by the game).
     using shader_cache::fnv;
     unsigned long long a=fnv(desc->VS.pShaderBytecode,desc->VS.BytecodeLength),b=fnv(desc->PS.pShaderBytecode,desc->PS.BytecodeLength,0x51ed270b0b0b0b0bULL);
@@ -407,22 +540,28 @@ extern "C" long d2_create_pso_cached(void* device_ptr,const void* desc_ptr,void*
         mix(&e.InputSlot,sizeof e.InputSlot);mix(&e.AlignedByteOffset,sizeof e.AlignedByteOffset);
         mix(&e.InputSlotClass,sizeof e.InputSlotClass);mix(&e.InstanceDataStepRate,sizeof e.InstanceDataStepRate);
     }
-    const std::wstring path=shader_cache::file_for(L"pso",a,b);
-    D3D12_GRAPHICS_PIPELINE_STATE_DESC copy=*desc;
-    std::vector<unsigned char> blob;
-    if(shader_cache::load(path,blob)){
-        copy.CachedPSO.pCachedBlob=blob.data();copy.CachedPSO.CachedBlobSizeInBytes=blob.size();
-        if(SUCCEEDED(device->CreateGraphicsPipelineState(&copy,IID_ID3D12PipelineState,pso_out))){shader_cache::pso_hit++;return S_OK;}
-        DeleteFileW(path.c_str());   // stale (new driver/GPU): rebuild below and replace it
-        copy.CachedPSO={};
+    const std::wstring path=shader_cache::file_for(L"lib",a,b);
+    if((*out=pipelines::find(path))){shader_cache::pso_hit++;return S_OK;}
+    std::vector<unsigned char> bytes;
+    if(shader_cache::fetch(path,bytes)){
+        if(pipelines::create(device,desc->pRootSignature,path,bytes,out)){pipelines::keep(path,*out);shader_cache::pso_hit++;return S_OK;}
+        shader_cache::forget(path);
     }
-    const double t0=shader_cache::now_us();
-    const HRESULT hr=device->CreateGraphicsPipelineState(&copy,IID_ID3D12PipelineState,pso_out);
-    shader_cache::compile_us+=static_cast<long long>(shader_cache::now_us()-t0);shader_cache::pso_miss++;
-    if(SUCCEEDED(hr)&&*out){
-        ID3DBlob* cached=nullptr;
-        if(SUCCEEDED((*out)->GetCachedBlob(&cached))&&cached){shader_cache::store(path,cached->GetBufferPointer(),cached->GetBufferSize());cached->Release();}
+    // Files of versions up to 1.0.72 have only the driver's part: used once and saved in the new form.
+    const std::wstring before=shader_cache::file_for(L"pso",a,b);
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC copy=*desc;HRESULT hr=E_FAIL;
+    if(shader_cache::fetch(before,bytes)){
+        copy.CachedPSO.pCachedBlob=bytes.data();copy.CachedPSO.CachedBlobSizeInBytes=bytes.size();
+        hr=device->CreateGraphicsPipelineState(&copy,IID_ID3D12PipelineState,pso_out);
+        if(SUCCEEDED(hr))shader_cache::pso_hit++;
+        shader_cache::forget(before);copy.CachedPSO={};
     }
+    if(FAILED(hr)){
+        const double t0=shader_cache::now_us();
+        hr=device->CreateGraphicsPipelineState(&copy,IID_ID3D12PipelineState,pso_out);
+        shader_cache::compile_us+=static_cast<long long>(shader_cache::now_us()-t0);shader_cache::pso_miss++;
+    }
+    if(SUCCEEDED(hr)&&*out){pipelines::save(path,copy,*out);pipelines::keep(path,*out);}
     return hr;
 }
 
@@ -694,6 +833,7 @@ extern "C" UINT d2_graphics_guest_width(){return cfg.gw;}
 extern "C" UINT d2_graphics_guest_height(){return cfg.gh;}
 extern "C" int d2_graphics_configure(UINT w,UINT h){
     try{
+        shader_cache::preload();
         cfg={};cfg.gw=w;cfg.gh=h;cfg.rw=dimension("D2_RENDER_WIDTH",w);cfg.rh=dimension("D2_RENDER_HEIGHT",h);
         cfg.ow=dimension("D2_OUTPUT_WIDTH",w);cfg.oh=dimension("D2_OUTPUT_HEIGHT",h);
         const char* mode=std::getenv("D2_UPSCALER");
@@ -985,6 +1125,12 @@ extern "C" uint8_t* d2_texture_replacement(const uint8_t* source,uint32_t source
         if(uint8_t* sheet=d2btn::draw(source,buttons::style,buttons::names,buttons::mask)){*out_w=*out_h=d2btn::BIG;return sheet;}
     }
     return d2tex::pack_enabled()?d2tex::replacement(source,source_bytes,w,h,format,out_w,out_h):nullptr;
+}
+extern "C" uint8_t* d2_texture_replacement_async(const uint8_t* source,uint32_t source_bytes,uint32_t w,uint32_t h,uint32_t format,uint64_t* hash,uint32_t* out_w,uint32_t* out_h,int* pending)
+{
+    *pending=0;
+    if(buttons::on.load()&&d2_buttons_sheet(source,source_bytes,w,h,format))return d2_texture_replacement(source,source_bytes,w,h,format,out_w,out_h);
+    return d2tex::pack_enabled()?d2tex::replacement_async(source,source_bytes,w,h,format,hash,out_w,out_h,pending):nullptr;
 }
 /* Frame times of about the last second, for the detailed FPS counter. */
 extern "C" void d2_graphics_frame_times(float* average_ms,float* slowest_ms){
