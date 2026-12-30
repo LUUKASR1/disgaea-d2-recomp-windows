@@ -1,4 +1,10 @@
-# Próxima versão — Instalação rápida e a mesma aparência do Android
+# 1.0.74 — Botão de sair e imagens dos troféus (com o app Android 1.0.7)
+
+- Botão Sair do Jogo: última linha de Configurações → □ Tela e Controles → Sistema. No painel F1, que só abre quando o jogo não tem essa página (algumas versões japonesas), fica na aba Sistema. O primeiro aperto pede confirmação por 6 segundos; o segundo fecha pelo mesmo caminho do Alt+F4, que espera um save em andamento terminar. O app de Android já tinha.
+- Página Troféus do menu do jogo: à direita da lista, um cartão com a imagem do troféu escolhido, como no app de Android (colorida se conquistado, cinza se bloqueado). As imagens saem do TROPHY.TRP da cópia do jogador; sem esse arquivo, a lista fica como antes. O cartão não aparece nas capturas feitas com F12.
+- Android: Restaurar Padrões, na página de vídeo do menu do jogo, volta a deixar o vídeo de abertura desligado, como no padrão do app 1.0.6.
+
+# 1.0.73 — Instalação rápida e a mesma aparência do Android
 
 - Aparência do app de Android no launcher: barra lateral com logo, estado e o botão JOGAR / INSTALAR JOGO; menus com os mesmos nomes e ordem; cartões de obsidiana com borda prateada e losangos dourados; botões chanfrados; arte do jogo na tela inicial inteira. Cores e formas vêm de MainActivity.java (gothicCard, chunkyLayers, paneTitle) e ficam em tools/make_glass_art.py e windows/glass_ui.py. O tema claro continua, com as mesmas formas. O seletor de ISO usa as mesmas cores.
 - Página Saves nova; o resumo de vídeo foi para Configurações. Os atalhos da tela inicial antiga estão nos menus.

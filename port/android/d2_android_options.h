@@ -15,7 +15,7 @@ struct D2AndroidConfig {
     unsigned fps_pos = 0;      // 0 = TL, 1 = TR, 2 = BL, 3 = BR
     bool perf_mode = true;
     bool mouse = true;         // touch-as-mouse on menus and battle map
-    bool skip_movies = false;
+    bool skip_movies = true;   // on some phones the opening video is black with sound
     bool game_text_pt = true;  // 1 = PT-BR translation overlay, 0 = original game text
     bool trophy_lock = false;
     bool diag = false;         // diagnostic mode: performance report in the log every 5 s

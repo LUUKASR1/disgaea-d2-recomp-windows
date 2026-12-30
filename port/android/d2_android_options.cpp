@@ -400,7 +400,7 @@ void activate(int act, int dir, D2AndroidConfig& cfg)
         save = false;
         break;
     }
-    case A_RESET_VIDEO: cfg.scale_pct = 100; cfg.buffer_pct = 100; cfg.out_res = 0; cfg.upscaler = 0; cfg.picture_fit = 0; cfg.fps_cap = 0; cfg.vsync = true; cfg.speed_pct = 100; cfg.early_flip = true; cfg.perf_mode = true; cfg.skip_movies = false; cfg.mouse = true; break;
+    case A_RESET_VIDEO: cfg.scale_pct = 100; cfg.buffer_pct = 100; cfg.out_res = 0; cfg.upscaler = 0; cfg.picture_fit = 0; cfg.fps_cap = 0; cfg.vsync = true; cfg.speed_pct = 100; cfg.early_flip = true; cfg.perf_mode = true; cfg.skip_movies = true; cfg.mouse = true; break;
     case A_AA: cfg.aa ^= 1u; break;
     case A_SHARPEN: cycle_u(cfg.sharpen, 4); break;
     case A_VIVID: cycle_u(cfg.vivid, 4); break;
