@@ -111,6 +111,7 @@ jobs:
           for part in ferramentas.zip dados.txt jogo.txt novidades.json; do grep -q "assets/$part" files.txt || { echo "missing $part"; exit 1; }; done
           # Nothing that comes from the game may be inside.
           ! grep -Eiq 'libd2game|libd2core|EBOOT|\.dat$|\.pkg$|\.iso$' files.txt
+          python3 tools/android_tools_from_release.py --check-update "out/$name"
           (cd out && sha256sum "$name" | tee SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:

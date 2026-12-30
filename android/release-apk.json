@@ -11,6 +11,9 @@
     "sha256": "e63f9eb8a28575862604ba9411bfd55b50e75aa8ddab7015bd026e102c4931ee",
     "kept_game_sources": [
       "port/src/d2_native_options.cpp"
+    ],
+    "game_keys": [
+      "fb0c2a1d7ed801bd8a8c837d416b69ee05e12ed615bd6c202b94315b195fdce4"
     ]
   }
 }

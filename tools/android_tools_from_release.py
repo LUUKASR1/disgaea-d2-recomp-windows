@@ -7,7 +7,11 @@ scripts inside the zip are refreshed. With this and build_android_core.py --runt
 
 The files compiled into the player's game program (GAME_SOURCES) must match the published ones: then the program already
 built on the device stays valid (assets/jogo.txt) and nobody has to build again. A difference has to be declared in
-android/release-apk.json: "kept_game_sources" keeps the published file. Anything else stops the build."""
+android/release-apk.json: "kept_game_sources" keeps the published file. Anything else stops the build.
+
+A game is also tied to the toolkit key of the app that built it, and that key changes with this project's scripts.
+"game_keys" in android/release-apk.json lists the keys of the apps published since the toolkit one; --check-update
+NEW_APK fails when the new app would refuse a game that the app of the latest release accepts."""
 import argparse
 import hashlib
 import io
@@ -56,11 +60,34 @@ def refresh(old, base, kept=()):
     return out.getvalue(), digest.hexdigest()
 
 
+def app_keys(apk):
+    """(key of the games this app builds, every key it accepts)."""
+    with zipfile.ZipFile(io.BytesIO(apk)) as z:
+        own = z.read('assets/dados.txt').decode().strip()
+        older = z.read('assets/jogo.txt').decode().split() if 'assets/jogo.txt' in z.namelist() else []
+    return own, {own, *older}
+
+
+def check_update(new, published):
+    refused = app_keys(published)[1] - app_keys(new)[1]
+    if refused:
+        raise SystemExit('Players of the published app would have to build the game again. Add to game_keys in '
+                         'android/release-apk.json: ' + ', '.join(sorted(refused)))
+    return app_keys(new)[1]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--apk', type=Path, help='the published APK, when already downloaded')
     parser.add_argument('--out', type=Path, default=ROOT / 'android/app/src/main')
+    parser.add_argument('--check-update', type=Path, metavar='NEW_APK', help='only compare NEW_APK with the latest release')
     args = parser.parse_args()
+    if args.check_update:
+        url = f'https://github.com/{REPO}/releases/latest/download/DisgaeaD2-Android-arm64.apk'
+        with urllib.request.urlopen(url, timeout=300) as response: published = response.read()
+        keys = check_update(args.check_update.read_bytes(), published)
+        print('Games already built stay valid: ' + ', '.join(sorted(k[:12] for k in keys)))
+        return
     pin = json.loads((ROOT / 'android/release-apk.json').read_text(encoding='utf-8'))
     base = pin.get('toolkit', pin)
     if args.apk: apk = args.apk.read_bytes()
@@ -77,6 +104,7 @@ def main():
     (assets / 'dados.txt').write_text(key + '\n', encoding='utf-8')
     keys = [published.read('assets/dados.txt').decode().strip()]
     if 'assets/jogo.txt' in published.namelist(): keys += published.read('assets/jogo.txt').decode().split()
+    keys += base.get('game_keys', ())
     (assets / 'jogo.txt').write_text('\n'.join(dict.fromkeys(keys)) + '\n', encoding='utf-8')
     shutil.copyfile(ROOT / 'android/novidades.json', assets / 'novidades.json')
     print(f'Toolkit ready: {len(tools) / 1e6:.1f} MB, key {key}, game programs still valid: {", ".join(k[:12] for k in keys)}')

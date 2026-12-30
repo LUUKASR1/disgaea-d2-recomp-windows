@@ -248,6 +248,7 @@ jobs:
           grep -q "name='org.disgaead2.port' versionCode='$(field versionCode)' versionName='$(field version)'" badging.txt
           unzip -l "out/$name" > files.txt
           for part in lib/arm64-v8a/libd2android.so lib/arm64-v8a/libd2runtime.so lib/arm64-v8a/libd2python.so assets/ferramentas.zip; do grep -q "$part" files.txt || { echo "missing $part"; exit 1; }; done
+          python3 tools/android_tools_from_release.py --check-update "out/$name"
           (cd out && sha256sum "$name" > SHA256SUMS.txt && cat SHA256SUMS.txt)
       - name: Name, verify and checksum the APK
         if: ${{ !inputs.official }}
