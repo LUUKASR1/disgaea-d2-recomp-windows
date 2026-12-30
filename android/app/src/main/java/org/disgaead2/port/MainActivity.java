@@ -985,7 +985,7 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
     private File gameRoot() { return gameRoot(getExternalFilesDir(null)); }
 
     private static final String KEY_SCALE = "scale_pct", KEY_FPS = "show_fps", KEY_EARLY = "early_flip", KEY_TROPHY_LOCK = "trophy_lock", KEY_GPU_DRIVER = "gpu_driver", KEY_PERF = "perf_mode";
-    private static final String KEY_UPSCALER = "upscaler", KEY_OUTRES = "out_res", KEY_FIT = "picture_fit", KEY_FPS_CAP = "fps_cap", KEY_FPS_MODE = "fps_mode", KEY_FPS_POS = "fps_pos", KEY_MOUSE = "mouse", KEY_SKIP_MOVIES = "skip_movies", KEY_GAME_TEXT = "game_text", KEY_SPEED = "game_speed", KEY_VSYNC = "vsync", KEY_DIAG = "diag_mode";
+    private static final String KEY_UPSCALER = "upscaler", KEY_OUTRES = "out_res", KEY_FIT = "picture_fit", KEY_FPS_CAP = "fps_cap", KEY_FPS_MODE = "fps_mode", KEY_FPS_POS = "fps_pos", KEY_MOUSE = "mouse", KEY_SKIP_MOVIES = "skip_movies_106", KEY_GAME_TEXT = "game_text", KEY_SPEED = "game_speed", KEY_VSYNC = "vsync", KEY_DIAG = "diag_mode";
     private static final int[] SCALES = {50, 60, 67, 75, 100};
     private static final int[] SPEEDS = {100, 150, 200, 300};
     private static final int[] FPS_CAPS = {0, 30, 60, 120};
@@ -1064,7 +1064,9 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
     private String perfLabel() { return getString(perfMode() ? R.string.perf_on : R.string.perf_off); }
     private boolean earlyFlip() { return getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_EARLY, true); }
     private boolean mouseEnabled() { return getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_MOUSE, true); }
-    private boolean skipMovies() { return getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_SKIP_MOVIES, false); }
+    // Skipped by default since 1.0.6: on some phones the opening video is black with sound. The key is new because the
+    // old one was saved as "show" even when nobody chose it (syncSettingsFromCfg copies every line).
+    private boolean skipMovies() { return getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_SKIP_MOVIES, true); }
     private boolean gameTextPt() { return getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_GAME_TEXT, true); }
 
     private boolean diagMode() { return getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_DIAG, false); }

@@ -1169,7 +1169,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     label(news_update, variable=update_title, size=14, color='NOTICE', bold=True)
     update_text = news_box(news_update)
     button(news_update, 'Baixar atualização no GitHub', download_update, True, while_playing=True)
-    label(news_update, 'A instalação é manual: feche o jogo e o launcher antes de executar o novo instalador.', 10, MUTED)
+    label(news_update, 'A instalação é manual: feche o jogo e o launcher antes de abrir a versão nova.', 10, MUTED)
     news_installed = card(page)
     installed_title = TextVariable(value='Nesta versão ({version})'.format(version=version))
     label(news_installed, variable=installed_title, size=14, color=GOLD, bold=True)
@@ -1232,7 +1232,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     _, download_button = button_row(updates, ('Verificar atualizações', check_updates), ('Baixar atualização no GitHub', download_update))
     download_button.configure(state='disabled')
     switch(updates, 'Verificar ao abrir o launcher', auto_updates, update_preference, 10)
-    label(updates, 'A verificação não impede jogar. A instalação é manual: feche o jogo e o launcher antes de executar o novo instalador.', 10, MUTED)
+    label(updates, 'A verificação não impede jogar. A instalação é manual: feche o jogo e o launcher antes de abrir a versão nova.', 10, MUTED)
 
     def open_path(path):
         path.mkdir(parents=True, exist_ok=True)

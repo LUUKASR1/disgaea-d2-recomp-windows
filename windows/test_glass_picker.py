@@ -9,7 +9,19 @@ import glass_picker as picker
 def sparse(path, size):
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, 'wb') as f:
-        f.truncate(size)
+        if os.name != 'nt':
+            f.truncate(size)
+            return
+        # truncate() on Windows writes every zero (gigabytes here); SetEndOfFile only sets the size.
+        import ctypes
+        from ctypes import wintypes
+        import msvcrt
+        kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+        kernel.SetFilePointerEx.argtypes = [wintypes.HANDLE, ctypes.c_longlong, ctypes.c_void_p, wintypes.DWORD]
+        kernel.SetEndOfFile.argtypes = [wintypes.HANDLE]
+        handle = msvcrt.get_osfhandle(f.fileno())
+        if not kernel.SetFilePointerEx(handle, size, None, 0) or not kernel.SetEndOfFile(handle):
+            raise ctypes.WinError(ctypes.get_last_error())
 
 
 class GlassPickerLogicTests(unittest.TestCase):
@@ -38,8 +50,9 @@ class GlassPickerLogicTests(unittest.TestCase):
             sparse(root / 'sub/deeper/too-deep/hidden.iso', 2 * 1024 ** 3)
             sparse(root / 'tiny.iso', 10)
             sparse(root / 'notes.txt', 3 * 1024 ** 3)
-            names = [os.path.basename(p) for p, _, _ in picker.find_isos([root, root])]
+            names = [os.path.basename(p) for p, _, _ in picker.find_isos([root, root], budget=60)]
             self.assertEqual(names, ['Disgaea D2 USA.iso', 'ubuntu.iso'])
+            self.assertEqual(picker.find_isos([root], budget=-1), [])   # out of time: stops looking
 
     def test_recent_list_is_deduplicated_capped_and_corruption_safe(self):
         with tempfile.TemporaryDirectory() as tmp:

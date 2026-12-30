@@ -18,6 +18,10 @@ on:
         description: 'Build the Android APK instead of the Windows package; with publish also create the android-v<versionName> pre-release. Together with official: put the pinned APK in the current stable release and leave its Windows files alone'
         type: boolean
         default: false
+      zip_only:
+        description: 'With official: leave the Windows installer out of the release (for example while an antivirus flags it). It is still built and tested, and the ZIP is still scanned'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -95,6 +99,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
           ./windows/test_installer.ps1 -OfficialRelease
       - name: Prepare public assets and checksums
+        env:
+          ZIP_ONLY: ${{ inputs.official && inputs.zip_only }}
         shell: python
         run: |
           from pathlib import Path
@@ -104,7 +110,8 @@ jobs:
           setup = Path('dist-installer/DisgaeaD2Launcher-Setup-Windows-x64.exe')
           data = setup.read_bytes()
           assert data[:2] == b'MZ' and len(data) > 1_000_000
-          shutil.copy2(setup, out / setup.name)
+          if os.environ['ZIP_ONLY'] != 'true':
+              shutil.copy2(setup, out / setup.name)
           package = Path('dist/DisgaeaD2Launcher')
           assert (package / 'DisgaeaD2Launcher.exe').read_bytes()[:2] == b'MZ' and (package / 'python312.dll').is_file()
           with zipfile.ZipFile(out / f'DisgaeaD2Launcher-{release}-Windows-x64.zip', 'w', zipfile.ZIP_DEFLATED) as z:
@@ -141,6 +148,7 @@ jobs:
         shell: bash
         run: |
           if [ -z "$VT_API_KEY" ]; then echo '::warning::VT_API_KEY is not set: VirusTotal was not asked'; exit 0; fi
+          shopt -s nullglob   # no installer with zip_only
           python tools/virustotal_check.py official-assets/*.zip official-assets/*.exe dist/DisgaeaD2Launcher/DisgaeaD2Launcher.exe
 
   publish:
@@ -240,6 +248,7 @@ jobs:
           grep -q "name='org.disgaead2.port' versionCode='$(field versionCode)' versionName='$(field version)'" badging.txt
           unzip -l "out/$name" > files.txt
           for part in lib/arm64-v8a/libd2android.so lib/arm64-v8a/libd2runtime.so lib/arm64-v8a/libd2python.so assets/ferramentas.zip; do grep -q "$part" files.txt || { echo "missing $part"; exit 1; }; done
+          python3 tools/android_tools_from_release.py --check-update "out/$name"
           (cd out && sha256sum "$name" > SHA256SUMS.txt && cat SHA256SUMS.txt)
       - name: Name, verify and checksum the APK
         if: ${{ !inputs.official }}
@@ -353,12 +362,15 @@ jobs:
       - name: Verify checksums and publish the official release
         env:
           GH_TOKEN: ${{ github.token }}
+          ZIP_ONLY: ${{ inputs.zip_only }}
         shell: bash
         run: |
           set -euo pipefail
           (cd verified-assets
-           for name in DisgaeaD2Launcher-Setup-Windows-x64.exe DisgaeaD2Launcher-${RELEASE}-Windows-x64.zip SHA256SUMS.txt release-build.json; do test -s "$name" || { echo "missing $name"; exit 1; }; done
-           test "$(ls | wc -l)" = 4
+           expected="DisgaeaD2Launcher-${RELEASE}-Windows-x64.zip SHA256SUMS.txt release-build.json"
+           if [ "$ZIP_ONLY" != true ]; then expected="$expected DisgaeaD2Launcher-Setup-Windows-x64.exe"; fi
+           for name in $expected; do test -s "$name" || { echo "missing $name"; exit 1; }; done
+           test "$(ls | wc -l)" = "$(echo $expected | wc -w)"
            sha256sum --check --ignore-missing SHA256SUMS.txt)
           (cd android-assets && test "$(ls *.apk | wc -l)" = 1 && sha256sum --check SHA256SUMS.txt)
           mv android-assets/SHA256SUMS.txt android-assets/SHA256SUMS-Android.txt

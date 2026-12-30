@@ -10,7 +10,11 @@
 
 ### Android
 
-App **1.0.5** (código 33). Instale por cima: o jogo, o save e o programa já montado continuam valendo, sem montar de novo.
+App **1.0.6** (código 34). Instale por cima: o jogo, o save e o programa já montado continuam valendo, sem montar de novo.
+
+- **Vídeo de abertura desligado (novo na 1.0.6):** em alguns celulares a tela ficava preta, só com o som. O jogo agora vai direto, também para quem já usava o app. Para ver o vídeo, use **Vídeo de abertura** nas opções.
+
+Também inclui as novidades da 1.0.5:
 
 - **Bem mais rápido no celular:** o modo de imagem HD fazia cinco vezes mais trabalho que o necessário, e o processador e a placa gráfica esperavam um pelo outro. Num POCO X6 Pro, o Hall foi de 24 para cerca de 59 FPS.
 - **Menos engasgos:** um quadro atrasado não espera mais uma atualização extra da tela.
@@ -21,6 +25,8 @@ App **1.0.5** (código 33). Instale por cima: o jogo, o save e o programa já mo
 **Joga no celular? Confira a bateria.** Para economizar energia, o celular costuma segurar o processador, e isso pode causar engasgos e queda de FPS. Desligue a economia de bateria e use o modo de desempenho do aparelho. O passo a passo por marca está no [README](https://github.com/LUUKASR1/disgaea-d2-recomp-windows#readme).
 
 ### Windows
+
+**No Windows, esta versão sai só em ZIP.** Baixe `DisgaeaD2Launcher-1.0.73-Windows-x64.zip`, extraia a pasta inteira e abra `DisgaeaD2Launcher.exe`. Na nossa checagem, a Microsoft marcou o instalador como `Wacatac.B!ml`. Tudo indica falso positivo, mas ele fica de fora até isso se resolver. No VirusTotal, nenhum antivírus marcou o ZIP; o `DisgaeaD2Launcher.exe` de dentro dele foi marcado só pelo APEX, 1 de 74. Quem usou o instalador antes pode passar para o ZIP: o jogo preparado, os saves e as configurações são os mesmos.
 
 - **Mesma aparência do app de Android:** barra lateral com o estado do jogo e o botão JOGAR, menus com os mesmos nomes e a arte do jogo na tela inicial inteira. A tela inicial agora mostra uma imagem só, com o que mudou em cada versão.
 - **Barra de progresso:** downloads, importação de PKG, descriptografia da ISO, conversão e compilação mostram a porcentagem e quanto falta. Quando não dá para saber o total, a barra fica em movimento.
@@ -37,11 +43,12 @@ App **1.0.5** (código 33). Instale por cima: o jogo, o save e o programa já mo
 - **Launcher em pasta comum:** ele deixou de ser um arquivo único empacotado e usa o Python oficial. No ZIP, extraia a pasta inteira.
 - **Uma compilação nova:** no primeiro Jogar, o jogo é compilado de novo (alguns minutos). Os saves continuam onde estão.
 
-**Sobre o antivírus:** o launcher é um programa novo e ainda sem assinatura digital, e alguns antivírus desconfiam disso. Enviamos o arquivo à Microsoft como falso positivo. Baixe só por esta página e confira o `SHA256SUMS.txt`.
+**Sobre o antivírus:** o launcher é um programa novo e ainda sem assinatura digital, e alguns antivírus desconfiam disso. Já enviamos uma versão anterior dele à Microsoft como falso positivo. Baixe só por esta página e confira o `SHA256SUMS.txt`.
 
 ## O que foi testado
 
-- **Android:** no RG477M, a instalação por cima da 1.0.4 manteve os saves, e o jogo ficou em 60 FPS no Hall por cerca de 3 minutos, sem reiniciar o aparelho. A batalha foi testada só no POCO X6 Pro, com versões de teste anteriores, e teve quedas curtas para 50 a 57 FPS. O app final muda em relação ao testado no RG477M apenas no texto das novidades. A posição do toque em telas que não são 16:9 ainda não foi conferida num aparelho. Não testamos em aparelhos com Mali-G615 MC2.
+- **Android 1.0.6:** no RG477M, a instalação por cima da 1.0.5 manteve os saves e o jogo já montado, e o jogo abriu sem o vídeo. Foi um teste curto. Não testamos nos celulares em que a tela ficava preta.
+- **Android 1.0.5:** no RG477M, a instalação por cima da 1.0.4 manteve os saves, e o jogo ficou em 60 FPS no Hall por cerca de 3 minutos, sem reiniciar o aparelho. A batalha foi testada só no POCO X6 Pro, com versões de teste anteriores, e teve quedas curtas para 50 a 57 FPS. A posição do toque em telas que não são 16:9 ainda não foi conferida num aparelho. Não testamos em aparelhos com Mali-G615 MC2.
 - **Windows:** num PC com Windows 11, o jogo compilou, abriu em tela cheia e em janela, trocou com Alt+Tab e ficou perto de 60 FPS no Hall. Não testamos batalha nem som nesta versão. Num segundo teste curto, de cerca de 4 minutos, o jogo abriu em tela cheia a 2560 × 1440 e ainda tinha engasgos pequenos. A correção para eles, a dos 60 Hz, veio depois e só passou por testes automáticos: ainda não foi medida no jogo. O FSR 1 automático, as texturas em HD e a instalação rápida também só passaram por testes automáticos, sem os arquivos do jogo.
 
 # Disgaea D2 Recomp 1.0.73 — Windows and Android
@@ -56,7 +63,11 @@ App **1.0.5** (código 33). Instale por cima: o jogo, o save e o programa já mo
 
 ### Android
 
-App **1.0.5** (code 33). Install it over the old one: your game, your save and the game program you already built stay valid, with no new build.
+App **1.0.6** (code 34). Install it over the old one: your game, your save and the game program you already built stay valid, with no new build.
+
+- **Opening video off (new in 1.0.6):** on some phones the screen stayed black, with only the sound. The game now goes straight in, also for those who already used the app. To see the video, use **Opening video** in the options.
+
+It also includes the news of 1.0.5:
 
 - **Much faster on phones:** the HD image mode did five times more work than needed, and the processor and the graphics chip waited for each other. On a POCO X6 Pro, the hall went from 24 to about 59 FPS.
 - **Less stutter:** a late frame no longer waits for an extra screen refresh.
@@ -67,6 +78,8 @@ App **1.0.5** (code 33). Install it over the old one: your game, your save and t
 **Playing on a phone? Check the battery mode.** To save power, phones often hold the processor back, which can cause stutter and frame drops. Turn battery saver off and use the phone's performance mode. The steps for each brand are in the [README](https://github.com/LUUKASR1/disgaea-d2-recomp-windows#readme).
 
 ### Windows
+
+**On Windows, this version comes only as a ZIP.** Download `DisgaeaD2Launcher-1.0.73-Windows-x64.zip`, extract the whole folder and open `DisgaeaD2Launcher.exe`. In our check, Microsoft flagged the installer as `Wacatac.B!ml`. It looks like a false positive, but the installer stays out until that is settled. On VirusTotal, no antivirus flagged the ZIP; the `DisgaeaD2Launcher.exe` inside it was flagged only by APEX, 1 of 74. If you used the installer before, you can move to the ZIP: the prepared game, the saves and the settings are the same.
 
 - **Same look as the Android app:** side bar with the state of the game and the PLAY button, menus with the same names, and the game's art over the whole home page. The home page now shows a single picture, with what changed in each version.
 - **Progress bar:** downloads, PKG import, ISO decryption, conversion and compilation show the percentage and how much is left. When the total cannot be known, the bar keeps moving.
@@ -83,9 +96,10 @@ App **1.0.5** (code 33). Install it over the old one: your game, your save and t
 - **Launcher as a plain folder:** it is no longer a single packed file, and it uses the official Python. With the ZIP, extract the whole folder.
 - **One new build:** on the first Play, the game is built again (a few minutes). Your saves stay where they are.
 
-**About antivirus programs:** the launcher is a new program without a digital signature yet, and some antivirus engines distrust that. We reported the file to Microsoft as a false positive. Download it only from this page and check `SHA256SUMS.txt`.
+**About antivirus programs:** the launcher is a new program without a digital signature yet, and some antivirus engines distrust that. We reported an earlier build of it to Microsoft as a false positive. Download it only from this page and check `SHA256SUMS.txt`.
 
 ## What was tested
 
-- **Android:** on the RG477M, installing over 1.0.4 kept the saves, and the game held 60 FPS in the hall for about 3 minutes without restarting the device. Battle was tested only on the POCO X6 Pro, with earlier test builds, and had short drops to 50 to 57 FPS. The final app differs from the one tested on the RG477M only in the news text. The touch position on displays that are not 16:9 has not been checked on a device yet. Not tested on devices with a Mali-G615 MC2.
+- **Android 1.0.6:** on the RG477M, installing over 1.0.5 kept the saves and the game already built, and the game opened without the video. It was a short test. Not tested on the phones where the screen stayed black.
+- **Android 1.0.5:** on the RG477M, installing over 1.0.4 kept the saves, and the game held 60 FPS in the hall for about 3 minutes without restarting the device. Battle was tested only on the POCO X6 Pro, with earlier test builds, and had short drops to 50 to 57 FPS. The touch position on displays that are not 16:9 has not been checked on a device yet. Not tested on devices with a Mali-G615 MC2.
 - **Windows:** on a Windows 11 PC, the game compiled, opened in full screen and in a window, switched with Alt+Tab and stayed near 60 FPS in the hall. Battle and sound were not tested in this version. In a second, short test of about 4 minutes, the game opened in full screen at 2560 × 1440 and still had small stutters. The fix for them, the 60 Hz one, came later and has only passed automated tests: it has not been measured in the game yet. Automatic FSR 1, HD textures and quick install have also only passed automated tests, without the game's files.
