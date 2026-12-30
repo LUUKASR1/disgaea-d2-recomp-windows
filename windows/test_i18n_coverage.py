@@ -15,7 +15,7 @@ import unittest
 from launcher_i18n import LANGUAGES, SOURCE_LANGUAGE, Localizer
 
 HERE = Path(__file__).resolve().parent
-SOURCES = ('launcher.py', 'launcher_gui.py')
+SOURCES = ('launcher.py', 'launcher_gui.py', 'stage_progress.py', 'display_settings.py', 'portable_tools.py', 'glass_picker.py')
 UI_CALLS = {'label', 'button', 'small', 'side_label', 'notify', 'RuntimeError', 'ValueError', 'showinfo', 'showerror',
             'showwarning', 'askyesno', 'askyesnocancel', 'askokcancel', 'set', 'title', 'TextVariable'}
 UI_KEYWORDS = {'text', 'value', 'title', 'message', 'label'}   # label: a step, shown as 'Executando: {operation}'

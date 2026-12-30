@@ -20,10 +20,9 @@ class BrandingTests(unittest.TestCase):
             self.assertTrue(size[0] <= width and size[1] <= height, (name, size))
             self.assertIn(data[25], (4, 6))
 
-    def test_own_home_pictures_have_the_expected_size(self):
-        for number in range(1, 6):
-            data = (Path(__file__).parent / ('assets/hero-%d.png' % number)).read_bytes()
-            self.assertEqual(struct.unpack('>II', data[16:24]), (760, 430))
+    def test_own_home_picture_has_the_expected_size(self):
+        data = (Path(__file__).parent / 'assets/hero-1.png').read_bytes()
+        self.assertEqual(struct.unpack('>II', data[16:24]), (760, 430))
 
     def test_icon_has_valid_small_and_large_windows_entries(self):
         data = (Path(__file__).parent / 'assets/launcher.ico').read_bytes()

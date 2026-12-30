@@ -173,14 +173,30 @@ def intact(target, receipt):
     return saved if saved.get('files') == snapshot else None
 
 
+class Meter:
+    """Prints one line for each percent of a large copy; the launcher's bar reads it (windows/stage_progress.py)."""
+    def __init__(self, *packages):
+        self.total = sum(size for package in packages for name, offset, size, kind in package.entries)
+        self.done, self.shown = 0, -1
+
+    def add(self, count):
+        self.done += count
+        if self.total > 16*1024*1024 and self.done*100//self.total != self.shown:
+            self.shown = self.done*100//self.total
+            print(f'progresso={self.done}/{self.total} MB', flush=True)
+
+
 def extract(package, folder):
+    meter = Meter(package)
     for name, offset, size, kind in package.entries:
         out = folder.joinpath(*name.split('/'))
         if kind == 4: out.mkdir(parents=True, exist_ok=True); continue
         out.parent.mkdir(parents=True, exist_ok=True)
         with out.open('xb') as f:
             for position in range(0, size, 1024*1024):
-                f.write(package.read(offset+position, min(1024*1024, size-position)))
+                data = package.read(offset+position, min(1024*1024, size-position))
+                f.write(data)
+                meter.add(len(data))
 
 
 def extract_game(source, folder):
@@ -302,6 +318,7 @@ def install_jp(sources, hdd):
         if not installed(target, receipts / 'BLJS10206.json', record):
             staging = Path(tempfile.mkdtemp(prefix='.pkg-pending-', dir=root))
             try:
+                meter = Meter(*packages)
                 for version in JP_UPDATES:                      # later updates replace earlier files
                     package = by_version[version][0]
                     for name, offset, size, kind in package.entries:
@@ -311,7 +328,9 @@ def install_jp(sources, hdd):
                         out.unlink(missing_ok=True)
                         with out.open('xb') as f:
                             for position in range(0, size, 1024*1024):
-                                f.write(package.read(offset+position, min(1024*1024, size-position)))
+                                data = package.read(offset+position, min(1024*1024, size-position))
+                                f.write(data)
+                                meter.add(len(data))
                 files = commit(staging, target, receipts / 'BLJS10206.json', record)
                 print('Independent PKG import PASS: BLJS10206 1.10+1.20+1.30, files=' + str(len(files)))
             finally:

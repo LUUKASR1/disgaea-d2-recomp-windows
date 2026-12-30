@@ -225,7 +225,7 @@ inline void dump(const uint8_t *source, uint32_t source_bytes, uint32_t w, uint3
   static size_t waiting = 0;
   static Worker *worker = new Worker;
   // A film or an animated surface changes the same place many times a second: those pictures are not textures to improve.
-  struct Changes { unsigned long long since = 0; unsigned count = 0; };
+  struct Changes { unsigned long long last = 0; unsigned count = 0; };
   static std::unordered_map<const uint8_t *, Changes> changes;
   const uint32_t rows = kind >= BC1 && kind <= BC3 ? (h + 3) / 4 : h;
   const size_t bytes = size_t(pitch) * rows;
@@ -235,7 +235,8 @@ inline void dump(const uint8_t *source, uint32_t source_bytes, uint32_t w, uint3
     if (written >= 30000 || seen.count(hash)) return;
     Changes &c = changes[source];
     const unsigned long long now = GetTickCount64();
-    if (now - c.since > 1000) c = {now, 0};
+    if (now - c.last > 1000) c.count = 0;
+    c.last = now;
     if (++c.count > 4) return;
     if (waiting + bytes > (256u << 20)) return; // too much at once: saved the next time the game uploads it
     seen.insert(hash);

@@ -100,7 +100,7 @@ class EncryptedImageTests(Temporary):
         self.assertEqual(self.backend.readable_image(self.root / 'locked.iso'), copy)   # reused, not made again
         self.assertEqual(copy.stat().st_mtime_ns, stamp)
         self.assertNotIn(KEY.hex(), (self.home / 'preparacao.log').read_text(encoding='utf-8').lower())
-        self.assertIn('Descriptografando a sua ISO: 100%', self.messages)
+        self.assertIn('Descriptografando a sua ISO.', self.messages)
 
     def test_wrong_or_missing_key_writes_nothing(self):
         disc(self.root / 'locked.iso', key=KEY)
@@ -211,7 +211,7 @@ class UpdateTests(Temporary):
         body = bytes(range(256)) * 40
         paths = self.fetch(self.server(body))
         self.assertEqual(paths[0].read_bytes(), body)
-        self.assertIn('Baixando a atualização 01.40 da Sony: 100%', self.messages)
+        self.assertIn('Baixando a atualização 01.40 da Sony.', self.messages)
         self.fetch(self.server(body)); self.assertEqual(len(self.opened), 1)
 
     def test_bad_answers_leave_nothing_behind(self):

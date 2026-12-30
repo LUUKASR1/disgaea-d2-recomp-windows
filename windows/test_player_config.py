@@ -20,6 +20,11 @@ class PlayerConfigTests(unittest.TestCase):
         for blocked in ('D2_OUTPUT_WIDTH', 'D2_VSYNC', 'D2_CAPTURE_F8', 'D2_GAME_ISO', 'PATH'):
             self.assertFalse(any(line.startswith('env.' + blocked + '=') for line in lines), blocked)
 
+    def test_fsr_render_size_is_not_stored(self):
+        env = {'D2_UPSCALER': 'fsr1', 'D2_RENDER_WIDTH': '1920', 'D2_RENDER_HEIGHT': '1080', 'D2_OUTPUT_WIDTH': '3840'}
+        self.assertNotIn('D2_RENDER', build_player_config('e', 'c', None, env, {}))
+        self.assertIn('env.D2_RENDER_WIDTH=1920', build_player_config('e', 'c', None, dict(env, D2_UPSCALER='native'), {}))
+
     def test_written_next_to_executable_with_utf8(self):
         with tempfile.TemporaryDirectory() as folder:
             exe = Path(folder) / 'DisgaeaD2Recomp.exe'

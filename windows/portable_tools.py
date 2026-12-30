@@ -18,6 +18,10 @@ TOOLS = {
         'https://github.com/git-for-windows/git/releases/download/v2.56.0.windows.2/MinGit-2.56.0.2-64-bit.zip',
         'da35e72aa21c005a5a0d298cfbae110bc1609a815730ea0dde84b01a1b3cd3be',
         '', ('cmd/git.exe', 'ucrt64/bin/git.exe')),
+    'realesrgan': (   # only for the option "Texturas em HD"
+        'https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip',
+        'abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d',
+        '', ('realesrgan-ncnn-vulkan.exe', 'vcomp140.dll', 'models/realesr-animevideov3-x2.bin', 'models/realesr-animevideov3-x2.param')),
 }
 
 
@@ -30,7 +34,7 @@ def long_path(path):
     return Path('\\\\?\\' + path)
 
 
-def extract_checked(archive, staging):
+def extract_checked(archive, staging, progress=None):
     """Reject traversal, Windows path aliases and symlinks before extraction."""
     with zipfile.ZipFile(archive) as package:
         for entry in package.infolist():
@@ -40,10 +44,16 @@ def extract_checked(archive, staging):
                     p.endswith((' ', '.')) for p in parts) or
                     (entry.external_attr >> 16) & 0o170000 == 0o120000):
                 raise RuntimeError('Caminho inseguro no pacote de ferramentas: ' + name)
-        package.extractall(staging)
+        total, done, shown = sum(entry.file_size for entry in package.infolist()), 0, -1
+        for entry in package.infolist():
+            package.extract(entry, staging)
+            done += entry.file_size
+            if progress and total and done * 100 // total != shown:
+                shown = done * 100 // total
+                progress(done, total, 'MB')
 
 
-def ensure_tool(home, name, download, notify):
+def ensure_tool(home, name, download, notify, progress=None):
     url, sha, prefix, required = TOOLS[name]
     root = Path(home) / 'ferramentas-portateis'
     target = root / (name + '-' + sha[:12])
@@ -61,7 +71,8 @@ def ensure_tool(home, name, download, notify):
     staging = long_path(root / ('x-' + uuid.uuid4().hex[:8]))
     staging.mkdir()
     try:
-        extract_checked(archive, staging)
+        notify('Extraindo ferramentas portáteis: ' + name + '.')
+        extract_checked(archive, staging, progress)
         source = staging / prefix if prefix else staging
         missing = [p for p in required if not (source / p).is_file() or not (source / p).stat().st_size]
         if missing:
@@ -76,9 +87,9 @@ def ensure_tool(home, name, download, notify):
         archive.unlink(missing_ok=True)
 
 
-def portable_environment(home, bundled, download, notify):
-    llvm = ensure_tool(home, 'llvm', download, notify)
-    git = ensure_tool(home, 'git', download, notify)
+def portable_environment(home, bundled, download, notify, progress=None):
+    llvm = ensure_tool(home, 'llvm', download, notify, progress)
+    git = ensure_tool(home, 'git', download, notify, progress)
     env = {k: v for k, v in os.environ.items() if k.upper() not in
            ('PATH', 'LIB', 'INCLUDE', 'LIBPATH', 'CC', 'CXX', 'RC', 'CFLAGS', 'CXXFLAGS', 'LDFLAGS')}
     paths = [llvm / 'bin', git / 'cmd', git / 'ucrt64/bin',

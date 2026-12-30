@@ -32,14 +32,14 @@ class LanguageTests(unittest.TestCase):
         for source, translated in t.catalog.items():
             fields = lambda value: sorted(field for _, field, _, _ in fmt.parse(value) if field)
             self.assertEqual(fields(source), fields(translated), source)
-        for choice in ('Janela', 'Tela cheia sem bordas', 'Nativo', 'Desligado', 'FSR 1 — espacial',
+        for choice in ('Janela', 'Tela cheia (resolução do Windows)', 'Nativo', 'Desligado', 'FSR 1 — espacial',
                        'Cenário — girar câmera', 'Sprites — movimentar personagem',
                        'Shaders — preparar Vulkan', 'Desenho real — comparar Vulkan'):
             self.assertEqual(t.source(t(choice)), choice)
         self.assertEqual(set(LANGUAGES), {'pt-BR', 'en', 'es'})
         spanish = Localizer('es')
         self.assertEqual(spanish('Salvar configurações'), 'Guardar ajustes')
-        for choice in ('Janela', 'Tela cheia sem bordas', 'Nativo', 'Desligado'):
+        for choice in ('Janela', 'Tela cheia (resolução do Windows)', 'Nativo', 'Desligado'):
             self.assertEqual(spanish.source(spanish(choice)), choice)
 
     def test_nested_status_and_errors_preserve_paths_and_technical_details(self):
@@ -66,17 +66,17 @@ class LanguageTests(unittest.TestCase):
         self.assertEqual(interpreter.globalgetvar(str(mode)), 'Windowed')
         self.assertEqual(mode.get(), 'Janela')
         # Simulate a selection made by the ttk combobox, bypassing Python.set.
-        interpreter.globalsetvar(str(mode), 'Borderless fullscreen')
-        self.assertEqual(mode.get(), 'Tela cheia sem bordas')
+        interpreter.globalsetvar(str(mode), 'Full screen (Windows resolution)')
+        self.assertEqual(mode.get(), 'Tela cheia (resolução do Windows)')
         t.language = 'pt-BR'; mode.refresh(); status.refresh()
-        self.assertEqual(interpreter.globalgetvar(str(mode)), 'Tela cheia sem bordas')
+        self.assertEqual(interpreter.globalgetvar(str(mode)), 'Tela cheia (resolução do Windows)')
         self.assertEqual(interpreter.globalgetvar(str(status)), 'Preparação concluída.')
         t.language = 'en'; mode.refresh(); status.set('Jogo em execução.')
-        self.assertEqual(interpreter.globalgetvar(str(mode)), 'Borderless fullscreen')
+        self.assertEqual(interpreter.globalgetvar(str(mode)), 'Full screen (Windows resolution)')
         self.assertEqual(interpreter.globalgetvar(str(status)), 'Game running.')
         t.language = 'es'; mode.refresh(); status.refresh()
-        self.assertEqual(interpreter.globalgetvar(str(mode)), 'Pantalla completa sin bordes')
-        self.assertEqual(mode.get(), 'Tela cheia sem bordas')
+        self.assertEqual(interpreter.globalgetvar(str(mode)), 'Pantalla completa (resolución de Windows)')
+        self.assertEqual(mode.get(), 'Tela cheia (resolução do Windows)')
         self.assertEqual(interpreter.globalgetvar(str(status)), 'Juego en ejecución.')
 
     def test_dialogs_translate_titles_and_filters_not_selected_paths(self):

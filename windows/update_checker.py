@@ -100,6 +100,27 @@ def news_sections(markdown, language, newer_than=None):
     Release notes hold a Portuguese part and an English part, each starting with a top-level '# ' title; Spanish and
     English players read the English part. Returns [(heading, [lines])] for the headings 'Novidades da X' /
     "What's new in X", newest first; with newer_than, only versions above it."""
+    return [(title, _plain(lines)) for title, lines in _raw_sections(markdown, language, newer_than)]
+
+
+def news_items(markdown, language, system='Windows'):
+    """(heading, [(subject, details)]) of the newest version, only what concerns `system` when the note separates them."""
+    for title, lines in _raw_sections(markdown, language):
+        own = [i for i, line in enumerate(lines) if line.strip() == '### ' + system]
+        if own:
+            end = next((i for i in range(own[0] + 1, len(lines)) if lines[i].startswith('### ')), len(lines))
+            lines = lines[own[0] + 1:end]
+        items = []
+        for line in lines:
+            subject = re.match(r'\s*(?:[-*] )?\*\*(.+?)\*\*\s*(.*)', line)
+            text = ' '.join(_plain([subject[2] if subject else line])).removeprefix('•').strip()
+            if subject or (text and not line.startswith('#')):
+                items.append((_plain([subject[1]])[0].rstrip(':') if subject else '', text[:1].upper() + text[1:]))
+        return title, items
+    return None
+
+
+def _raw_sections(markdown, language, newer_than=None):
     parts, current = [], None
     for line in (markdown or '').replace('\r\n', '\n').split('\n'):
         if line.startswith('# '):
@@ -122,7 +143,7 @@ def news_sections(markdown, language, newer_than=None):
             heading, body = (title, []) if keep else (None, [])
         elif heading is not None:
             body.append(line)
-    return [(title, _plain(lines)) for title, lines in sections]
+    return sections
 
 
 def _plain(lines):

@@ -1,4 +1,4 @@
-"""Generate the project's own artwork (no game art): launcher logos, icon and home slides, Android home images.
+"""Generate the project's own artwork (no game art): launcher logos, icon and home picture, Android home images.
 
     python tools/make_original_art.py
 
@@ -173,7 +173,7 @@ def night_scene(w, h, seed, top, bottom, moon=True):
 
 
 def glass_panel(img, box, radius):
-    """Frosted panel at the left of the home slides (where the launcher draws the logo and buttons): the scene behind it,
+    """Frosted panel at the left of the home picture (where the launcher draws the logo and buttons): the scene behind it,
     blurred and tinted with the night colour, a light band at the top and a rim that fades downwards."""
     x0, y0, x1, y1 = box
     blurred = img.crop(box).filter(ImageFilter.GaussianBlur(16))
@@ -210,16 +210,12 @@ def icon(size):
     return img.resize((size, size), Image.LANCZOS)
 
 
-SLIDES = [((60, 30, 120), (176, 54, 104)), ((24, 44, 108), (92, 70, 190)), ((92, 24, 60), (224, 90, 80)),
-          ((20, 60, 90), (60, 150, 150)), ((48, 20, 90), (130, 60, 170))]
-
-
-def home_slides():
-    for i, (top, bottom) in enumerate(SLIDES, 1):
-        scene = night_scene(760, 430, 100 + i, top, bottom)
-        slide = glass_panel(scene, (12, 12, 376, 418), 16).convert('RGBA')
-        slide.putalpha(corner_mask(slide.size, 20))   # rounded: the launcher's wallpaper shows at the corners
-        slide.save(WIN / ('hero-%d.png' % i), optimize=True)
+def home_picture():
+    """Shown on the launcher's home page while there is no title art of the player's copy."""
+    scene = night_scene(760, 430, 101, (60, 30, 120), (176, 54, 104))
+    picture = glass_panel(scene, (12, 12, 376, 418), 16).convert('RGBA')
+    picture.putalpha(corner_mask(picture.size, 20))
+    picture.save(WIN / 'hero-1.png', optimize=True)
 
 
 def home_logo():
@@ -241,7 +237,7 @@ def sidebar_logo():
 
 
 def main():
-    home_slides()
+    home_picture()
     home_logo()
     wordmark(480, 270, 'WIN PORT', (90, 170, 255)).save(WIN / 'logo-winport.png', optimize=True)
     sidebar_logo()

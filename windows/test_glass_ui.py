@@ -137,6 +137,48 @@ class GlassLauncherTests(unittest.TestCase):
                 finally:
                     app.destroy()
 
+    def test_progress_bar_and_the_news_of_the_home_page(self):
+        from launcher import Backend
+        from launcher_gui import run_gui
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / 'DisgaeaD2Recomp-Graphics-Preview'
+            home.mkdir()
+            app, show = run_gui(Backend, home, '1.0.2', lambda p: False, preview=True, official=True)
+            try:
+                app.geometry('1040x640'); app._launcher_i18n[1]('pt-BR')
+                for _ in range(8): app.update(); app.after(20)
+                bar, events, status = app._launcher_progress
+                self.assertEqual(bar.itemcget(bar.track.fill, 'state'), 'hidden')
+                bar.show(118 << 20, 750 << 20, 'MB'); app.update()
+                self.assertEqual(bar.itemcget(bar._share, 'text'), '15%  •  118 / 750 MB')
+                left, _, right, _ = bar.coords(bar.track.covers[1])
+                self.assertAlmostEqual((left - bar.track.left) / bar.track.width, 118 / 750, delta=0.01)
+                status.set('Uma mensagem comprida demais para uma linha só. ' * 8); app.update()
+                self.assertLess(bar.bbox(bar._text)[2], bar.bbox(bar._share)[0])
+                bar.show(0, 0); before = bar.track.step
+                for _ in range(8): app.after(20); app.update()
+                self.assertGreater(bar.track.step, before)            # size unknown: it keeps moving
+                bar.stop(); app.update()
+                self.assertIsNone(bar.track._timer)
+                self.assertTrue(all(bar.itemcget(item, 'state') == 'hidden' for item in (*bar.track.items, bar._share)))
+                hero, _ = app._launcher_home
+                scroll, state, items = app._launcher_news
+                self.assertGreaterEqual(len(items), 5)
+                shown = lambda: [n for n, entry in enumerate(items) if hero.itemcget(entry[2], 'state') == 'normal']
+                self.assertEqual(shown()[0], 0)
+                seen = set(shown())
+                for _ in range(len(items) + 3):
+                    scroll(1); seen |= set(shown())
+                    self.assertLess(max(hero.bbox(items[n][2])[3] for n in shown()), hero.winfo_height())
+                self.assertEqual(seen, set(range(len(items))))        # every item can be read
+                for _ in range(len(items) + 3): scroll(-1)
+                self.assertEqual(shown()[0], 0)
+                app._launcher_i18n[1]('en'); app.update()
+                self.assertTrue(app._launcher_get_settings()['quality_preset'] == 'auto', 'a change of language is not a choice')
+                self.assertIn("What's new in", ' '.join(hero.itemcget(i, 'text') for i in hero.find_all() if hero.type(i) == 'text'))
+            finally:
+                app.destroy()
+
     def test_every_button_works_and_play_starts_the_game(self):
         """Clicks everything in the real window. The first glass version locked itself on Play."""
         import time

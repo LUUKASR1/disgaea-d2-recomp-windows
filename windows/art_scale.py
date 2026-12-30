@@ -2,6 +2,10 @@
 
 Tk can only repeat or drop whole pixels, which leaves jagged edges. Here every row (and then every column) is handled as
 one big integer with 16 bits for each byte, so Python averages a whole line at a time and a full window takes a moment."""
+import struct
+import zlib
+
+PNG = b'\x89PNG\r\n\x1a\n'
 
 
 def _weights(size, count, start, length):
@@ -77,3 +81,74 @@ def resize(pixels, width, height, out_width, out_height, box=None, shade=None):
         for channel in range(3):
             result[index * 3 + channel::out_stride] = data[channel::3]
     return bytes(result)
+
+
+# ---- small transparent PNGs (the game's logo) ----
+
+def _decode(data):
+    if data[:8] != PNG:
+        raise ValueError('Not a PNG')
+    at, packed, head = 8, b'', None
+    while at + 8 <= len(data):
+        size, kind = struct.unpack('>I4s', data[at:at + 8])
+        body = data[at + 8:at + 8 + size]
+        if kind == b'IHDR':
+            head = struct.unpack('>IIBBBBB', body)
+        elif kind == b'IDAT':
+            packed += body
+        at += 12 + size
+    width, height, depth, color, _, _, interlace = head
+    if depth != 8 or color not in (2, 6) or interlace or width * height > 1024 * 1024:
+        raise ValueError('Unsupported PNG')
+    step = 4 if color == 6 else 3
+    raw, rows, previous = zlib.decompress(packed), [], bytearray(width * step)
+    stride = width * step
+    for y in range(height):
+        mode, line = raw[y * (stride + 1)], bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
+        for i in range(stride):
+            left = line[i - step] if i >= step else 0
+            up = previous[i]
+            if mode == 1:
+                line[i] = (line[i] + left) & 255
+            elif mode == 2:
+                line[i] = (line[i] + up) & 255
+            elif mode == 3:
+                line[i] = (line[i] + (left + up) // 2) & 255
+            elif mode == 4:
+                corner = previous[i - step] if i >= step else 0
+                guess = left + up - corner
+                a, b, c = abs(guess - left), abs(guess - up), abs(guess - corner)
+                line[i] = (line[i] + (left if a <= b and a <= c else up if b <= c else corner)) & 255
+        rows.append(line)
+        previous = line
+    return width, height, step, rows
+
+
+def shrink_png(data, width):
+    """A PNG scaled down to `width`, averaging the pixels (alpha weighted)."""
+    w, h, step, rows = _decode(data)
+    if width >= w:
+        return data
+    height = max(1, round(h * width / w))
+    spans = lambda size, count: [(i * size / count, (i + 1) * size / count) for i in range(count)]
+    def weights(a, b):
+        return [(k, min(b, k + 1) - max(a, k)) for k in range(int(a), min(int(b) + 1, 10 ** 6)) if min(b, k + 1) > max(a, k)]
+    columns = [weights(a, b) for a, b in spans(w, width)]
+    out = bytearray()
+    for a, b in spans(h, height):
+        lines = [(rows[k], share) for k, share in weights(a, b) if k < h]
+        out.append(0)
+        for column in columns:
+            red = green = blue = alpha = total = 0.0
+            for line, share in lines:
+                for k, part in column:
+                    if k >= w:
+                        continue
+                    i, amount = k * step, share * part
+                    opacity = line[i + 3] * amount if step == 4 else 255 * amount
+                    red += line[i] * opacity; green += line[i + 1] * opacity; blue += line[i + 2] * opacity
+                    alpha += opacity; total += amount
+            out += bytes((round(red / alpha), round(green / alpha), round(blue / alpha), round(alpha / total))) if alpha else b'\0\0\0\0'
+    chunk = lambda kind, body: struct.pack('>I', len(body)) + kind + body + struct.pack('>I', zlib.crc32(kind + body))
+    return (PNG + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 6, 0, 0, 0)) +
+            chunk(b'IDAT', zlib.compress(bytes(out), 6)) + chunk(b'IEND', b''))

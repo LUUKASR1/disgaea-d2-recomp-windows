@@ -11,6 +11,13 @@
 - PKG do jogo digital (NPUB31321), experimental: os dados são extraídos em jogo-pkg/ no formato do disco, e o executável usado é o da atualização 1.40 do disco. Dados presos a uma licença da PSN são recusados.
 - Pasta do jogo: aceita também USRDIR e uma pasta com um único jogo dentro; se só houver uma ISO, o aviso diz isso. A pasta escolhida vai para o preparacao.log, e uma pasta errada é pedida de novo em vez de repetir o erro.
 - O perfil oficial aceita a pasta extraída do jogo americano, não só a ISO.
+- Barra de progresso: windows/stage_progress.py lê o que as ferramentas já escrevem no log (ninja, git, conversão) e Backend.progress leva os números à barra (glass_ui.ProgressTrack), com o degradê do app de Android.
+- Início: uma imagem só (a arte do título da cópia do jogador) e a parte Windows das notas da versão (update_checker.news_items). windows/home_slides.py saiu; docs/launcher continua porque os launchers até a 1.0.72 ainda leem de lá.
+- windows/display_settings.py: padrão em tela cheia e predefinição 'auto' (interna = tela ÷ 1,5, entre 1280x720 e 1920x1080, com FSR 1). Quem nunca mudou os padrões antigos passa para os novos; escolhas próprias ficam. O launcher só escreve fullscreen= no settings.ini quando a escolha dele muda.
+- windows/hd_textures.py: letras em 2x a partir do font.lzs dos START*.dat (e da tradução), com nome = hash que o jogo já usa; as outras texturas são salvas pelo jogo (D2_TEXTURE_DUMP) e ampliadas ao fechar com o Real-ESRGAN oficial, baixado e conferido por SHA-256 só nessa opção. Texturas de paleta (personagens) não são trocadas.
+- port/graphics: 256 espaços de textura com descarte da menos usada (eram 96, com a primeira livre do quadro), 512 shaders de vértice e 2048 pipelines, como no SDK v0.20. O espaço 31 em diante escrevia a referência por cima da de outro desenho: faixa própria no heap.
+- port/graphics/graphics.cpp: cache de shaders lido por uma thread na abertura e gravado por outra; arquivos lib- guardam a descrição inteira do pipeline, e uma thread os recria antes de o jogo pedir. Teste: port/graphics/tests/loading_tests.cpp, com três processos seguidos.
+- port/graphics/texture_pack.h: PNG lido e salvo fora da thread que desenha; no máximo 16 MB de trocas por quadro.
 - Inglês e espanhol: nomes das etapas de preparação, motivos de recusa de um PKG e o aviso de troféus movidos apareciam em português. test_i18n_coverage.py agora confere também esses textos.
 
 # 1.0.73 — Pacote sem PyInstaller, tela cheia na barra de tarefas

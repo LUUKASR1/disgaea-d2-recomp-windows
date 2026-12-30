@@ -1,7 +1,16 @@
 """The smooth picture scaler of the home page."""
+import struct
 import unittest
+import zlib
 
-from art_scale import cover_box, resize
+from art_scale import PNG, _decode, cover_box, resize, shrink_png
+
+
+def png(width, height, pixel, mode=0):
+    chunk = lambda kind, body: struct.pack('>I', len(body)) + kind + body + struct.pack('>I', zlib.crc32(kind + body))
+    rows = b''.join(bytes([0]) + bytes(pixel) * width for _ in range(height))
+    return (PNG + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 6, 0, 0, 0)) +
+            chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
 
 
 class ScaleTests(unittest.TestCase):
@@ -29,6 +38,14 @@ class ScaleTests(unittest.TestCase):
                     x, y, w, h = cover_box(*size, *out, left, align)
                     self.assertAlmostEqual(w / h, out[0] / out[1])
                     self.assertTrue(x >= size[0] * left - 1e-6 and y >= -1e-6 and x + w <= size[0] + 1e-6 and y + h <= size[1] + 1e-6)
+
+    def test_shrink_averages_and_ignores_the_colour_of_transparent_pixels(self):
+        small = shrink_png(png(8, 4, (200, 100, 50, 255)), 4)
+        width, height, step, rows = _decode(small)
+        self.assertEqual((width, height, step), (4, 2, 4))
+        self.assertEqual(tuple(rows[0][:4]), (200, 100, 50, 255))
+        clear = _decode(shrink_png(png(8, 4, (200, 100, 50, 0)), 4))[3]
+        self.assertEqual(clear[0][3], 0)
 
 
 if __name__ == '__main__':

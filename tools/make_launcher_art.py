@@ -2,7 +2,7 @@
 
     python tools/make_launcher_art.py <folder with in-game screenshots> <disgaea-logo.png with transparency> [winport-logo.png with transparency]
 
-Writes into windows/assets: hero-1..4.png (banner slides), logo-disgaea.png.
+Writes into windows/assets: hero-1.png (home picture), logo-disgaea.png.
 """
 from pathlib import Path
 import sys
@@ -48,7 +48,7 @@ PANEL_BOX = (14, 14, 366, 416)  # frosted glass panel baked into each slide
 
 def make_slides(folder):
     files = sorted(Path(folder).glob('*.png'))
-    for number, index in enumerate(SLIDES, 1):
+    for number, index in enumerate(SLIDES[:1], 1):
         shot = Image.open(files[index]).convert('RGB')
         crop_h = round(shot.width * H / W)
         y0 = max(0, (shot.height - crop_h) // 2)

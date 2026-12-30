@@ -694,17 +694,105 @@ class ScrollThumb(tk.Frame):
         self.canvas.yview_moveto(first + (event.y_root - start) / max(1, self.canvas.winfo_height()))
 
 
+class ProgressTrack:
+    """The Android app's progress bar, drawn on a canvas: filled up to a share, or a moving piece while the size is unknown."""
+    STOPS = ((0xC8, 0x32, 0x46), (0xD9, 0xA6, 0x48), (0xF5, 0xD4, 0x7A))
+    TRACK, EDGE, HEIGHT = '#0a0c12', '#3e4554', 8
+
+    def __init__(self, canvas):
+        self.canvas, self.share, self.width, self.step, self._timer, self.shown = canvas, None, 0, 0, None, False
+        line = dict(capstyle='round', state='hidden')
+        self.edge = canvas.create_line(0, 0, 0, 0, width=self.HEIGHT + 2, fill=self.EDGE, **line)
+        self.fill = canvas.create_image(0, 0, anchor='w', state='hidden')
+        self.covers = [canvas.create_line(0, 0, 0, 0, width=self.HEIGHT, fill=self.TRACK, capstyle=end, state='hidden') for end in ('butt', 'butt')]
+        self.end = canvas.create_oval(0, 0, 0, 0, fill=self.TRACK, outline='', state='hidden')
+        self.items = (self.edge, self.fill, *self.covers, self.end)
+        canvas.bind('<Destroy>', lambda event: self._stop_timer(), add='+')
+
+    def place(self, left, right, y):
+        self.left, self.y = left, y
+        if right - left != self.width and right - left > 20:
+            self.width = right - left
+            row = []
+            for x in range(self.width):
+                at = x / (self.width - 1) * 2
+                first, last = self.STOPS[int(min(at, 1))], self.STOPS[int(min(at, 1)) + 1]
+                row.append('#%02x%02x%02x' % tuple(round(a + (b - a) * (at - int(min(at, 1)))) for a, b in zip(first, last)))
+            self.picture = tk.PhotoImage(master=self.canvas, width=self.width, height=self.HEIGHT)
+            for y_row, cut in enumerate((3, 1, 1, 0, 0, 1, 1, 3)):   # rounded ends
+                self.picture.put('{' + ' '.join(row[cut:self.width - cut]) + '}', to=(cut, y_row))
+            self.canvas.itemconfigure(self.fill, image=self.picture)
+        self.draw()
+
+    def draw(self):
+        if self.width < 20:
+            return
+        left, right, y = self.left, self.left + self.width, self.y
+        if self.share is None:
+            piece = self.width // 4
+            start = self.step % (self.width + piece) - piece
+            shown = max(0, start), min(self.width, start + piece)
+        else:
+            shown = 0, round(self.width * self.share)
+        self.canvas.coords(self.edge, left + 3, y, right - 3, y)
+        self.canvas.coords(self.fill, left, y)
+        half = self.HEIGHT // 2
+        for cover, (a, b) in zip(self.covers, ((left + 1, left + shown[0]), (left + shown[1], right - half))):
+            self.canvas.coords(cover, a, y, max(a, b), y)
+            self.canvas.itemconfigure(cover, state='normal' if self.shown and b > a else 'hidden')
+        self.canvas.coords(self.end, right - self.HEIGHT, y - half, right, y + half)
+        self.canvas.itemconfigure(self.end, state='normal' if self.shown and shown[1] < self.width - half else 'hidden')
+
+    def colors(self, track, edge):
+        self.canvas.itemconfigure(self.edge, fill=edge)
+        for item in (*self.covers, self.end):
+            self.canvas.itemconfigure(item, fill=track)
+
+    def show(self, share=None):
+        """share 0..1, or None = working, nobody knows how much is left."""
+        self.share = None if share is None else min(1.0, max(0.0, share))
+        if not self.shown:
+            self.shown = True
+            for item in (self.edge, self.fill):
+                self.canvas.itemconfigure(item, state='normal')
+        self.draw()
+        if self.share is None and self._timer is None:
+            self._tick()
+
+    def hide(self):
+        self.shown = False
+        self._stop_timer()
+        for item in self.items:
+            self.canvas.itemconfigure(item, state='hidden')
+
+    def _stop_timer(self):
+        if self._timer is not None:
+            self.canvas.after_cancel(self._timer)
+            self._timer = None
+
+    def _tick(self):
+        self._timer = None
+        try:
+            if self.shown and self.share is None and self.canvas.winfo_exists():
+                self.step += 7
+                self.draw()
+                self._timer = self.canvas.after(30, self._tick)
+        except tk.TclError:
+            pass   # window closed
+
+
 class StatusBar(tk.Canvas):
-    """The floating bar at the bottom: a line of text and, while something runs, a moving stripe."""
+    """The floating bar at the bottom: a line of text and, while something runs, how far it is."""
     HEIGHT = BAR_HEIGHT + 24
 
     def __init__(self, ui, parent, variable, origin):
         super().__init__(parent, height=self.HEIGHT, highlightthickness=0, bd=0)
-        self.ui, self.variable, self.origin, self._running, self._step, self._size = ui, variable, origin, None, 0, None
+        self.ui, self.variable, self.origin, self._size, self._amount = ui, variable, origin, None, ''
         ui.track(self, bg='BG')
         self._behind = self.create_image(0, 0, anchor='nw')
         self._text = self.create_text(44, 6 + BAR_HEIGHT // 2, anchor='w', font=(FONT, 10))
-        self._stripe = self.create_line(0, 0, 0, 0, width=3, capstyle='round', state='hidden')
+        self._share = self.create_text(0, 0, anchor='e', font=(FONT, 10, 'bold'))
+        self.track = ProgressTrack(self)
         variable.trace_add('write', lambda *_: self.draw())
         ui.listeners.append(self.draw)
         self.bind('<Configure>', lambda event: self.draw())
@@ -720,8 +808,23 @@ class StatusBar(tk.Canvas):
                 self._picture = self.ui.wallpaper(self.origin, top, w, self.HEIGHT)
                 self._bar(w)
                 self.itemconfigure(self._behind, image=self._picture)
-            self.itemconfigure(self._text, text=tk.StringVar.get(self.variable), fill=self.ui.color('MUTED'), width=w - 100)
-            self.itemconfigure(self._stripe, fill=self.ui.color('RED'))
+            middle = 6 + BAR_HEIGHT // 2
+            text = tk.StringVar.get(self.variable)
+            if not self.track.shown:
+                self.coords(self._text, 44, middle)
+                self.itemconfigure(self._share, state='hidden')
+                self.itemconfigure(self._text, text=text, fill=self.ui.color('MUTED'), width=w - 100)
+                return
+            self.coords(self._text, 44, middle - 8)
+            self.coords(self._share, w - 44, middle - 8)
+            self.itemconfigure(self._share, text=self._amount, fill=self.ui.color('GOLD'), state='normal')
+            room = w - 100 - (self.bbox(self._share)[2] - self.bbox(self._share)[0] if self._amount else 0)
+            self.itemconfigure(self._text, text=text, fill=self.ui.color('TEXT'), width=0)
+            while len(text) > 8 and self.bbox(self._text)[2] - 44 > room:   # one line: the bar is right below
+                text = text[:-6].rstrip() + '…'
+                self.itemconfigure(self._text, text=text)
+            self.track.colors(*(('#0a0c12', '#3e4554') if self.ui.theme == 'dark' else ('#d6d8e2', '#9aa1b0')))
+            self.track.place(44, w - 44, middle + 12)
         except tk.TclError:
             pass
 
@@ -733,22 +836,21 @@ class StatusBar(tk.Canvas):
         _copy(self._picture, layer, (0, cut, layer.width(), min(layer.height(), cut + self.HEIGHT)), 24 - MARGIN, 0)
 
     def start(self):
-        if self._running is None:
-            self.itemconfigure(self._stripe, state='normal')
-            self._tick()
+        self.show(0, 0)
+
+    def show(self, done, total, unit=''):
+        """How far the work is; total 0 = working, nobody knows how much is left."""
+        from stage_progress import amount
+        share = min(1.0, done / total) if total else None
+        text = amount(done, total, unit)
+        self._amount = '%d%%  •  %s' % (share * 100, text) if total else text
+        self.track.show(share)
+        self.draw()
 
     def stop(self):
-        if self._running is not None:
-            self.after_cancel(self._running)
-            self._running = None
-        self.itemconfigure(self._stripe, state='hidden')
-
-    def _tick(self):
-        left, right, y, length = 44, self.winfo_width() - 44, 6 + BAR_HEIGHT - 5, 130
-        self._step = (self._step + 7) % max(1, right - left + length)
-        head = left + self._step
-        self.coords(self._stripe, max(left, head - length), y, min(right, head), y)
-        self._running = self.after(30, self._tick)
+        self.track.hide()
+        self._amount = ''
+        self.draw()
 
 
 def dark_title_bar(window, dark):

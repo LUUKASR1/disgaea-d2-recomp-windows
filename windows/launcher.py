@@ -209,13 +209,20 @@ def build_source_signature(workspace):
     return checksum.hexdigest()
 
 
-def download(url, target, sha):
+def download(url, target, sha, progress=None):
     target = Path(target)
     target.parent.mkdir(parents=True, exist_ok=True)
     part = target.with_suffix(target.suffix + '.part')
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'DisgaeaD2Launcher/' + VERSION}), timeout=90) as response, part.open('wb') as f:
-            shutil.copyfileobj(response, f)
+            total, done, shown = int(response.headers.get('Content-Length') or 0), 0, None
+            while data := response.read(1 << 18):
+                f.write(data)
+                done += len(data)
+                step = done * 100 // total if total else done >> 20
+                if progress and step != shown:
+                    shown = step
+                    progress(done, total, 'MB')
         if digest(part) != sha:
             raise RuntimeError('O arquivo baixado falhou na verificacao SHA-256.')
         part.replace(target)
@@ -402,6 +409,7 @@ class Backend:
     def __init__(self, notify, home=HOME):
         self.home = Path(home)
         self.notify = notify
+        self.progress = lambda done, total=0, unit='': None   # see stage_progress; the window replaces it
         self.capture_enabled = False
         self.capture_goal = "scenery"
         self.capture_session = None
@@ -419,6 +427,9 @@ class Backend:
     def standalone(self):
         return is_standalone(self.home)
 
+    def fetch(self, url, target, sha):
+        download(url, target, sha, self.progress)
+
     def run(self, args, env=None, timeout=None, cwd=None, label=None, log_path=None, on_started=None):
         self.home.mkdir(parents=True, exist_ok=True)
         log = Path(log_path) if log_path else self.home / 'preparacao.log'
@@ -433,6 +444,8 @@ class Backend:
             record('launcher=' + VERSION + ' etapa=' + label)
             record('comando=' + subprocess.list2cmdline(args))
             record('pasta=' + str(cwd or Path.cwd()))
+            from stage_progress import followed
+            stop_following = followed(log, f.tell(), self.notify, self.progress) if on_started is None else lambda: None
             try:
                 if on_started is None:
                     result = subprocess.run(args, env=env, cwd=cwd, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, timeout=timeout, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
@@ -446,6 +459,8 @@ class Backend:
             except OSError as error:
                 record('resultado=erro ao iniciar: ' + str(error))
                 raise RuntimeError('Nao foi possivel iniciar ' + label + ': ' + str(error)) from error
+            finally:
+                stop_following()
             record('codigo_saida=' + str(result.returncode))
         if result.returncode:
             raise StageFailure(label, result.returncode, log)
@@ -456,7 +471,7 @@ class Backend:
             source = self.home / 'downloads/PS3UPDAT-4.93.PUP'
             if not source.is_file() or digest(source) != FIRMWARE_SHA:
                 self.notify('Baixando firmware PS3 4.93 da Sony. Somente na primeira preparação.')
-                download(FIRMWARE_URL, source, FIRMWARE_SHA)
+                self.fetch(FIRMWARE_URL, source, FIRMWARE_SHA)
             firmware = str(source)
         if firmware:
             source = Path(firmware).resolve()
@@ -525,7 +540,7 @@ class Backend:
             return exe
         self.notify('Baixando auxiliar RPCS3 oficial; usado somente na preparacao.')
         archive = self.home / 'rpcs3.7z'
-        download(RPCS3_URL, archive, RPCS3_SHA)
+        self.fetch(RPCS3_URL, archive, RPCS3_SHA)
         import py7zr
         staging = self.home / ('auxiliar-' + uuid.uuid4().hex)
         staging.mkdir()
@@ -537,8 +552,8 @@ class Backend:
         # Official RPCS3 builds use BCJ2, which py7zr cannot decompress.
         extractor = self.home / '7zr.exe'
         if not extractor.is_file():
-            download('https://github.com/ip7z/7zip/releases/download/26.04/7zr.exe', extractor,
-                     '256feca8e274e5da655e2a284fabafd9f554365eb164862089dacd4e8276d282')
+            self.fetch('https://github.com/ip7z/7zip/releases/download/26.04/7zr.exe', extractor,
+                       '256feca8e274e5da655e2a284fabafd9f554365eb164862089dacd4e8276d282')
         self.run([extractor, 'x', archive, '-o' + str(staging), '-y'], timeout=180)
         if not (staging / 'rpcs3.exe').is_file():
             raise RuntimeError('Layout do auxiliar RPCS3 nao reconhecido.')
@@ -560,7 +575,7 @@ class Backend:
             for file in misplaced:
                 file.rename(backup / file.name)
             self.notify('Bibliotecas locais anteriores preservadas; usando a instalação oficial do Windows.')
-        ensure_runtimes(self.home, download, self.notify)
+        ensure_runtimes(self.home, self.fetch, self.notify)
 
     def prepare(self, folder, packages, firmware=None, iso_path=None):
         if self.standalone and firmware:
@@ -727,8 +742,8 @@ class Backend:
         target = self.home / 'iso-descriptografada' / (name + '.iso')
         if not target.is_file() or target.stat().st_size != stat.st_size:
             self.log_note('etapa=Descriptografar ISO origem=' + str(image))   # the key itself is never logged
-            decrypt_image(image, key, target, lambda percent: self.notify(
-                'Descriptografando a sua ISO: {percent}%'.format(percent=percent)))
+            self.notify('Descriptografando a sua ISO.')
+            decrypt_image(image, key, target, lambda done: self.progress(done, stat.st_size, 'MB'))
         return target
 
     def european_executable(self, source, chosen=None):
@@ -779,7 +794,7 @@ class Backend:
     def download_updates(self, edition, versions):
         from game_files import download_updates
         self.log_note('etapa=Baixar atualização oficial edicao=' + edition + ' versoes=' + ','.join(versions))
-        return download_updates(edition, versions, self.home / 'downloads', self.notify)
+        return download_updates(edition, versions, self.home / 'downloads', self.notify, progress=self.progress)
 
     def install_plan(self, plan, download=False):
         """Quick install: prepare the game from the files game_files.make_plan() recognized. Returns True when the
@@ -971,7 +986,7 @@ class Backend:
             log.write(datetime.now().isoformat(timespec='seconds') + ' launcher=' + VERSION + ' etapa=Detectar ferramentas C++\n')
             try:
                 from portable_tools import portable_environment
-                env = portable_environment(self.home, ROOT, download, self.notify)
+                env = portable_environment(self.home, ROOT, self.fetch, self.notify, self.progress)
             except Exception as error:
                 log.write('falha_deteccao=' + type(error).__name__ + ': ' + str(error) + '\n')
                 raise
@@ -1103,7 +1118,7 @@ class Backend:
     def free_disk_space(self):
         """Delete what storage_report() lists; trophy progress is merged forward or backed up, never deleted."""
         from storage import free_space, human_size
-        freed, backup, failures = free_space(self.home, self.active_runtimes())
+        freed, backup, failures = free_space(self.home, self.active_runtimes(), progress=self.progress)
         self.log_note('liberar_espaco=' + str(freed) + ' bytes falhas=' + str(len(failures)))
         for path, error in failures:
             self.log_note('falha_ao_apagar=' + str(path) + ': ' + str(error))
@@ -1171,7 +1186,7 @@ class Backend:
             self.notify('Aplicando a tradução nos arquivos da sua cópia.')
             texts = ROOT / 'windows/translations' / language
             return translation.build(read, translation.load(texts), self.home / 'traducoes' / language / name,
-                                     tables=translation.load(texts, 'table-*.json'))
+                                     self.progress, translation.load(texts, 'table-*.json'))
         except (OSError, ValueError, struct.error, IndexError) as error:
             message = 'Tradução não aplicada; o jogo abre no idioma original: ' + str(error)
             self.notify(message)
@@ -1192,6 +1207,47 @@ class Backend:
                 log.write(datetime.now().isoformat(timespec='seconds') + ' ' + message + '\n')
             return None
 
+    def sharper_textures(self, env, mode, config, iso_path, translated):
+        """Environment of the option 'Texturas em HD'. The game opens with its own letters when theirs cannot be made."""
+        import hd_textures
+        import translation
+        env = hd_textures.environment(env, self.home, mode)
+        if mode == 'off':
+            return env
+        try:
+            source = Path(iso_path) if iso_path else Path(config['game_root'])
+            about = source.stat()
+            identity = [str(source), about.st_size, about.st_mtime_ns, translated and (translated / 'traducao.json').read_text(encoding='utf-8')]
+            read = translation.iso_reader(iso_path) if iso_path else translation.folder_reader(config['game_root'])
+            if profile_name(config) == 'us140':
+                read = translation.with_update(read, Path(config['hdd0_root']) / 'game/BLUS31313')
+            reads = [read]
+            if translated:
+                reads.append(lambda name: (translated / 'Data' / name).read_bytes() if (translated / 'Data' / name).is_file() else None)
+            self.notify('Preparando as letras em HD.')
+            hd_textures.prepare_letters(self.home, reads, identity, self.progress)
+            local = os.environ.get('LOCALAPPDATA')
+            hd_textures.own_pictures(self.home, os.environ.get('D2_SETTINGS_DIR') or (local and Path(local) / 'DisgaeaD2Recomp'))
+        except (OSError, ValueError, KeyError, struct.error, IndexError) as error:
+            self.notify('Letras em HD não preparadas; o jogo usa as originais: ' + str(error))
+            self.log_note('letras_hd=' + repr(error))
+        return env
+
+    def enhance_textures(self):
+        """After the game closes: enlarge the textures it saved, for the next time."""
+        import hd_textures
+        from portable_tools import ensure_tool
+        try:
+            if not hd_textures.waiting(self.home):
+                return
+            tool = ensure_tool(self.home, 'realesrgan', self.fetch, self.notify, self.progress) / 'realesrgan-ncnn-vulkan.exe'
+            self.notify('Melhorando as texturas vistas nesta partida. Elas aparecem na próxima vez que o jogo abrir.')
+            made, left = hd_textures.enhance(self.home, tool, self.progress)
+            self.log_note('texturas_hd=' + str(made) + ' restantes=' + str(left))
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+            self.log_note('texturas_hd=' + repr(error))
+            self.notify('Texturas em HD não preparadas; o jogo usa as originais: ' + str(error))
+
     def play(self, iso_path=None, iso_executable=None, iso_root=None):
         config = json.loads((self.home / 'build-atual.json').read_text(encoding='utf-8'))
         if self.sdk_base_changed(config):
@@ -1209,8 +1265,9 @@ class Backend:
         sys.path.insert(0, str(ROOT / 'windows'))
         from iniciar_build import launch_environment
         profile = json.loads((ROOT / 'windows/perfil.json').read_text())
-        from display_settings import load_settings, display_environment, configure_game_window
+        from display_settings import load_settings, display_environment, configure_game_window, starting_mode
         settings = load_settings(self.home)
+        settings['mode'] = starting_mode(settings, os.environ)
         env = display_environment(launch_environment(profile, config, os.environ), settings, home=self.home)
         env.pop('PS3_DISC_OVERLAY', None)
         translated = self.translated_files(config, settings['game_language'], iso_path)
@@ -1224,6 +1281,7 @@ class Backend:
             trp = locate_trp(self.home, dict(config, iso_path=str(iso_path)) if iso_path else config)
         except OSError:
             trp = None
+        env = self.sharper_textures(env, settings['hd_textures'], config, iso_path, translated)
         env.pop('D2_TROPHY_TRP', None)
         if trp:   # names of the trophy page inside the game
             env['D2_TROPHY_TRP'] = str(trp)
@@ -1251,6 +1309,7 @@ class Backend:
         if iso_root is not None:
             env['PS3_VFS_ROOT'] = str(iso_root)
         self.notify('Jogo em execução.')
+        self.progress(None)
         stop = threading.Event()
         workers = []
         def on_started(process):
@@ -1281,6 +1340,8 @@ class Backend:
                     self.last_capture_report = session.finish(log)
                 except Exception as error:
                     self.notify('Não foi possível gerar o ZIP. As capturas permanecem em ' + str(session.directory) + ': ' + str(error))
+        if settings['hd_textures'] == 'all':
+            self.enhance_textures()
         self.notify('Jogo encerrado.' + (' Capturas: ' + str(self.last_capture_report) if self.last_capture_report else ''))
 
     def install_tools(self):

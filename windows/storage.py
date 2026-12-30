@@ -156,7 +156,7 @@ def _remove_tree(path):
         shutil.rmtree(path, onerror=retry)
 
 
-def free_space(home, keep_runtimes=(), stamp=None):
+def free_space(home, keep_runtimes=(), stamp=None, progress=lambda done, total: None):
     """Delete stale workspaces/runtimes, keeping every trophy file.
 
     Returns (bytes freed, trophy backup folder or None, [(path, error)] for folders that could not be removed)."""
@@ -169,7 +169,8 @@ def free_space(home, keep_runtimes=(), stamp=None):
     backup = None
     stamp = stamp or datetime.now().strftime('%Y%m%d-%H%M%S')
     freed, failures = 0, []
-    for path, size in items:
+    for number, (path, size) in enumerate(items):
+        progress(number, len(items))
         try:
             leftovers = trophy_files(path) if path.parent.name == 'builds' else []
             if leftovers:

@@ -12,7 +12,7 @@ from tkinter import ttk, filedialog as raw_filedialog, messagebox as raw_message
 import shutil
 import webbrowser
 
-from display_settings import DEFAULTS, RESOLUTIONS, RENDER_RESOLUTIONS, REFRESH_RATES, QUALITY_PRESETS, preset_render, load_settings, save_settings
+from display_settings import DEFAULTS, RESOLUTIONS, RENDER_RESOLUTIONS, REFRESH_RATES, load_settings, save_settings
 from launcher_i18n import LANGUAGES, Localizer, Dialogs, load_language, save_language, text_variable_class, widget_bindings
 from controls_guide import build_controls_guide
 from profile_home import GRAPHICS, is_standalone, profile_kind
@@ -119,6 +119,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     ui.listeners.append(style_theme)
     busy = False
     backend = Backend(lambda message: events.put(('status', message)), home=home)
+    backend.progress = lambda done, total=0, unit='': events.put(('progress', (done, total, unit)))
     config = {}
     try:
         config = json.loads((home / 'build-atual.json').read_text(encoding='utf-8'))
@@ -146,7 +147,10 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         settings, initial_error = dict(DEFAULTS), str(error)
     resolution = tk.StringVar(value=settings['resolution'])
     graphics_api = tk.StringVar(value='d3d12' if official else settings['graphics_api'])
-    mode = TextVariable(choice=True, value='Janela' if settings['mode'] == 'windowed' else 'Tela cheia sem bordas')
+    MODE_LABELS = {'borderless': 'Tela cheia (resolução do Windows)', 'windowed': 'Janela'}
+    mode = TextVariable(choice=True, value=MODE_LABELS[settings['mode']])
+    HD_LABELS = {'off': 'Desligadas (originais do jogo)', 'letters': 'Só as letras', 'all': 'Letras, menus e cenários'}
+    hd_textures = TextVariable(choice=True, value=HD_LABELS[settings['hd_textures']])
     vsync = tk.BooleanVar(value=settings['vsync'])
     intro_movie = tk.BooleanVar(value=settings['intro_movie'])
     LANGUAGE_LABELS = {'original': 'Original (inglês)', 'pt-BR': 'Português do Brasil (prévia)'}
@@ -154,7 +158,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     refresh_rate = TextVariable(choice=True, value='Nativo' if settings['refresh_rate']=='native' else settings['refresh_rate']+' Hz')
     fps_unlimited = tk.BooleanVar(value=settings['fps_unlimited'])
     vrr = tk.BooleanVar(value=settings['vrr'])
-    PRESET_LABELS = {'custom': 'Personalizado', 'native': 'Nativo — sem upscaling', 'ssaa2': 'Nítido — supersampling 2x',
+    PRESET_LABELS = {'auto': 'Automático — acompanha a sua tela (recomendado)', 'custom': 'Personalizado', 'native': 'Nativo — sem upscaling', 'ssaa2': 'Nítido — supersampling 2x',
                      'fsr_quality': 'FSR 1 — Qualidade', 'fsr_balanced': 'FSR 1 — Equilibrado', 'fsr_performance': 'FSR 1 — Desempenho'}
     quality_preset = TextVariable(choice=True, value=PRESET_LABELS[settings['quality_preset']])
     render_resolution = tk.StringVar(value=settings['render_resolution'])
@@ -258,18 +262,18 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         index = min(int(place), len(stops) - 2)
         return 10, 12, 18, round(stops[index] + (stops[index + 1] - stops[index]) * (place - index))
 
-    def slide_picture(slide, width, height):
-        """The slide's picture, scaled smoothly to cover the whole page."""
+    def home_picture(path, title, width, height):
+        """The home page's picture, scaled smoothly to cover the whole page."""
         from art_scale import cover_box, resize
-        source = tk.PhotoImage(master=app, file=str(slide['path']))
+        source = tk.PhotoImage(master=app, file=str(path))
         size = source.width(), source.height()
         data = source.tk.call(source, 'data', '-format', 'ppm')
         pixels = memoryview(data if isinstance(data, bytes) else data.encode('latin-1'))[-3 * size[0] * size[1]:]
         # The title art has its characters on the right and an empty left side.
-        if slide['title']:
+        if title:
             box = cover_box(*size, width, height, 0.30, 0.72)
         else:   # the launcher's own pictures have a frame drawn on their edge
-            trim = 6 if slide['path'].parent == assets else 0
+            trim = 6
             x, y, w, h = cover_box(size[0] - 2 * trim, size[1] - 2 * trim, width, height)
             box = x + trim, y + trim, w, h
         scaled = resize(pixels, *size, width, height, box, lambda column: fade(column, width))
@@ -279,7 +283,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         """The game's own logo (PS3_GAME/ICON0.PNG of the player's copy), or None. Never shipped."""
         try:
             import base64
-            from home_slides import shrink_png
+            from art_scale import shrink_png
             from player_art import find_game_icon
             path = find_game_icon(home, config.get('game_root'), config.get('iso_path'))
             if not path:
@@ -403,11 +407,12 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
                 'upscaler': 'fsr1' if upscaler.get().startswith('FSR 1') else 'native',
                 'fsr_sharpness': sharpness.get(), 'frame_generation': False,
                 'hud_after_upscale': hud_after_upscale.get(), 'frame_log': frame_log.get(), 'intro_movie': intro_movie.get(),
+                'hd_textures': next(key for key, text in HD_LABELS.items() if text == hd_textures.get()),
                 'game_language': next(key for key, text in LANGUAGE_LABELS.items() if text == game_language.get()),
                 'quality_preset': next(key for key, text in PRESET_LABELS.items() if text == quality_preset.get())}
 
     def update_summary(*unused):
-        display = resolution.get().replace('x', ' × ') if mode.get() == 'Janela' else 'Resolução do monitor'
+        display = resolution.get().replace('x', ' × ') if mode.get() == 'Janela' else 'Resolução do Windows'
         summary.set(display + '  •  ' + mode.get() + '  •  VSync ' + ('ligado' if vsync.get() else 'desligado'))
         resolution_combo.configure(state='disabled' if busy or mode.get() != 'Janela' else 'readonly')
 
@@ -415,8 +420,9 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         save_settings(home, get_settings())
         status.set('Configurações salvas. Serão aplicadas na próxima abertura do jogo.')
 
+    waiting = True   # False while the game is open: the task goes on, but there is nothing to wait for
     def task(operation):
-        nonlocal busy
+        nonlocal busy, waiting
         if busy:
             return
         busy = True
@@ -433,6 +439,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         threading.Thread(target=execute, daemon=False).start()
         for widget in buttons + entries:
             widget.configure(state='disabled')
+        waiting = True
         progress.start()
         refresh_state()
 
@@ -744,8 +751,11 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         return 'US  •  BLUS31313' if config.get('game_root') or config.get('iso_path') or ready else 'DX12  •  WINDOWS'
     badge_card, news_card, strip_card = HomeCard(), HomeCard(), HomeCard()
     badge_text = hero.create_text(0, 0, anchor='e', font=(FONT, 9, 'bold'), text=badge_label())
-    news_title = hero.create_text(0, 0, anchor='nw', width=290, font=(FONT, 11, 'bold'), state='hidden')
-    news_body = hero.create_text(0, 0, anchor='nw', width=290, font=(FONT, 9), state='hidden')
+    NEWS_WIDTH = 372
+    news_title = hero.create_text(0, 0, anchor='nw', width=NEWS_WIDTH - 32, font=(FONT, 13, 'bold'), state='hidden')
+    news_more = hero.create_text(0, 0, anchor='sw', font=(FONT, 9, 'bold'), state='hidden')
+    news_rail = hero.create_line(0, 0, 0, 0, width=4, capstyle='round', state='hidden')
+    news_items, news_state_home = [], {'first': 0, 'last': 0, 'title': ''}   # items: (gold mark, subject, details)
     # Trophy strip: icons from the player's own TROPHY.TRP; hidden while there is none. A click opens the list.
     strip_icons = []
     strip_text = hero.create_text(0, 0, anchor='w', font=(FONT, 10, 'bold'), state='hidden')
@@ -781,17 +791,14 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     hero.tag_bind('trophies', '<Enter>', lambda event: hero.configure(cursor='hand2'))
     hero.tag_bind('trophies', '<Leave>', lambda event: hero.configure(cursor=''))
 
-    # Each slide: picture file, whether it is the game's title art, and news (function returning (title, lines) in the
-    # current language, or None).
-    slides, hero_dots, hero_state = [], [], {'index': 0, 'pending': None}
-    pictures = {}   # the last pictures shown, already scaled
+    home_art = {'path': None, 'title': False, 'pending': None, 'size': None}
 
     def place_home():
         """Put every item in its place for the size of the page."""
         w, h, edge = hero.winfo_width(), hero.winfo_height(), 18
         if w < 100 or h < 100:
             return   # not laid out yet
-        for item, color in ((badge_text, TEXT), (news_title, 'NOTICE'), (news_body, TEXT), (strip_text, 'NOTICE')):
+        for item, color in ((badge_text, TEXT), (news_title, 'NOTICE'), (news_more, GOLD), (strip_text, 'NOTICE')):
             hero.itemconfigure(item, fill=ui.color(color))
         hero.coords(badge_text, w - edge - 16, edge + 15)
         left, _, right, _ = hero.bbox(badge_text)
@@ -808,73 +815,109 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
             bottom = top - 12
         else:
             strip_card.hide(); hero.itemconfigure(strip_text, state='hidden')
-        if hero.itemcget(news_title, 'state') == 'normal':
-            hero.coords(news_title, edge + 16, 0)
-            hero.coords(news_body, edge + 16, hero.bbox(news_title)[3] + 6)
-            height = hero.bbox(news_body)[3] + 28
-            for item in (news_title, news_body):
-                hero.move(item, 0, bottom - height + 14)
-            news_card.place(edge, bottom - height, 322, height)
-        else:
+        place_news(edge, edge, bottom)
+
+    def place_news(left, top, bottom):
+        """The news of this version, whole items only: the wheel moves through those that do not fit."""
+        for item in [news_title, news_more, news_rail] + [part for entry in news_items for part in entry]:
+            hero.itemconfigure(item, state='hidden')
+        if not news_items:
             news_card.hide()
-        for position, dot in enumerate(hero_dots):
-            x = w - edge - 14 * (len(hero_dots) - position) + 6
-            hero.coords(dot, x - 4, h - edge - 8, x + 4, h - edge)
+            return
+        x, y = left + 16, top + 14
+        hero.coords(news_title, x, y)
+        hero.itemconfigure(news_title, state='normal')
+        y = hero.bbox(news_title)[3] + 10
+        heights = []
+        for mark, subject, details in news_items:
+            height = 0
+            for part in (subject, details):
+                if hero.itemcget(part, 'text'):
+                    hero.itemconfigure(part, state='normal')   # Tk does not measure hidden text
+                    box = hero.bbox(part)
+                    height += box[3] - box[1]
+                    hero.itemconfigure(part, state='hidden')
+            heights.append(height + 10)
+        room = bottom - 34 - y
+        total, first = len(news_items), 0
+        if sum(heights) > room:   # the last position is the one that still fills the card
+            used, last_first = 0, total
+            while last_first and used + heights[last_first - 1] <= room:
+                last_first -= 1
+                used += heights[last_first]
+            first = news_state_home['first'] = min(news_state_home['first'], min(last_first, total - 1))
+        start, index = y, first
+        while index < total and (index == first or y + heights[index] <= bottom - 34):
+            mark, subject, details = news_items[index]
+            hero.coords(mark, x, y)
+            hero.itemconfigure(mark, state='normal', fill=ui.color(GOLD))
+            down = y
+            for part, color in ((subject, 'NOTICE'), (details, TEXT)):
+                if hero.itemcget(part, 'text'):
+                    hero.coords(part, x + 16, down)
+                    hero.itemconfigure(part, state='normal', fill=ui.color(color))
+                    down = hero.bbox(part)[3]
+            y += heights[index]
+            index += 1
+        news_state_home['last'] = index
+        end = min(bottom, y + 30)
+        hero.coords(news_more, x, end - 10)
+        hero.itemconfigure(news_more, state='normal', text=translate('Ver tudo em Novidades') + ('' if index - first == total else '  •  %d–%d / %d  ▲▼' % (first + 1, index, total)))
+        if index - first < total:
+            rail = end - 34 - start
+            hero.coords(news_rail, left + NEWS_WIDTH - 10, start + rail * first / total + 2, left + NEWS_WIDTH - 10, start + rail * index / total - 2)
+            hero.itemconfigure(news_rail, state='normal', fill=ui.color(GOLD))
+        news_card.place(left, top, NEWS_WIDTH, end - top)
+
+    def scroll_news(step):
+        first = news_state_home['first'] + step
+        if 0 <= first and not (step > 0 and news_state_home['last'] >= len(news_items)):
+            news_state_home['first'] = first
+            place_home()
+
+    def render_home_news():
+        """What changed in this launcher, from its own release note, in the language in use."""
+        from update_checker import news_items as read_news
+        for entry in news_items:
+            hero.delete(*entry)
+        news_items.clear()
+        news_state_home['first'] = 0
+        news = read_news(bundled_notes(), translate.language)
+        if news:
+            hero.itemconfigure(news_title, text=news[0])
+            for subject, details in news[1]:
+                texts = [hero.create_text(0, 0, anchor='nw', width=NEWS_WIDTH - 58, font=font, text=text, state='hidden')
+                         for font, text in (((FONT, 10, 'bold'), subject), ((FONT, 9), details))]
+                news_items.append((hero.create_text(0, 0, anchor='nw', font=(FONT, 9), text='◆', state='hidden'), *texts))
+        place_home()
+    hero.tag_bind(news_more, '<Button-1>', lambda event: show('Novidades'))
+    hero.tag_bind(news_more, '<Enter>', lambda event: hero.configure(cursor='hand2'))
+    hero.tag_bind(news_more, '<Leave>', lambda event: hero.configure(cursor=''))
 
     def paint_home():
-        """The current slide's picture at the size of the page."""
-        hero_state['pending'] = None
+        """The one picture of the page, at its size."""
+        home_art['pending'] = None
         w, h = hero.winfo_width(), hero.winfo_height()
-        while slides and w >= 100 and h >= 100:
-            slide = slides[min(hero_state['index'], len(slides) - 1)]
-            key = str(slide['path']), w, h
-            if key not in pictures:
-                try:
-                    picture = slide_picture(slide, w, h)
-                except (tk.TclError, ValueError, OSError):   # unreadable picture: go on without that slide
-                    slides.remove(slide)
-                    set_slides(list(slides))
-                    return
-                while len(pictures) >= 3:
-                    pictures.pop(next(iter(pictures)))
-                pictures[key] = picture
-            hero.itemconfigure(hero_image, image=pictures[key])
+        if not home_art['path'] or w < 100 or h < 100 or home_art['size'] == (w, h):
             return
+        try:
+            picture = home_picture(home_art['path'], home_art['title'], w, h)
+        except (tk.TclError, ValueError, OSError):   # unreadable title art: the launcher's own
+            if not home_art['title']:
+                return
+            home_art.update(path=assets / 'hero-1.png', title=False)
+            return paint_home()
+        home_art.update(size=(w, h), picture=picture)
+        hero.itemconfigure(hero_image, image=picture)
 
     def home_resized(event=None):
         place_home()
-        if hero_state['pending'] is not None:
-            app.after_cancel(hero_state['pending'])
-        hero_state['pending'] = app.after(60, paint_home)
+        if home_art['pending'] is not None:
+            app.after_cancel(home_art['pending'])
+        home_art['pending'] = app.after(60, paint_home)
     hero.bind('<Configure>', home_resized)
     ui.listeners.append(place_home)
-    app.bind('<Destroy>', lambda event: event.widget is app and hero_state['pending'] is not None and app.after_cancel(hero_state['pending']), add='+')
-
-    def hero_show(index):
-        if not slides:
-            return
-        index = min(index, len(slides) - 1)
-        hero_state['index'] = index
-        for position, dot in enumerate(hero_dots):
-            hero.itemconfigure(dot, fill='#f2c864' if position == index else '#6c7484')
-        news = slides[index]['news']() if slides[index]['news'] else None
-        for item in (news_title, news_body):
-            hero.itemconfigure(item, state='normal' if news else 'hidden')
-        if news:
-            hero.itemconfigure(news_title, text=news[0])
-            hero.itemconfigure(news_body, text='\n'.join('•  ' + line for line in news[1]))
-        place_home()
-        if hero_state['pending'] is None:
-            paint_home()
-
-    def set_slides(items):
-        slides[:] = items
-        for dot in hero_dots:
-            hero.delete(dot)
-        hero_dots[:] = [hero.create_oval(0, 0, 0, 0, fill='#6c7484', outline='#0a0b0e') for _ in slides] if len(slides) > 1 else []
-        for position, dot in enumerate(hero_dots):
-            hero.tag_bind(dot, '<Button-1>', lambda event, i=position: hero_show(i))
-        hero_show(hero_state['index'] if hero_state['index'] < len(slides) else 0)
+    app.bind('<Destroy>', lambda event: event.widget is app and home_art['pending'] is not None and app.after_cancel(home_art['pending']), add='+')
 
     play_button = PlayButton(ui, sidebar, 15, 132, 'JOGAR', play)
     side_buttons.append(play_button)
@@ -891,31 +934,17 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     build_status.trace_add('write', sync_state)
     ui.listeners.append(sync_state)
 
-    def load_slides():
-        """Title art of the player's copy, then the project's game pictures with the news, then the player's captures.
-        The launcher's own artwork only fills in while there is nothing else."""
-        from home_slides import cached_slides, caption, notes_caption, player_captures
+    def load_art():
+        """The title art of the player's own copy; the launcher's picture while there is none."""
         from player_art import find_title_art, png_size
-        from update_checker import news_sections
-        own_news = lambda: notes_caption(news_sections(bundled_notes(), translate.language))
-        items = []
-        def add(path, news=None, title=False):
-            size = png_size(path)
-            if size and size[0] >= 640 and size[1] >= 360:
-                items.append({'path': path, 'news': news, 'title': title})
         title = None if preview else find_title_art(home, config.get('game_root'), config.get('iso_path'))
-        listed = [] if preview else cached_slides(home)
-        if title:
-            add(title, None if any(s['version'] == version for s in listed) else own_news, True)
-        for slide in listed:
-            add(slide['path'], (lambda s=slide: caption(s, translate.language)) if slide['title'] else None)
-        if not preview:
-            for path in player_captures():
-                add(path)
-        if len(items) < 2:
-            for number in range(1, 6):
-                add(assets / ('hero-%d.png' % number), own_news if not items else None)
-        set_slides(items)
+        size = title and png_size(title)
+        if not size or size[0] < 640 or size[1] < 360:
+            title = None
+        path = title or assets / 'hero-1.png'
+        if path != home_art['path']:
+            home_art.update(path=path, title=bool(title), size=None)
+            paint_home()
 
     def refresh_identity():
         """After the game or image changes: edition badge, the game's logo and its title art."""
@@ -926,16 +955,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
             sidebar.itemconfigure(sidebar_logo_item, image=logo)
         refresh_state()
         refresh_home_trophies()
-        load_slides()
-
-    def hero_next():
-        try:
-            if active_page[0] == 'Início':
-                hero_show((hero_state['index'] + 1) % len(slides))
-            app.after(6500 if slides[hero_state['index']]['news'] else 4500, hero_next)
-        except tk.TclError:
-            pass  # window closed
-    app.after(5200, hero_next)
+        load_art()
 
     page = bodies['Saves']
     heading(page, 'Saves', 'Os saves ficam no seu PC e não são apagados ao atualizar o launcher.')
@@ -961,10 +981,10 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         api_vulkan.pack(anchor='w', pady=(0, 8)); entries.append(api_vulkan)
         label(video, 'Vulkan é experimental. Se esta versão do jogo não tiver o backend Vulkan, ou ele não iniciar, o jogo avisa e usa DirectX 12.', 10, MUTED)
     label(video, 'Modo de exibição', bold=True)
-    choice(video, mode, ('Janela', 'Tela cheia sem bordas'))
+    choice(video, mode, tuple(MODE_LABELS.values()))
     label(video, 'Resolução de exibição em janela', bold=True)
     resolution_combo = choice(video, resolution, RESOLUTIONS)
-    label(video, 'Em tela cheia sem bordas, usa o tamanho do monitor. Janelas maiores que a área disponível são ajustadas para caber.', 10, MUTED)
+    label(video, 'Em tela cheia, o jogo abre no tamanho da área de trabalho do Windows; F11 ou Alt+Enter troca durante o jogo. Janelas maiores que a área disponível são ajustadas para caber.', 10, MUTED)
     switch(video, 'VSync — reduzir cortes na imagem', vsync)
     label(video, 'Padrão: VSync desligado, como na build que você já utiliza. Ligar pode alterar o ritmo dos quadros.', 10, MUTED)
     switch(video, 'Tocar o vídeo de abertura', intro_movie)
@@ -976,7 +996,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     graphics = card(page)
     label(graphics, 'Qualidade gráfica', bold=True)
     choice(graphics, quality_preset, tuple(PRESET_LABELS.values()))
-    label(graphics, 'Nítido desenha em 2x a resolução e reduz para a tela (bordas mais lisas). FSR 1 desenha em menos pixels e amplia: ganha desempenho em PCs fracos. Personalizado libera as opções abaixo.', 10, MUTED)
+    label(graphics, 'Automático escolhe a resolução interna e amplia com o FSR 1 até o tamanho da tela: mais nítido que esticar a imagem e leve para a placa de vídeo. Nítido desenha em 2x a resolução e reduz (bordas mais lisas, mais pesado). As opções FSR 1 seguintes desenham menos pixels, para PCs fracos. Personalizado usa as opções abaixo.', 10, MUTED)
     label(graphics, 'Resolução interna de renderização', bold=True)
     choice(graphics, render_resolution, RENDER_RESOLUTIONS)
     label(graphics, 'native = 1280 × 720. Alterar a resolução interna muda a rasterização na GPU.', 10, MUTED)
@@ -990,6 +1010,19 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     if not official:
         label(graphics, 'Capturas F8 incluem temporal-probe.json com constantes de dois frames.', 10, MUTED)
     label(page, 'As configurações são aplicadas na próxima abertura do jogo.', 10, MUTED)
+    textures = card(page)
+    label(textures, 'Texturas em HD (opcional)', bold=True)
+    choice(textures, hd_textures, tuple(HD_LABELS.values()))
+    label(textures, 'São feitas neste PC, a partir da sua cópia do jogo. As letras ficam prontas antes de o jogo abrir. Com menus e cenários, o jogo guarda as texturas que aparecem enquanto você joga; ao fechar, o launcher amplia cada uma com o Real-ESRGAN (baixado uma vez, 43 MB) e elas aparecem na próxima abertura. Os personagens continuam com a arte original. Usa mais memória de vídeo; se notar engasgos, escolha Só as letras.', 10, MUTED)
+    def clear_textures():
+        import hd_textures as pack
+        from storage import human_size
+        used = pack.size(home)
+        if not used:
+            messagebox.showinfo('Texturas em HD', 'Nenhuma textura em HD guardada.'); return
+        if messagebox.askyesno('Texturas em HD', 'Apagar as texturas em HD guardadas ({size})? Elas são feitas de novo se a opção continuar ligada.'.format(size=human_size(used))):
+            pack.clear(home)
+    button_row(textures, ('Apagar texturas em HD', clear_textures))
     stutter = card(page)
     switch(stutter, 'Gravar tempo dos quadros (diagnóstico de engasgos)', frame_log)
     label(stutter, 'Grava um arquivo com cada engasgo e se ele veio do jogo (CPU/carregamento) ou da apresentação (VSync/GPU). Não muda o desempenho. Salve, jogue e envie o arquivo frame-times.log.', 10, MUTED)
@@ -1025,18 +1058,18 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     def apply_preset(*unused):
         key = next(k for k, text in PRESET_LABELS.items() if text == quality_preset.get())
         if key == 'custom': return
-        render, mode_name = preset_render(key, resolution.get())
         syncing[0] = True
-        try:
-            render_resolution.set(render); upscaler.set('FSR 1 — espacial' if mode_name == 'fsr1' else 'Desligado')
+        try:   # the presets work these out for the screen when the game opens
+            render_resolution.set('native'); upscaler.set('Desligado')
         finally:
             syncing[0] = False
     def manual_change(*unused):
         # Touching the render size or upscaler by hand means the user is no longer on a preset.
-        if not syncing[0] and quality_preset.get() != PRESET_LABELS['custom']:
+        # A change of language writes the same values again: not a choice.
+        if (not syncing[0] and quality_preset.get() != PRESET_LABELS['custom'] and
+                (render_resolution.get() != 'native' or upscaler.get() != 'Desligado')):
             quality_preset.set(PRESET_LABELS['custom'])
     quality_preset.trace_add('write', apply_preset)
-    resolution.trace_add('write', apply_preset)
     render_resolution.trace_add('write', manual_change)
     upscaler.trace_add('write', manual_change)
     def save_video():
@@ -1047,9 +1080,9 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     button(page, 'Salvar configurações', save_video, True)
     def reset():
         graphics_api.set(DEFAULTS['graphics_api'])
-        resolution.set(DEFAULTS['resolution']); mode.set('Janela'); vsync.set(DEFAULTS['vsync']); intro_movie.set(DEFAULTS['intro_movie']); game_language.set(LANGUAGE_LABELS[DEFAULTS['game_language']]); refresh_rate.set('Nativo'); fps_unlimited.set(DEFAULTS['fps_unlimited']); vrr.set(DEFAULTS['vrr'])
+        resolution.set(DEFAULTS['resolution']); mode.set(MODE_LABELS[DEFAULTS['mode']]); hd_textures.set(HD_LABELS[DEFAULTS['hd_textures']]); vsync.set(DEFAULTS['vsync']); intro_movie.set(DEFAULTS['intro_movie']); game_language.set(LANGUAGE_LABELS[DEFAULTS['game_language']]); refresh_rate.set('Nativo'); fps_unlimited.set(DEFAULTS['fps_unlimited']); vrr.set(DEFAULTS['vrr'])
         render_resolution.set('native'); upscaler.set('Desligado'); sharpness.set(DEFAULTS['fsr_sharpness'])
-        hud_after_upscale.set(False); frame_log.set(False); quality_preset.set(PRESET_LABELS['custom'])
+        hud_after_upscale.set(False); frame_log.set(False); quality_preset.set(PRESET_LABELS[DEFAULTS['quality_preset']])
         save_video()
     button(page, 'Restaurar padrão', reset)
 
@@ -1267,10 +1300,15 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     for variable in (resolution, mode, vsync):
         variable.trace_add('write', update_summary)
     update_summary()
-    app.bind_all('<MouseWheel>', lambda event: canvases[active_page[0]].yview_scroll(-int(event.delta / 120), 'units'))
+    def wheel(event):
+        if active_page[0] == 'Início':
+            scroll_news(-1 if event.delta > 0 else 1)
+        else:
+            canvases[active_page[0]].yview_scroll(-int(event.delta / 120), 'units')
+    app.bind_all('<MouseWheel>', wheel)
 
     def poll():
-        nonlocal busy, ready, config
+        nonlocal busy, ready, config, waiting
         while not events.empty():
             kind, message = events.get()
             if kind == 'update_result':
@@ -1330,8 +1368,13 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
                 config = json.loads((home / 'build-atual.json').read_text(encoding='utf-8'))
                 folder.set(config.get('game_root', '')); ready = True
                 refresh_identity()
-            elif kind == 'slides':
-                load_slides()
+            elif kind == 'progress':
+                done, total, unit = message
+                waiting = done is not None
+                if busy and waiting:
+                    progress.show(done, total, unit)
+                elif busy:   # the game is open: nothing to wait for
+                    progress.stop()
             elif kind == 'prepared':
                 config = json.loads((home / 'build-atual.json').read_text(encoding='utf-8'))
                 folder.set(config.get('game_root', ''))
@@ -1341,6 +1384,8 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
                 status.set('Preparação concluída. Iniciando o jogo…')
             else:
                 status.set(message)
+                if busy and waiting and kind == 'status':   # a new step: its size is not known yet
+                    progress.show(0, 0)
                 if kind == 'error':
                     messagebox.showerror('Disgaea D2', message)
         if capture_button is not None:
@@ -1367,7 +1412,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         status.set(str(error))
     app.report_callback_exception = callback_failed
     bindings = widget_bindings(app, translate, excluded=(language_combo,))
-    localized_variables = (firmware_text, package_text, mode, refresh_rate, upscaler,
+    localized_variables = (firmware_text, package_text, mode, hd_textures, quality_preset, refresh_rate, upscaler,
                            capture_goal, capture_status, status, build_status, summary, update_status,
                            banner_text, update_title, installed_title)
     def apply_language():
@@ -1375,7 +1420,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
             binding()
         render_news()
         refresh_state()
-        hero_show(hero_state['index'])
+        render_home_news()
         for variable in localized_variables:
             variable.refresh()
         app.title(translate(title_source))
@@ -1402,6 +1447,8 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         app._launcher_get_settings = get_settings
         app._launcher_buttons = buttons
         app._launcher_home = (hero, refresh_home_trophies)
+        app._launcher_news = (scroll_news, news_state_home, news_items)
+        app._launcher_progress = (progress, events, status)
     refresh_identity()
     apply_language()
     refresh_notice()
@@ -1418,14 +1465,6 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
             companion.clear()
     if official and not preview:
         app.after(600, offer_folder_saves)
-        def bring_slides():
-            try:
-                from home_slides import fetch_slides
-                if fetch_slides(home, version=version):
-                    events.put(('slides', ''))
-            except Exception:
-                pass   # offline: the pictures already on disk stay
-        threading.Thread(target=bring_slides, daemon=True).start()
     if official and not preview and auto_updates.get():
         app.after(1200, check_updates)
     if preview:

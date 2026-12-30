@@ -190,8 +190,9 @@ def disc_key_beside(image):
     return None
 
 
-def decrypt_image(source, key, target, progress=lambda percent: None):
-    """Write a decrypted copy of an encrypted image. The original is only read; target appears only when complete."""
+def decrypt_image(source, key, target, progress=lambda done: None):
+    """Write a decrypted copy of an encrypted image. The original is only read; target appears only when complete.
+    progress receives the bytes done, once for each percent."""
     source, target = Path(source), Path(target)
     if image_is_encrypted(source, key):
         raise ValueError('A chave não abre esta ISO. Use a chave (.dkey) feita do mesmo disco.')
@@ -224,7 +225,7 @@ def decrypt_image(source, key, target, progress=lambda percent: None):
                     percent = first * 100 // sectors
                     if percent != shown:
                         shown = percent
-                        progress(percent)
+                        progress(first * SECTOR)
             output.write(stream.read())   # a tail smaller than one sector, if the image has it
         pending.replace(target)
     finally:
@@ -453,7 +454,8 @@ def package_matches(path, size, sha1):
     return sha1 in (partial, digest.hexdigest())
 
 
-def download_updates(edition, versions, folder, notify=lambda text: None, opener=_open):
+def download_updates(edition, versions, folder, notify=lambda text: None, opener=_open,
+                     progress=lambda done, total, unit: None):
     """Download the official update packages of an edition from Sony. Returns their paths, in version order."""
     title = UPDATES[edition][0]
     folder = Path(folder)
@@ -469,6 +471,7 @@ def download_updates(edition, versions, folder, notify=lambda text: None, opener
             target = folder / (title + '-' + version + '.pkg')
             if not package_matches(target, size, sha1):
                 pending = target.with_suffix('.part')
+                notify('Baixando a atualização {version} da Sony.'.format(version=version))
                 try:
                     with opener(url) as response, pending.open('wb') as output:
                         done, shown = 0, -1
@@ -479,7 +482,7 @@ def download_updates(edition, versions, folder, notify=lambda text: None, opener
                             output.write(data)
                             if done * 100 // size != shown:
                                 shown = done * 100 // size
-                                notify('Baixando a atualização {version} da Sony: {percent}%'.format(version=version, percent=shown))
+                                progress(done, size, 'MB')
                     if not package_matches(pending, size, sha1):
                         raise ValueError('A atualização baixada não confere com a da Sony e foi apagada. Tente de novo.')
                     pending.replace(target)

@@ -188,6 +188,12 @@ class GlassIsoPicker:
         self.empty_label = tk.Label(self.list_frame, text=t('Procurando ISOs…'), bg=self.list_frame['bg'], fg=MUTED,
                                     font=('Segoe UI', 10))
         self.empty_label.pack(expand=True)
+        from glass_ui import ProgressTrack
+        self.search_bar = tk.Canvas(self.list_frame, bg=self.list_frame['bg'], width=260, height=14, highlightthickness=0, bd=0)
+        self.search_bar.place(relx=0.5, rely=0.5, y=28, anchor='center')
+        self.search_track = ProgressTrack(self.search_bar)
+        self.search_track.place(4, 256, 7)
+        self.search_track.show()
 
         self.confirm_button = self._button(canvas, t('Usar esta ISO'), self.confirm, primary=True)
         self.cancel_button = self._button(canvas, t('Cancelar'), self.cancel, primary=False)

@@ -1,7 +1,7 @@
 # Arte do launcher / Launcher artwork
 
 Toda a arte desta pasta é original do projeto, gerada por `tools/make_original_art.py` a partir de formas e da fonte
-Poppins (SIL Open Font License): logos em fonte comum com o emblema do projeto, ícone e slides da tela inicial.
+Poppins (SIL Open Font License): logos em fonte comum com o emblema do projeto, ícone e imagem da tela inicial.
 O tema claro/escuro (`wall-*.png`, `glass-*.png`), com as formas e cores do app de Android, sai de
 `tools/make_glass_art.py`, só com formas. Nenhuma ilustração, logo ou captura de tela do jogo é distribuída.
 
