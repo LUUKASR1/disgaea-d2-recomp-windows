@@ -16,8 +16,9 @@ from display_settings import DEFAULTS, RESOLUTIONS, RENDER_RESOLUTIONS, REFRESH_
 from launcher_i18n import LANGUAGES, Localizer, Dialogs, load_language, save_language, text_variable_class, widget_bindings
 from controls_guide import build_controls_guide
 from profile_home import GRAPHICS, is_standalone, profile_kind
-from glass_ui import (FONT, ButtonRow, GlassButton, GlassCanvas, GlassRadio, GlassScale, GlassSwitch, GlassUI, NavButton, ScrollThumb, StatusBar, Surface,
+from glass_ui import (FONT, ButtonRow, GlassButton, GlassRadio, GlassScale, GlassSwitch, GlassUI, NavButton, PlayButton, ScrollThumb, StatusBar, Surface,
                       dark_title_bar, load_theme, save_theme)
+from glass_sprites import MARGIN
 
 # Names of the theme's colours (glass_ui.THEMES), not colour values: widgets follow the light/dark choice.
 BG, PANEL, CARD = 'BG', 'PANEL', 'CARD'
@@ -25,71 +26,8 @@ TEXT, MUTED, RED, GOLD, EDGE = 'TEXT', 'MUTED', 'RED', 'GOLD', 'EDGE'
 SIDEBAR = 232
 
 
-class CartoonButton(tk.Button):
-    """A real (never shown) Tk button used as the model, drawn as a cartoon button on a canvas.
-
-    The hidden button keeps text translation, enabling/disabling and tests working through the normal widget API;
-    the canvas items are only the view. `alt` = (kind, edge) is the look used while the button is selected.
-    """
-    SHADOW = ((-2, 0), (2, 0), (0, -2), (0, 2), (-2, -2), (2, 2), (-2, 2), (2, -2), (0, 3), (0, 0))
-
-    def __init__(self, canvas, art, x, y, kind, text, command, size, edge, shift=0, alt=None):
-        super().__init__(canvas, text=text, command=command)
-        self._cv, self._art, self._x, self._y, self._shift = canvas, art, x, y, shift
-        self._base, self._alt, self._selected = (kind, edge), alt, False
-        self._kind, self._edge = kind, edge
-        self._bw, self._bh = art[kind + 'n'].width(), art[kind + 'n'].height()
-        self._image = canvas.create_image(x, y, image=art[kind + 'n'], anchor='nw')
-        font = ('Segoe UI Black', size)
-        self._shadow = [canvas.create_text(0, 0, text=self._shown(text), fill=edge, font=font) for _ in self.SHADOW[:-1]]
-        self._label = canvas.create_text(0, 0, text=self._shown(text), fill='#ffffff', font=font)
-        self._look = 'n'
-        self._layout(0)
-
-    @staticmethod
-    def _shown(text):
-        return text.lstrip('▶ ').strip()
-
-    def _layout(self, lift):
-        cx, cy = self._x + self._bw // 2 + self._shift, self._y + (self._bh - 9) // 2 + lift
-        for item, (dx, dy) in zip(self._shadow + [self._label], self.SHADOW):
-            self._cv.coords(item, cx + dx, cy + dy)
-
-    def contains(self, px, py):
-        return self._x <= px < self._x + self._bw and self._y <= py < self._y + self._bh - 8
-
-    def look(self, which):
-        self._look = which
-        self._cv.itemconfigure(self._image, image=self._art[self._kind + which])
-        self._layout(2 if which == 'p' else 0)
-        self._cv.itemconfigure(self._label, fill='#c9cddc' if which == 'd' else '#ffffff')
-
-    def select(self, selected):
-        if self._alt is None or selected == self._selected:
-            return
-        self._selected = selected
-        self._kind, edge = self._alt if selected else self._base
-        for item in self._shadow:
-            self._cv.itemconfigure(item, fill=edge)
-        self.look('n')
-
-    def configure(self, cnf=None, **kw):
-        result = super().configure(cnf, **kw) if (cnf or kw) else super().configure()
-        if hasattr(self, '_label'):
-            if 'text' in kw:
-                for item in self._shadow + [self._label]:
-                    self._cv.itemconfigure(item, text=self._shown(kw['text']))
-            if 'state' in kw:
-                self.look('d' if kw['state'] == 'disabled' else 'n')
-        return result
-    config = configure
-
-    def enabled(self):
-        return str(self['state']) != 'disabled'
-
-
-def wire_cartoon(canvas):
-    """Hover/press/click handling for the CartoonButtons of one canvas; returns the list to append them to."""
+def wire_buttons(canvas):
+    """Hover/press/click handling for the buttons drawn on one canvas; returns the list to append them to."""
     items, state = [], {'hover': None, 'down': None}
 
     def hit(event):
@@ -227,8 +165,8 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     capture_enabled = tk.BooleanVar(value=False)
     capture_goal = TextVariable(choice=True, value="Cenário — girar câmera")
     capture_status = TextVariable(value='Captura desativada.')
-    status = TextVariable(value=initial_error or ('Sua build está pronta. Clique em Jogar.' if ready else 'Clique em Jogar e selecione os arquivos da sua cópia.'))
-    build_status = TextVariable(value='BUILD LOCAL DISPONÍVEL' if ready else 'PRIMEIRA PREPARAÇÃO')
+    status = TextVariable(value=initial_error or ('Sua build está pronta. Clique em Jogar.' if ready else 'Clique em Instalar jogo e selecione os arquivos da sua cópia.'))
+    build_status = TextVariable(value='Pronto para jogar' if ready else 'Faltam os dados')
     summary = TextVariable()
     from update_checker import auto_check_enabled
     update_status = TextVariable(value='Atualizações: ainda não verificadas.')
@@ -270,11 +208,15 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         widget.pack(anchor='w', pady=(0, 8))
         return widget
 
-    def heading(parent, eyebrow, title, subtitle=''):
-        label(parent, eyebrow, 10, GOLD, True).pack_configure(pady=(4, 2))
-        label(parent, title, 26, bold=True).pack_configure(pady=(0, 4))
+    def heading(parent, title, subtitle=''):
+        """The page's title over a gold line, like the Android app's pages."""
+        label(parent, title, 18, bold=True).pack_configure(pady=(0, 5))
+        line = tk.Frame(parent, width=420, height=2)
+        ui.track(line, bg=BG)
+        line._card = 'rule'
+        line.pack(anchor='w', pady=(0, 10))
         if subtitle:
-            label(parent, subtitle, color=MUTED)
+            label(parent, subtitle, 10, MUTED)
 
     def button(parent, text, command, primary=False, while_playing=False):
         widget = GlassButton(ui, parent, text=text, command=command, primary=primary)
@@ -309,35 +251,32 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         entries.append(widget)
         return widget
 
-    art = {}
-    for name in ('play', 'iso', 'gear'):
-        for state in 'nhpd':
-            art[name + state] = tk.PhotoImage(file=str(assets / ('btn-%s-%s.png' % (name, state))))
-    hero_images = [tk.PhotoImage(file=str(assets / ('hero-%d.png' % number))) for number in range(1, 6)]
-    def round_corners(picture, radius):
-        width, height = picture.width(), picture.height()
-        for row in range(radius):
-            inset = radius - int((radius * radius - (radius - row - 0.5) ** 2) ** 0.5)
-            for x in range(inset):
-                for y in (row, height - 1 - row):
-                    picture.transparency_set(x, y, True)
-                    picture.transparency_set(width - 1 - x, y, True)
+    def fade(column, width):
+        """The Android app's soft shadow over the left side of the artwork: (red, green, blue, share of 256)."""
+        stops = (0xD9, 0x55, 0, 0, 0x18)
+        place = column / max(1, width - 1) * (len(stops) - 1)
+        index = min(int(place), len(stops) - 2)
+        return 10, 12, 18, round(stops[index] + (stops[index + 1] - stops[index]) * (place - index))
 
-    def slide_picture(path):
-        """A picture file cropped and scaled to cover the slide, or None."""
-        from home_slides import cover_scale
-        source = tk.PhotoImage(master=app, file=str(path))
-        step = cover_scale(source.width(), source.height())
-        if not step:
-            return None
-        x0, y0 = (source.width() - 760 * step) // 2, (source.height() - 430 * step) // 2
-        picture = tk.PhotoImage(master=app, width=760, height=430)
-        picture.tk.call(picture, 'copy', source, '-from', x0, y0, x0 + 760 * step, y0 + 430 * step, '-subsample', step, step)
-        round_corners(picture, 20)
-        return picture
+    def slide_picture(slide, width, height):
+        """The slide's picture, scaled smoothly to cover the whole page."""
+        from art_scale import cover_box, resize
+        source = tk.PhotoImage(master=app, file=str(slide['path']))
+        size = source.width(), source.height()
+        data = source.tk.call(source, 'data', '-format', 'ppm')
+        pixels = memoryview(data if isinstance(data, bytes) else data.encode('latin-1'))[-3 * size[0] * size[1]:]
+        # The title art has its characters on the right and an empty left side.
+        if slide['title']:
+            box = cover_box(*size, width, height, 0.30, 0.72)
+        else:   # the launcher's own pictures have a frame drawn on their edge
+            trim = 6 if slide['path'].parent == assets else 0
+            x, y, w, h = cover_box(size[0] - 2 * trim, size[1] - 2 * trim, width, height)
+            box = x + trim, y + trim, w, h
+        scaled = resize(pixels, *size, width, height, box, lambda column: fade(column, width))
+        return tk.PhotoImage(master=app, data=b'P6 %d %d 255\n' % (width, height) + scaled)
 
     def player_logo():
-        """The game's own logo (PS3_GAME/ICON0.PNG of the player's copy): (home, sidebar) pictures, or None. Never shipped."""
+        """The game's own logo (PS3_GAME/ICON0.PNG of the player's copy), or None. Never shipped."""
         try:
             import base64
             from home_slides import shrink_png
@@ -347,29 +286,28 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
                 return None
             data = path.read_bytes()
             load = lambda width: tk.PhotoImage(master=app, data=base64.b64encode(shrink_png(data, width)))
-            return load(310), load(196)
+            return load(150)
         except Exception:
             return None
 
-    glass_overlay = tk.PhotoImage(file=str(assets / 'glass-panel.png'))
-    logo_game, pill_image = tk.PhotoImage(file=str(assets / 'logo-disgaea.png')), tk.PhotoImage(file=str(assets / 'pill.png'))
     sidebar_logo = tk.PhotoImage(file=str(assets / 'logo-sidebar.png'))
-    app._home_art = (art, hero_images, logo_game, pill_image, sidebar_logo, glass_overlay)
+    app._sidebar_logo = sidebar_logo
 
-    # Sidebar: one floating glass panel with the logo, the pages, the language and the light/dark choice.
+    # Sidebar, as in the Android app: logo, state, the big button and the pages; below them the light/dark choice and the language.
     sidebar = tk.Canvas(app, width=SIDEBAR, highlightthickness=0, bd=0)
     ui.track(sidebar, bg=BG)
     sidebar.pack(side='left', fill='y')
     sidebar_back = sidebar.create_image(0, 0, anchor='nw')
-    sidebar_logo_item = sidebar.create_image(118, 24, image=sidebar_logo, anchor='n')
-    side_cartoon = wire_cartoon(sidebar)
+    sidebar_logo_item = sidebar.create_image(115, 54, image=sidebar_logo)
+    side_status = sidebar.create_text(18, 118, anchor='w', font=(FONT, 10, 'bold'))
+    side_buttons = wire_buttons(sidebar)
     language_choice = tk.StringVar(value=LANGUAGES[translate.language])
     language_combo = ttk.Combobox(sidebar, textvariable=language_choice, font=(FONT, 10),
         values=tuple(LANGUAGES.values()), state='readonly', style='D2.TCombobox', width=20)
-    language_window = sidebar.create_window(24, 540, window=language_combo, anchor='nw', width=188); entries.append(language_combo)
-    language_text = sidebar.create_text(26, 520, text='Idioma / Language', anchor='nw', font=(FONT, 9))
-    theme_track = sidebar.create_image(24, 470, anchor='nw')
-    footer_text = sidebar.create_text(118, 600, anchor='n', justify='center', font=(FONT, 9),
+    language_window = sidebar.create_window(16, 540, window=language_combo, anchor='nw', width=198); entries.append(language_combo)
+    language_text = sidebar.create_text(18, 520, text='Idioma / Language', anchor='nw', font=(FONT, 9))
+    theme_track = sidebar.create_image(15, 470, anchor='nw')
+    footer_text = sidebar.create_text(115, 600, anchor='n', justify='center', font=(FONT, 9),
         text=version.split('-')[0] + '  •  ' +   # the window title has the full name
          ('Stable / DX12' if official else 'Experimental') + '\nLUUKASR1  •  Windows x64')
 
@@ -401,23 +339,24 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         surfaces[name].paint()
 
     surfaces = {}
-    for name, icon in (('Início', 'home'), ('Novidades', 'news'), ('Vídeo', 'video'), ('Controles', 'pad'), ('Troféus', 'cup'), ('Preparação', 'tools'),
-                       ('Arquivos e suporte', 'folder')):
+    # (page, its name in the menu): the Android app's names and order
+    for name, title in (('Início', 'Início'), ('Troféus', 'Troféus'), ('Vídeo', 'Configurações'), ('Controles', 'Controles'), ('Saves', 'Saves'),
+                        ('Preparação', 'Dados do jogo'), ('Novidades', 'Novidades'), ('Arquivos e suporte', 'Arquivos e suporte')):
         page = tk.Frame(content)
         pages[name] = page
         canvas = tk.Canvas(page, highlightthickness=0, bd=0)
         ui.track(canvas, bg=BG)
         canvas.pack(fill='both', expand=True)
-        body = tk.Frame(canvas, padx=24, pady=20)
+        body = tk.Frame(canvas) if name == 'Início' else tk.Frame(canvas, padx=24, pady=20)   # the artwork reaches the edges
         ui.track(body, bg=BG)
         item = canvas.create_window((0, 0), window=body, anchor='nw')
         ScrollThumb(ui, canvas)
         canvas.bind('<Configure>', lambda event: ui.schedule(30))
         body.bind('<Configure>', lambda event: ui.schedule(30))
         bodies[name], canvases[name] = body, canvas
-        surfaces[name] = Surface(ui, canvas, body, item, SIDEBAR)
-        nav = NavButton(ui, sidebar, 24, 176 + 41 * len(nav_buttons), icon, name, lambda n=name: show(n))
-        side_cartoon.append(nav)
+        surfaces[name] = Surface(ui, canvas, body, item, SIDEBAR, full=name == 'Início')
+        nav = NavButton(ui, sidebar, 15, 182 + 33 * len(nav_buttons), title, lambda n=name: show(n))
+        side_buttons.append(nav)
         nav_buttons[name] = nav
 
     def choose_theme(theme):
@@ -430,9 +369,9 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         ui.set_theme(theme)
         sync_theme()
 
-    theme_buttons = {theme: NavButton(ui, sidebar, x, 474, icon, text=text, command=lambda t=theme: choose_theme(t), sprites=('segment', None), size=10)
-                     for theme, x, icon, text in (('light', 26, 'sun', 'Claro'), ('dark', 118, 'moon', 'Escuro'))}
-    side_cartoon.extend(theme_buttons.values())
+    theme_buttons = {theme: NavButton(ui, sidebar, x, 474, text, lambda t=theme: choose_theme(t), icon, ('segment', None, None), 9)
+                     for theme, x, icon, text in (('light', 18, 'sun', 'Claro'), ('dark', 115, 'moon', 'Escuro'))}
+    side_buttons.extend(theme_buttons.values())
 
     def sync_theme():
         for theme, widget in theme_buttons.items():
@@ -446,23 +385,17 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     def paint_sidebar(event=None):
         height = max(event.height if event else sidebar.winfo_height(), 640)
         bottom = height - 12
-        sidebar.coords(footer_text, 118, bottom - 44)
-        sidebar.coords(language_window, 24, bottom - 90)
-        sidebar.coords(language_text, 26, bottom - 110)
-        sidebar.coords(theme_track, 24, bottom - 156)
+        sidebar.coords(footer_text, 115, bottom - 44)
+        sidebar.coords(language_window, 16, bottom - 90)
+        sidebar.coords(language_text, 18, bottom - 110)
+        sidebar.coords(theme_track, 15, bottom - 156)
         for widget in theme_buttons.values():
-            widget.move(bottom - 152)
+            widget.move(bottom - 153)
         if sidebar_state.get('key') != (ui.theme, height):
             sidebar_state['key'] = (ui.theme, height)
-            picture = sidebar_state['picture'] = ui.wallpaper(0, 0, SIDEBAR, height)
-            sidebar_glass(picture, height)
+            picture = sidebar_state['picture'] = ui.sidebar(SIDEBAR, height, 100)
             sidebar.itemconfigure(sidebar_back, image=picture)
 
-    def sidebar_glass(picture, height):
-        # the card's shadow is wider than the sidebar's margins: draw it apart and keep the part that fits
-        layer = tk.PhotoImage(width=SIDEBAR + 20, height=height + 16)
-        ui.card(layer, 'card', 20, 20, SIDEBAR - 20, height - 24)
-        picture.tk.call(picture, 'copy', layer, '-from', 8, 8, 8 + SIDEBAR, 8 + height, '-to', 0, 0, '-compositingrule', 'overlay')
     sidebar.bind('<Configure>', paint_sidebar, add='+')
 
     def get_settings():
@@ -501,6 +434,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         for widget in buttons + entries:
             widget.configure(state='disabled')
         progress.start()
+        refresh_state()
 
     def auto_backup_saves():
         try:
@@ -782,41 +716,42 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     banner_button = GlassButton(ui, banner, text='Ver novidades', command=lambda: show('Novidades'), primary=True, size=10)
     banner_button.pack(side='right')
     banner.pack_forget()
-    # Home: in-game screenshot banner with the Disgaea logo and cartoon buttons drawn on the canvas. Each CartoonButton is also a real
-    # (never shown) Tk button, so text translation, enabling/disabling and tests keep working through the normal widget API.
-    hero = GlassCanvas(ui, page, width=760, height=430)
-    hero.pack(anchor='w', pady=(0, 12))
+    # Home, as in the Android app: the artwork covers the page; over it the edition, the news and the trophies.
+    hero = tk.Canvas(page, width=640, height=430, highlightthickness=0, bd=0)
+    ui.track(hero, bg=BG)
+    hero.pack(fill='both', expand=True)
     banner_anchor = hero
-    hero_image = hero.create_image(0, 0, image=hero_images[0], anchor='nw')
-    hero_glass = hero.create_image(0, 0, image=glass_overlay, anchor='nw', state='hidden')
-    # Subtle gothic gold border around the artwork frame (matches Android showcase)
-    def _round_rect(cv, x0, y0, x1, y1, r, **kw):
-        pts = [x0+r, y0, x1-r, y0, x1, y0, x1, y0+r, x1, y1-r, x1, y1, x1-r, y1, x0+r, y1, x0, y1, x0, y1-r, x0, y0+r, x0, y0]
-        return cv.create_polygon(pts, smooth=True, **kw)
-    _round_rect(hero, 1, 1, 759, 429, 14, fill='', outline='#e7bc55', width=1.5)
-    # Android-matching top-right region/title badge (obsidian + metallic gold rim)
+    hero_image = hero.create_image(0, 0, anchor='nw')
+
+    class HomeCard:
+        """An obsidian card on the artwork, behind the items it holds."""
+        def __init__(self):
+            self.item, self.look = hero.create_image(0, 0, anchor='nw'), None
+
+        def place(self, x, y, w, h):
+            if self.look != (ui.theme, w, h):
+                self.look, self.picture = (ui.theme, w, h), ui.card_picture(w, h)
+                hero.itemconfigure(self.item, image=self.picture)
+            hero.coords(self.item, x - MARGIN, y - MARGIN)
+            hero.itemconfigure(self.item, state='normal')
+
+        def hide(self):
+            hero.itemconfigure(self.item, state='hidden')
+
     def badge_label():
         if config.get('profile') in ('eu100', 'jp130'):
             return 'EU  •  BLES01939' if config['profile'] == 'eu100' else 'JP  •  BLJS10206'
         return 'US  •  BLUS31313' if config.get('game_root') or config.get('iso_path') or ready else 'DX12  •  WINDOWS'
-    _round_rect(hero, 548, 16, 742, 46, 10, fill='#0f1018', outline='#e7bc55', width=1.5)
-    badge_text = hero.create_text(645, 31, anchor='center', fill='#f4f1f8', font=(FONT, 8, 'bold'), text=badge_label())
-    hero_logo = hero.create_image(26, 26, image=logo_game, anchor='nw')
-    # News card of the current slide (what a version brought), above the trophy strip.
-    news_card = [None]
-    news_title = hero.create_text(462, 72, anchor='nw', width=264, fill='#f2c864', font=(FONT, 11, 'bold'), text='', state='hidden')
-    news_body = hero.create_text(462, 96, anchor='nw', width=264, fill='#f4f1f8', font=(FONT, 9), text='', state='hidden')
-    hero.create_image(32, 198, image=pill_image, anchor='nw')
-    status_dot = hero.create_oval(45, 209, 55, 219, fill='#3ddc84' if ready else '#e7bc55', outline='')
-    pill_text = hero.create_text(63, 214, anchor='w', fill='#f2c864', font=(FONT, 9, 'bold'), text='')
-    # Android-matching bottom trophy preview strip (reads player's own TROPHY.TRP when available)
+    badge_card, news_card, strip_card = HomeCard(), HomeCard(), HomeCard()
+    badge_text = hero.create_text(0, 0, anchor='e', font=(FONT, 9, 'bold'), text=badge_label())
+    news_title = hero.create_text(0, 0, anchor='nw', width=290, font=(FONT, 11, 'bold'), state='hidden')
+    news_body = hero.create_text(0, 0, anchor='nw', width=290, font=(FONT, 9), state='hidden')
+    # Trophy strip: icons from the player's own TROPHY.TRP; hidden while there is none. A click opens the list.
     strip_icons = []
-    strip_x0, strip_y0, strip_x1, strip_y1 = 446, 344, 742, 394
-    _round_rect(hero, strip_x0, strip_y0, strip_x1, strip_y1, 10, fill='#12131c', outline='#e7bc55', width=1.5)
-    strip_text = hero.create_text(strip_x1 - 14, (strip_y0 + strip_y1) // 2, anchor='e', fill='#f4f1f8', font=(FONT, 10, 'bold'), text='0/74  •  0%')
+    strip_text = hero.create_text(0, 0, anchor='w', font=(FONT, 10, 'bold'), state='hidden')
     def refresh_home_trophies():
-        for item in strip_icons:
-            hero.delete(item[0])
+        for item, _ in strip_icons:
+            hero.delete(item)
         strip_icons.clear()
         try:
             from companion import png_data
@@ -824,131 +759,173 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
             info = load_info(home, config, translate.language)
             earned = earned_trophies(config)
             total = info.count() if info else 0
-            if info and total > 0:
-                pct = percent(len(earned), total)
-                hero.itemconfigure(strip_text, text=f'{len(earned)}/{total}  •  {pct}%')
-                sample = sorted(earned, key=lambda i: -earned[i])[:5]
-                if len(sample) < 5:
-                    for i in range(total):
-                        if i not in sample:
-                            sample.append(i)
-                        if len(sample) == 5:
-                            break
-                for idx, tid in enumerate(sample):
-                    data = info.get(tid).icon if info.get(tid) else None
+            if total:
+                hero.itemconfigure(strip_text, text=f'{len(earned)}/{total}  •  {percent(info, earned)}%')
+                first = sorted(earned, key=lambda i: -earned[i])
+                for trophy in (first + [i for i in range(total) if i not in earned])[:5]:
+                    data = info.get(trophy).icon if info.get(trophy) else None
                     if not data:
                         continue
-                    pic = tk.PhotoImage(master=app, data=png_data(data))
-                    step = max(1, round(pic.width() / 34))
-                    pic = pic.subsample(step, step) if step > 1 else pic
-                    if tid not in earned:
-                        pic.configure(palette=24)
-                    cid = hero.create_image(strip_x0 + 10 + idx * 38, strip_y0 + 8, image=pic, anchor='nw')
-                    strip_icons.append((cid, pic))
+                    picture = tk.PhotoImage(master=app, data=png_data(data))
+                    step = max(1, round(picture.width() / 34))
+                    picture = picture.subsample(step, step) if step > 1 else picture
+                    if trophy not in earned:
+                        picture.configure(palette=24)
+                    strip_icons.append((hero.create_image(0, 0, image=picture, anchor='w', tags='trophies'), picture))
         except Exception:
             pass
-    refresh_home_trophies()
-    hero_dots = []
-    hero_state = {'index': 0}
+        place_home()
+    for item in (strip_card.item, strip_text):
+        hero.itemconfigure(item, tags='trophies')
+    hero.tag_bind('trophies', '<Button-1>', lambda event: show('Troféus'))
+    hero.tag_bind('trophies', '<Enter>', lambda event: hero.configure(cursor='hand2'))
+    hero.tag_bind('trophies', '<Leave>', lambda event: hero.configure(cursor=''))
 
-    cartoon = wire_cartoon(hero)
+    # Each slide: picture file, whether it is the game's title art, and news (function returning (title, lines) in the
+    # current language, or None).
+    slides, hero_dots, hero_state = [], [], {'index': 0, 'pending': None}
+    pictures = {}   # the last pictures shown, already scaled
 
-    play_button = CartoonButton(hero, art, 24, 240, 'play', '▶  JOGAR DISGAEA D2', play, 13, '#3d0912', shift=24)
-    # The ISO path stays in Preparação ("Selecionar ISO e preparar"); the home screen keeps only play + settings (ISO test build keeps its own button).
-    if clean:
-        iso_button = CartoonButton(hero, art, 24, 330, 'iso', 'Escolher ISO', play_iso, 9, '#0a0b10', shift=18)
-        video_button = CartoonButton(hero, art, 200, 330, 'gear', 'Configurações', lambda: show('Vídeo'), 9, '#0a0b10', shift=18)
-        extra = [iso_button, video_button]
-    else:
-        video_button = CartoonButton(hero, art, 24, 330, 'gear', 'Configurações', lambda: show('Vídeo'), 9, '#0a0b10', shift=18)
-        extra = [video_button]
-    cartoon.extend([play_button] + extra)
-    buttons.extend([play_button] + extra)
+    def place_home():
+        """Put every item in its place for the size of the page."""
+        w, h, edge = hero.winfo_width(), hero.winfo_height(), 18
+        if w < 100 or h < 100:
+            return   # not laid out yet
+        for item, color in ((badge_text, TEXT), (news_title, 'NOTICE'), (news_body, TEXT), (strip_text, 'NOTICE')):
+            hero.itemconfigure(item, fill=ui.color(color))
+        hero.coords(badge_text, w - edge - 16, edge + 15)
+        left, _, right, _ = hero.bbox(badge_text)
+        badge_card.place(left - 16, edge, right - left + 32, 30)
+        bottom = h - edge
+        if strip_icons:
+            top, x = bottom - 52, edge + 12
+            for item, _ in strip_icons:
+                hero.coords(item, x, top + 26)
+                x += 40
+            hero.coords(strip_text, x + 6, top + 26)
+            hero.itemconfigure(strip_text, state='normal')
+            strip_card.place(edge, top, hero.bbox(strip_text)[2] + 16 - edge, 52)
+            bottom = top - 12
+        else:
+            strip_card.hide(); hero.itemconfigure(strip_text, state='hidden')
+        if hero.itemcget(news_title, 'state') == 'normal':
+            hero.coords(news_title, edge + 16, 0)
+            hero.coords(news_body, edge + 16, hero.bbox(news_title)[3] + 6)
+            height = hero.bbox(news_body)[3] + 28
+            for item in (news_title, news_body):
+                hero.move(item, 0, bottom - height + 14)
+            news_card.place(edge, bottom - height, 322, height)
+        else:
+            news_card.hide()
+        for position, dot in enumerate(hero_dots):
+            x = w - edge - 14 * (len(hero_dots) - position) + 6
+            hero.coords(dot, x - 4, h - edge - 8, x + 4, h - edge)
 
-    def sync_pill(*_):
-        hero.itemconfigure(pill_text, text=tk.StringVar.get(build_status))
-        hero.itemconfigure(status_dot, fill='#3ddc84' if ready else '#e7bc55')
-    build_status.trace_add('write', sync_pill)
-    sync_pill()
+    def paint_home():
+        """The current slide's picture at the size of the page."""
+        hero_state['pending'] = None
+        w, h = hero.winfo_width(), hero.winfo_height()
+        while slides and w >= 100 and h >= 100:
+            slide = slides[min(hero_state['index'], len(slides) - 1)]
+            key = str(slide['path']), w, h
+            if key not in pictures:
+                try:
+                    picture = slide_picture(slide, w, h)
+                except (tk.TclError, ValueError, OSError):   # unreadable picture: go on without that slide
+                    slides.remove(slide)
+                    set_slides(list(slides))
+                    return
+                while len(pictures) >= 3:
+                    pictures.pop(next(iter(pictures)))
+                pictures[key] = picture
+            hero.itemconfigure(hero_image, image=pictures[key])
+            return
 
-    # Each slide: picture, news (function returning (title, lines) in the current language, or None), and whether the
-    # picture needs the dark edge behind the logo and buttons (anything but the launcher's own artwork).
-    slides = []
+    def home_resized(event=None):
+        place_home()
+        if hero_state['pending'] is not None:
+            app.after_cancel(hero_state['pending'])
+        hero_state['pending'] = app.after(60, paint_home)
+    hero.bind('<Configure>', home_resized)
+    ui.listeners.append(place_home)
+    app.bind('<Destroy>', lambda event: event.widget is app and hero_state['pending'] is not None and app.after_cancel(hero_state['pending']), add='+')
 
     def hero_show(index):
+        if not slides:
+            return
         index = min(index, len(slides) - 1)
-        slide = slides[index]
         hero_state['index'] = index
-        hero.itemconfigure(hero_image, image=slide['picture'])
-        hero.itemconfigure(hero_glass, state='normal' if slide['shade'] else 'hidden')
         for position, dot in enumerate(hero_dots):
-            hero.itemconfigure(dot, fill='#e7bc55' if position == index else '#5a6073')
-        if news_card[0] is not None:
-            hero.delete(news_card[0]); news_card[0] = None
-        news = slide['news']() if slide['news'] else None
+            hero.itemconfigure(dot, fill='#f2c864' if position == index else '#6c7484')
+        news = slides[index]['news']() if slides[index]['news'] else None
         for item in (news_title, news_body):
             hero.itemconfigure(item, state='normal' if news else 'hidden')
         if news:
             hero.itemconfigure(news_title, text=news[0])
             hero.itemconfigure(news_body, text='\n'.join('•  ' + line for line in news[1]))
-            hero.coords(news_title, 462, 0)
-            top = hero.bbox(news_title)
-            hero.coords(news_body, 462, top[3] + 6)
-            bottom = hero.bbox(news_body)[3]
-            shift = max(66, 320 - bottom)   # the card ends just above the trophy strip
-            for item in (news_title, news_body):
-                hero.move(item, 0, shift)
-            news_card[0] = _round_rect(hero, 446, shift - 10, 742, min(bottom + shift + 10, 336), 10, fill='#0f1018', outline='#e7bc55', width=1.5)
-            hero.tag_lower(news_card[0], news_title)
+        place_home()
+        if hero_state['pending'] is None:
+            paint_home()
 
     def set_slides(items):
         slides[:] = items
         for dot in hero_dots:
             hero.delete(dot)
-        hero_dots[:] = [hero.create_oval(0, 0, 0, 0, fill='#5a6073', outline='#141620') for _ in slides]
+        hero_dots[:] = [hero.create_oval(0, 0, 0, 0, fill='#6c7484', outline='#0a0b0e') for _ in slides] if len(slides) > 1 else []
         for position, dot in enumerate(hero_dots):
-            x0 = 740 - 14 * (len(slides) - position)
-            hero.coords(dot, x0 - 4, 404, x0 + 4, 412)
             hero.tag_bind(dot, '<Button-1>', lambda event, i=position: hero_show(i))
         hero_show(hero_state['index'] if hero_state['index'] < len(slides) else 0)
+
+    play_button = PlayButton(ui, sidebar, 15, 132, 'JOGAR', play)
+    side_buttons.append(play_button)
+    buttons.insert(0, play_button)
+
+    def sync_state(*_):
+        """The line and the button above the menu, with the Android app's words and colours."""
+        color = 'NOTICE' if busy else 'GOOD' if ready else 'BAD'
+        sidebar.itemconfigure(side_status, text='●  ' + tk.StringVar.get(build_status), fill=ui.color(color))
+        play_button.kind('ready' if ready else 'install')
+    def refresh_state():
+        build_status.set('Preparando…' if busy else 'Pronto para jogar' if ready else 'Faltam os dados')
+        play_button.configure(text=translate('JOGAR' if ready else 'INSTALAR JOGO'))
+    build_status.trace_add('write', sync_state)
+    ui.listeners.append(sync_state)
 
     def load_slides():
         """Title art of the player's copy, then the project's game pictures with the news, then the player's captures.
         The launcher's own artwork only fills in while there is nothing else."""
         from home_slides import cached_slides, caption, notes_caption, player_captures
-        from player_art import find_title_art
+        from player_art import find_title_art, png_size
         from update_checker import news_sections
         own_news = lambda: notes_caption(news_sections(bundled_notes(), translate.language))
         items = []
-        def add(path, news=None):
-            try:
-                picture = slide_picture(path)
-            except tk.TclError:
-                picture = None   # unreadable picture
-            if picture is not None:
-                items.append({'picture': picture, 'news': news, 'shade': True})
+        def add(path, news=None, title=False):
+            size = png_size(path)
+            if size and size[0] >= 640 and size[1] >= 360:
+                items.append({'path': path, 'news': news, 'title': title})
         title = None if preview else find_title_art(home, config.get('game_root'), config.get('iso_path'))
         listed = [] if preview else cached_slides(home)
         if title:
-            add(title, None if any(s['version'] == version for s in listed) else own_news)
+            add(title, None if any(s['version'] == version for s in listed) else own_news, True)
         for slide in listed:
             add(slide['path'], (lambda s=slide: caption(s, translate.language)) if slide['title'] else None)
         if not preview:
             for path in player_captures():
                 add(path)
         if len(items) < 2:
-            items += [{'picture': picture, 'news': own_news if not items and number == 0 else None, 'shade': False}
-                      for number, picture in enumerate(hero_images)]
+            for number in range(1, 6):
+                add(assets / ('hero-%d.png' % number), own_news if not items else None)
         set_slides(items)
 
     def refresh_identity():
         """After the game or image changes: edition badge, the game's logo and its title art."""
         hero.itemconfigure(badge_text, text=badge_label())
-        logos = None if preview else player_logo()
-        if logos:
-            app._player_logo = logos
-            hero.itemconfigure(hero_logo, image=logos[0])
-            sidebar.itemconfigure(sidebar_logo_item, image=logos[1])
+        logo = None if preview else player_logo()
+        if logo:
+            app._player_logo = logo
+            sidebar.itemconfigure(sidebar_logo_item, image=logo)
+        refresh_state()
+        refresh_home_trophies()
         load_slides()
 
     def hero_next():
@@ -960,25 +937,17 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
             pass  # window closed
     app.after(5200, hero_next)
 
-    row = ButtonRow(ui, page, 760)
-    row.pack(anchor='w')
-
-    def small(text, command, while_playing=False):
-        widget = GlassButton(ui, row, text=text, command=command, size=10, pad=15)
-        if not while_playing: buttons.append(widget)
-        return widget
-    small('Meus saves', open_saves)
-    small('Backups de saves', manage_saves)
-    small('Como usar meu save', save_help)
-    small('Guia de comandos', lambda: show('Controles'), True)
-    small('Preparação', lambda: show('Preparação'))
-    info = card(page)
-    label(info, variable=summary, size=11).pack_configure(pady=0)
+    page = bodies['Saves']
+    heading(page, 'Saves', 'Os saves ficam no seu PC e não são apagados ao atualizar o launcher.')
+    saves = card(page)
+    button_row(saves, ('Meus saves', open_saves), ('Backups de saves', manage_saves), ('Como usar meu save', save_help))
+    label(saves, 'Backups de saves guarda cópias e volta para uma delas quando você quiser. O launcher também faz uma cópia antes de abrir o jogo.', 10, MUTED)
 
     build_controls_guide(bodies['Controles'], label, card)
 
     page = bodies['Vídeo']
-    heading(page, 'EXIBIÇÃO', 'Do seu jeito', 'Escolha como o jogo aparece na tela. Aplique antes de jogar.')
+    heading(page, 'Configurações', 'Escolha como o jogo aparece na tela. Aplique antes de jogar.')
+    label(card(page), variable=summary, size=11).pack_configure(pady=0)
     language_card = card(page)
     label(language_card, 'Idioma do jogo', bold=True)
     choice(language_card, game_language, tuple(LANGUAGE_LABELS.values()))
@@ -1033,7 +1002,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     button_row(stutter, ('Limpar cache de shaders', clear_shader_cache),
                ('Abrir pasta dos registros', lambda: (home / 'logs').mkdir(parents=True, exist_ok=True) or open_path(home / 'logs')))
     page = bodies['Troféus']
-    heading(page, 'RUMO À PLATINA', 'Troféus', 'O que você já conquistou e o que falta. A lista acompanha o jogo enquanto você joga.')
+    heading(page, 'Troféus', 'O que você já conquistou e o que falta. A lista acompanha o jogo enquanto você joga.')
     from trophy_page import TrophyPage
     trophy_page = TrophyPage(ui, app, page, translate, home, lambda: config, card, label, choice, lambda: active_page[0] == 'Troféus')
     page_hooks.append(trophy_page.opened)
@@ -1085,7 +1054,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     button(page, 'Restaurar padrão', reset)
 
     page = bodies['Preparação']
-    heading(page, 'PRIMEIRA VEZ E IMPORTAÇÃO', 'Arquivos da sua cópia')
+    heading(page, 'Dados do jogo')
     label(page, 'Escolha todos os arquivos de uma vez: jogo (ISO, PKG ou EBOOT.BIN da pasta extraída), atualização, DLCs e a chave .dkey de uma ISO criptografada. A atualização também pode ser baixada da Sony.' if standalone else 'Jogo USA extraído + atualização 1.40. Os arquivos do jogo não estão incluídos.', 10, MUTED)
     setup = card(page)
     entry = tk.Entry(setup, textvariable=folder, relief='flat', font=(FONT, 10))
@@ -1161,7 +1130,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         ui.schedule()
 
     page = bodies['Novidades']
-    heading(page, 'O QUE MUDOU', 'Novidades', 'O que chegou nesta versão do launcher e, quando houver, o que vem na próxima.')
+    heading(page, 'Novidades', 'O que chegou nesta versão do launcher e, quando houver, o que vem na próxima.')
     news_update = card(page, 'notice')
     update_title = TextVariable(value='')
     label(news_update, variable=update_title, size=14, color='NOTICE', bold=True)
@@ -1182,9 +1151,9 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
             pass
     news_state = {'unseen': numeric_version and seen_version(home) != version}
     nav_news = nav_buttons['Novidades']
-    badge_x, badge_y = nav_news._x + nav_news._bw - 22, nav_news._y + 9
-    news_badge = sidebar.create_oval(badge_x - 7, badge_y - 7, badge_x + 7, badge_y + 7, fill='#ff4d6d', outline='#ffffff',
-                                     width=2, state='hidden')
+    badge_x, badge_y = nav_news._x + nav_news._bw - 18, nav_news._y + 13
+    news_badge = sidebar.create_oval(badge_x - 5, badge_y - 5, badge_x + 5, badge_y + 5, fill='#f2c864', outline='#0a0b0e',
+                                     width=1, state='hidden')
 
     def render_news():
         language = translate.language
@@ -1207,7 +1176,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
             if news_state['unseen']:
                 banner_text.set('Launcher atualizado para {version}. Veja o que mudou.'.format(version=version))
         if available or news_state['unseen']:
-            banner.pack(fill='x', pady=(0, 10), before=banner_anchor)
+            banner.pack(fill='x', padx=MARGIN, pady=MARGIN, before=banner_anchor)   # room for its shadow
         else:
             banner.pack_forget()
         ui.schedule()
@@ -1223,7 +1192,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     page_hooks.append(news_opened)
 
     page = bodies['Arquivos e suporte']
-    heading(page, 'TUDO EM UM LUGAR', 'Arquivos e suporte', 'Sua build, configuração e saves ficam na pasta local do aplicativo.')
+    heading(page, 'Arquivos e suporte', 'Sua build, configuração e saves ficam na pasta local do aplicativo.')
     updates = card(page)
     label(updates, 'Atualizações do launcher', 12, GOLD, True)
     label(updates, variable=update_status, size=10)
@@ -1321,6 +1290,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
                 progress.stop()
                 for widget in buttons + entries:
                     widget.configure(state='readonly' if isinstance(widget, ttk.Combobox) else 'normal')
+                refresh_state(); refresh_home_trophies()
                 download_button.configure(state='normal' if update_state['url'] else 'disabled')
                 update_summary()
             elif kind == 'storage_report':
@@ -1349,8 +1319,6 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
                 config = json.loads((home / 'build-atual.json').read_text(encoding='utf-8'))
                 ready = True
                 active = config.get('profile')
-                build_status.set('VERSÃO EUROPEIA (BLES01939)' if active == 'eu100' else
-                                 'PRÉVIA JAPONESA (BLJS10206 1.30)' if active == 'jp130' else 'BUILD LOCAL DISPONÍVEL')
                 refresh_identity()
                 status.set('Perfil europeu ativo. Clique em Jogar.' if active == 'eu100' else
                            'Perfil japonês ativo. Clique em Jogar.' if active == 'jp130' else
@@ -1367,11 +1335,9 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
             elif kind == 'prepared':
                 config = json.loads((home / 'build-atual.json').read_text(encoding='utf-8'))
                 folder.set(config.get('game_root', ''))
-                refresh_identity()
-                ready = True; firmware.set(''); packages.clear()
+                ready = True; refresh_identity(); firmware.set(''); packages.clear()
                 package_text.set('Pacotes importados. Não precisam ser selecionados novamente.')
                 firmware_text.set('Firmware disponível no auxiliar local.' if firmware_present(home / 'auxiliar-rpcs3') else 'Build pronta para jogar.')
-                build_status.set('BUILD LOCAL DISPONÍVEL')
                 status.set('Preparação concluída. Iniciando o jogo…')
             else:
                 status.set(message)
@@ -1408,6 +1374,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         for binding in bindings:
             binding()
         render_news()
+        refresh_state()
         hero_show(hero_state['index'])
         for variable in localized_variables:
             variable.refresh()
@@ -1434,6 +1401,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
         app._launcher_theme = (ui, choose_theme)
         app._launcher_get_settings = get_settings
         app._launcher_buttons = buttons
+        app._launcher_home = (hero, refresh_home_trophies)
     refresh_identity()
     apply_language()
     refresh_notice()

@@ -16,7 +16,7 @@ import zlib
 BASE_URL = 'https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/eu-preview/docs/launcher/'
 # A version still being tested has its slides only in its own branch.
 VERSION_URL = 'https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/versao/{}/docs/launcher/'
-WIDTH, HEIGHT = 760, 430
+WIDTH, HEIGHT = 760, 430   # size of the published pictures; the home page scales them
 MAX_SLIDES, MAX_MANIFEST, MAX_IMAGE = 12, 65536, 2 * 1024 * 1024
 PNG = b'\x89PNG\r\n\x1a\n'
 
@@ -139,12 +139,6 @@ def player_captures(limit=3):
     except OSError:
         return []
     return [p for _, p in sorted(shots, reverse=True)[:limit]]
-
-
-def cover_scale(width, height):
-    """Largest whole-number reduction that still covers the slide (Tk drops pixels: uneven steps look jagged);
-    0 if the picture is too small."""
-    return min(width // WIDTH, height // HEIGHT)
 
 
 # ---- small PNG scaler: Tk only drops pixels when shrinking, which breaks the logo's outline -------------------------

@@ -83,8 +83,9 @@ class GlassLauncherTests(unittest.TestCase):
                 for theme, language in (('dark', 'en'), ('light', 'es'), ('dark', 'pt-BR')):
                     choose_theme(theme); choose_language(language); settle()
                     self.assertEqual(json.loads((home / 'launcher-theme.json').read_text())['theme'], theme)
-                    for page in ('Início', 'Novidades', 'Controles', 'Preparação', 'Arquivos e suporte', 'Vídeo'):
+                    for page in ('Início', 'Novidades', 'Controles', 'Saves', 'Preparação', 'Arquivos e suporte', 'Vídeo'):
                         show(page); settle()
+                        if page == 'Início': continue   # drawn on a canvas over the artwork
                         shown = [w for w in widgets(app) if w.winfo_class() == 'Label' and w.winfo_viewable() and w.cget('text')]
                         self.assertTrue(shown)
                         self.assertTrue(all(w.cget('image') for w in shown), 'a text lost the glass behind it on ' + page)
@@ -105,6 +106,36 @@ class GlassLauncherTests(unittest.TestCase):
                 self.assertEqual(errors, [])
             finally:
                 app.destroy()
+
+    def test_home_follows_the_android_app(self):
+        """State, colour of the big button, edition and the trophy strip, which used to fail in silence at 0%."""
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from glass_ui import PlayButton
+        from launcher import Backend
+        from launcher_gui import run_gui
+        info = SimpleNamespace(count=lambda: 4, get=lambda number: SimpleNamespace(icon=(ASSETS / 'launcher-icon.png').read_bytes(), grade='B'))
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / 'DisgaeaD2Recomp-Graphics-Preview'
+            home.mkdir()
+            for build, text, sprite, edition in ((None, 'INSTALAR JOGO', 'play-install-n', 'DX12  •  WINDOWS'),
+                                                 ({'workspace': tmp, 'game_root': tmp, 'profile': 'eu100'}, 'JOGAR', 'play-ready-n', 'EU  •  BLES01939')):
+                if build: (home / 'build-atual.json').write_text(json.dumps(build))
+                app, show = run_gui(Backend, home, '1.0.2', lambda p: False, preview=True, official=True)
+                try:
+                    app._launcher_i18n[1]('pt-BR'); app.update()
+                    play = app._launcher_buttons[0]
+                    self.assertIsInstance(play, PlayButton)
+                    self.assertEqual((play.cget('text'), play._picture()[0]), (text, sprite))
+                    hero, refresh = app._launcher_home
+                    texts = lambda: [hero.itemcget(i, 'text') for i in hero.find_all() if hero.type(i) == 'text' and hero.itemcget(i, 'state') != 'hidden']
+                    self.assertIn(edition, texts())
+                    self.assertFalse(any('%' in line for line in texts()))   # no trophy list yet: no strip
+                    with patch('trophies.load_info', return_value=info), patch('trophies.earned_trophies', return_value={2: 5}):
+                        refresh(); app.update()
+                    self.assertIn('1/4  •  25%', texts())
+                finally:
+                    app.destroy()
 
     def test_every_button_works_and_play_starts_the_game(self):
         """Clicks everything in the real window. The first glass version locked itself on Play."""

@@ -93,7 +93,7 @@ class UpdateCheckerTests(unittest.TestCase):
                 with patch('update_checker.check_latest', return_value=updates.parse_release(release(), '0.2.4')):
                     button('Verificar atualizações').invoke()
                     wait_for('Nova versão disponível: 1.0.0')
-                self.assertEqual(str(button('▶  JOGAR DISGAEA D2')['state']), 'normal')
+                self.assertEqual(str(button('INSTALAR JOGO')['state']), 'normal')
                 _, language = app._launcher_i18n; language('en');app.update()
                 with patch('webbrowser.open') as browser:
                     button('Download update on GitHub').invoke()
@@ -102,7 +102,7 @@ class UpdateCheckerTests(unittest.TestCase):
                 with patch('update_checker.check_latest', side_effect=OSError('offline')):
                     button('Check for updates').invoke()
                     wait_for('Could not check right now. You can play normally.')
-                self.assertEqual(str(button('▶  PLAY DISGAEA D2')['state']), 'normal')
+                self.assertEqual(str(button('INSTALL GAME')['state']), 'normal')
             finally:
                 app.destroy()
 

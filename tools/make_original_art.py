@@ -220,16 +220,6 @@ def home_slides():
         slide = glass_panel(scene, (12, 12, 376, 418), 16).convert('RGBA')
         slide.putalpha(corner_mask(slide.size, 20))   # rounded: the launcher's wallpaper shows at the corners
         slide.save(WIN / ('hero-%d.png' % i), optimize=True)
-    # dark edge behind the logo and buttons over pictures that are only known at run time (title art, game pictures)
-    fade = [min(1.0, max(0.0, (x - 250) / 270)) for x in range(520)]
-    ramp = Image.new('L', (520, 1))
-    ramp.putdata([round(222 * (1 - t * t * (3 - 2 * t))) for t in fade])
-    panel = Image.new('RGBA', (520, 430), (11, 12, 18, 0))
-    panel.putalpha(ImageChops.multiply(ramp.resize((520, 430)), corner_mask((760, 430), 20).crop((0, 0, 520, 430))))
-    panel.save(WIN / 'glass-panel.png', optimize=True)
-    pill = Image.new('RGBA', (324, 32), (12, 8, 28, 0))
-    pill.putalpha(corner_mask((324, 32), 16).point(lambda v: v * 150 // 255))
-    pill.save(WIN / 'pill.png', optimize=True)
 
 
 def home_logo():
@@ -243,10 +233,10 @@ def home_logo():
 
 
 def sidebar_logo():
-    logo = wordmark(175, 134, 'WIN PORT', (90, 170, 255), vertical=True)
-    ramp = Image.new('L', logo.size, 255)   # the glow reaches the top edge: fade it out there
-    ramp.paste(Image.linear_gradient('L').resize((logo.width, 14)), (0, 0))
-    logo.putalpha(ImageChops.multiply(logo.getchannel('A'), ramp))
+    """The horizontal title at the size of the sidebar (needs logo-disgaea.png)."""
+    logo = Image.open(WIN / 'logo-disgaea.png').convert('RGBA')
+    logo = logo.crop(logo.getbbox())
+    logo.thumbnail((188, 84), Image.LANCZOS)
     logo.save(WIN / 'logo-sidebar.png', optimize=True)
 
 

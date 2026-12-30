@@ -74,9 +74,6 @@ class HomeSlidesTests(unittest.TestCase):
         clear = slides._decode(slides.shrink_png(png(8, 4, (200, 100, 50, 0)), 4))[3]
         self.assertEqual(clear[0][3], 0)
 
-    def test_scale_covers_the_slide(self):
-        self.assertEqual([slides.cover_scale(*size) for size in ((760, 430), (1280, 720), (1920, 1080), (3840, 2160), (640, 480))], [1, 1, 2, 5, 0])
-
     def test_player_captures_newest_first(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {'D2_SCREENSHOT_DIR': tmp}):
             for number in range(5):

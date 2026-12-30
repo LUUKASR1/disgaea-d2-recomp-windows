@@ -1,8 +1,12 @@
-# Próxima versão — Instalação rápida
+# Próxima versão — Instalação rápida e a mesma aparência do Android
 
+- Aparência do app de Android no launcher: barra lateral com logo, estado e o botão JOGAR / INSTALAR JOGO; menus com os mesmos nomes e ordem; cartões de obsidiana com borda prateada e losangos dourados; botões chanfrados; arte do jogo na tela inicial inteira. Cores e formas vêm de MainActivity.java (gothicCard, chunkyLayers, paneTitle) e ficam em tools/make_glass_art.py e windows/glass_ui.py. O tema claro continua, com as mesmas formas. O seletor de ISO usa as mesmas cores.
+- Página Saves nova; o resumo de vídeo foi para Configurações. Os atalhos da tela inicial antiga estão nos menus.
+- windows/art_scale.py: escala suave da arte só com a biblioteca padrão (o Tk repete ou descarta pontos inteiros).
+- Faixa de troféus da tela inicial: percent() era chamada com os argumentos errados e a exceção era ignorada; mostrava sempre 0/74 e nenhum ícone.
 - windows/game_files.py: reconhece pelo conteúdo o jogo (ISO, pasta, PKG digital NPUB31321), a atualização, as DLCs, a chave do disco e o executável. O botão Instalação rápida (e o primeiro Jogar) recebe tudo de uma vez e lista os arquivos que não servem, com o motivo.
 - ISO criptografada: com a chave do disco do próprio jogador (.dkey, 32 dígitos hexadecimais, ou .key, 16 bytes), o launcher grava uma cópia descriptografada em iso-descriptografada/. O original só é lido, a chave não vai para o log e nenhuma chave acompanha o launcher. A cópia que nenhum perfil usa entra em "Liberar espaço".
-- Atualização oficial (USA 1.40; Japão 1.10, 1.20 e 1.30): pode ser baixada do servidor da Sony. O SHA-1 anunciado é conferido, e o importador ainda confere título, versão e o SHA-256 do executável. O jogo e as DLCs não são baixados: são sempre do jogador.
+- Atualização oficial (USA 1.40; Japão 1.10, 1.20 e 1.30): pode ser baixada do servidor da Sony. A lista vem por conexão verificada com o certificado da própria Sony (SCEI DNAS Root 05, fixado no código). O SHA-1 anunciado é conferido, e o importador ainda confere título, versão e o SHA-256 do executável. O jogo e as DLCs não são baixados: são sempre do jogador.
 - Versão europeia: não pede mais o EBOOT.elf. O EBOOT.BIN sai da pasta ou da ISO e é descriptografado pelo RPCS3 oficial, baixado só nesse caso; o resultado precisa ter o hash da versão suportada.
 - PKG do jogo digital (NPUB31321), experimental: os dados são extraídos em jogo-pkg/ no formato do disco, e o executável usado é o da atualização 1.40 do disco. Dados presos a uma licença da PSN são recusados.
 - Pasta do jogo: aceita também USRDIR e uma pasta com um único jogo dentro; se só houver uma ISO, o aviso diz isso. A pasta escolhida vai para o preparacao.log, e uma pasta errada é pedida de novo em vez de repetir o erro.

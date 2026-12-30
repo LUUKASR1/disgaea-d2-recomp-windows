@@ -224,13 +224,25 @@ class UpdateTests(Temporary):
         def opener(url): raise urllib.error.URLError('offline')
         with self.assertRaisesRegex(RuntimeError, 'Não consegui baixar'): self.fetch(opener)
 
-    def test_unverified_connection_only_for_the_update_list(self):
+    def test_update_list_is_verified_with_sonys_own_certificate(self):
         import ssl
-        failure = urllib.error.URLError(ssl.SSLCertVerificationError('self-signed'))
-        for url, calls in (('https://' + game_files.UPDATE_HOST + '/a', 2), ('https://b0.ww.np.dl.playstation.net/a', 1)):
-            with patch('urllib.request.urlopen', side_effect=failure) as opened, self.assertRaises(urllib.error.URLError):
-                game_files._open(url)
-            self.assertEqual(opened.call_count, calls, url)
+        for host, own in ((game_files.UPDATE_HOST, True), ('b0.ww.np.dl.playstation.net', False)):
+            with patch('urllib.request.urlopen') as opened:
+                game_files._open('https://' + host + '/a')
+            context = opened.call_args.kwargs['context']
+            self.assertEqual(context is not None, own, host)
+            if own:
+                self.assertEqual((context.verify_mode, context.check_hostname), (ssl.CERT_REQUIRED, True))
+                self.assertEqual([dict(part[0] for part in item['subject'])['commonName'] for item in context.get_ca_certs()], ['SCEI DNAS Root 05'])
+
+    def test_the_real_list_is_understood(self):
+        """Sony's answer for BLJS10206, shortened to the parts that are read."""
+        index = ("<?xml version='1.0' encoding='UTF-8'?>\n<titlepatch status=\"alive\" titleid=\"BLJS10206\"><tag name=\"BLJS10206_T13\" popup=\"true\">" +
+                 ''.join('<package version="%s" size="%d" sha1sum="%s" url="http://b0.ww.np.dl.playstation.net/tppkg/%s.pkg" ps3_system_ver="04.3000"/>' % (v, s, h, v)
+                         for v, s, h in (('01.10', 98464192, '49a5317d91ad29b4c1361a7f75e6d07e7eb6a630'), ('01.20', 102228416, 'ab4495f65cba73705e2dff776ce4bacb3cc63a39'),
+                                         ('01.30', 190716688, '774e8eaea5a11494a72c63634f5a4f9ee93bebb7'))) + '</tag></titlepatch>')
+        self.assertEqual({version: size for version, (_, size, _) in game_files.parse_update_index(index.encode(), 'BLJS10206').items()},
+                         {'01.10': 98464192, '01.20': 102228416, '01.30': 190716688})
 
 
 class InstallPlanTests(Temporary):

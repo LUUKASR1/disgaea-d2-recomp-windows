@@ -54,12 +54,12 @@ def main():
                     values = [str(widget.cget('text'))] if 'text' in widget.keys() else []
                     for child in widget.winfo_children(): values.extend(all_text(child))
                     return values
-                assert translate('▶  JOGAR DISGAEA D2') in all_text(app), 'Play button was not localized'
+                assert translate('INSTALAR JOGO') in all_text(app), 'Play button was not localized'
                 assert translate('Arquivos e suporte') in all_text(app), 'Navigation was not localized'
                 assert translate('Controles') in all_text(app), 'Controls navigation was not localized'
                 target = out if language == 'pt-BR' else out / language
                 target.mkdir(exist_ok=True)
-                for page, name in [('Início', 'inicio'), ('Novidades', 'novidades'), ('Vídeo', 'video'), ('Controles', 'controles'), ('Troféus', 'trofeus'), ('Preparação', 'preparacao'), ('Arquivos e suporte', 'capturas')]:
+                for page, name in [('Início', 'inicio'), ('Novidades', 'novidades'), ('Vídeo', 'video'), ('Saves', 'saves'), ('Controles', 'controles'), ('Troféus', 'trofeus'), ('Preparação', 'preparacao'), ('Arquivos e suporte', 'capturas')]:
                     show(page); app.update(); app.update_idletasks()
                     if page == 'Controles':
                         assert translate('Direcional / analógico esquerdo') in all_text(app)
@@ -96,7 +96,7 @@ def main():
                 picker.cancel()
             choose_language('pt-BR')
             assert app._launcher_get_settings() == original_settings
-            assert '▶  JOGAR DISGAEA D2' in all_text(app), 'Portuguese roundtrip failed'
+            assert 'INSTALAR JOGO' in all_text(app), 'Portuguese roundtrip failed'
         finally:
             app.destroy()
 

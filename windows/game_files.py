@@ -369,20 +369,48 @@ def make_plan(paths):
 
 # ---- official update --------------------------------------------------------------------------------------------
 
+# "SCEI DNAS Root 05", the authority that signs Sony's update list. It is not in any PC's store, so it is pinned here
+# (SHA-256 51D5A7833F67F1D1C6212F75997E4B83DADA0F7910BA4B5A3FA4E9B7B9BC827C, valid until 2037).
+SONY_ROOT = """-----BEGIN CERTIFICATE-----
+MIID0jCCArqgAwIBAgIBADANBgkqhkiG9w0BAQUFADBUMQswCQYDVQQGEwJKUDEp
+MCcGA1UEChMgU29ueSBDb21wdXRlciBFbnRlcnRhaW5tZW50IEluYy4xGjAYBgNV
+BAMTEVNDRUkgRE5BUyBSb290IDA1MB4XDTA0MDcxMjA5MDExOVoXDTM3MTIwNjA5
+MDExOVowVDELMAkGA1UEBhMCSlAxKTAnBgNVBAoTIFNvbnkgQ29tcHV0ZXIgRW50
+ZXJ0YWlubWVudCBJbmMuMRowGAYDVQQDExFTQ0VJIEROQVMgUm9vdCAwNTCCASIw
+DQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBANmPeza8PwCqlI7esOGIkoSESnIN
+g72ZD3Ut63jy7SdothPIvGBqVZWYkIpqJYJd1I4Nh//IpXQCQL0PnJLrh9BBeowq
+Muf5NNq3Us80Ihiu9CvNEAEO18g3OFV1TYdSwQ5zUsk33OUeI7h4aBPDVcZXYeHt
+dbPLqe4K8igian5prrAD5S6h28t8aAm+qMWRo+bW25B/841XwDGBP7/IxZv8Yoio
+rCo80CVYe6lGoU08eeqQiaHI5zAF281DWZSoVfLjJUEWmEnxqr8aOhszRGePi+Ei
+7UQjHDuZX9rLhDI1zAND+BA259tn/iwOqVXe20OccJllHJcG4Ecmd98f5qMCAwEA
+AaOBrjCBqzAdBgNVHQ4EFgQUxlahM1tPzoN3YgVEhm0gV7Wv2twwfAYDVR0jBHUw
+c4AUxlahM1tPzoN3YgVEhm0gV7Wv2tyhWKRWMFQxCzAJBgNVBAYTAkpQMSkwJwYD
+VQQKEyBTb255IENvbXB1dGVyIEVudGVydGFpbm1lbnQgSW5jLjEaMBgGA1UEAxMR
+U0NFSSBETkFTIFJvb3QgMDWCAQAwDAYDVR0TBAUwAwEB/zANBgkqhkiG9w0BAQUF
+AAOCAQEACZPihjwXA27wJ03tEKcHAeFLi8aBw2ysH4GwuH1dWb3UpuznWOB0iQT1
+wQocnEFYCJx5XFEnj4aLWpSHLEq/sSO+my+aPoTEsy20ajF+YLYZm0bZxH50CJYh
+rkET4C2aC0XvhGp9k1JQ1o0W6+cFT5LTlXapsq8Btt31t+XDPX7RqGV4WGekt3hM
+T7xRc7JWXdAQijIrbYi8mtbM07KEGnPU6IT8C47+0mSurpwLOoWL1tPgo6ePpLNi
+c4quUMgh9RXVjeTyXOMmyYdeUm2gt7qErvQONli+6Epmhm0A2khpIMHSpQjTE8gV
+rZp42a6+zg1iYy2vFBOmiQ17GRUl0A==
+-----END CERTIFICATE-----
+"""
+
+
+def _sony_context():
+    """Full verification (chain and host name) against Sony's authority alone. Its 2004 signatures use SHA-1, which
+    current OpenSSL only accepts at security level 0."""
+    context = ssl.create_default_context(cadata=SONY_ROOT)
+    context.set_ciphers('DEFAULT:@SECLEVEL=0')
+    context.verify_flags &= ~getattr(ssl, 'VERIFY_X509_STRICT', 0)
+    return context
+
+
 def _open(url, timeout=60):
-    """Open an address of Sony's update server. That server signs its certificate with a private authority that no PC
-    trusts, so only there an unverified connection is accepted. Nothing received is trusted for that: the package has
-    to match the announced SHA-1 and, before it is installed, the importer's checks (title, version and the SHA-256
-    of the executable, pinned in this project)."""
+    """Open an address of Sony's update servers. The list comes over a verified connection; the packages it names come
+    over plain HTTP, as on the console, and have to match the SHA-1 in that list."""
     request = urllib.request.Request(url, headers={'User-Agent': 'DisgaeaD2Launcher'})
-    try:
-        return urllib.request.urlopen(request, timeout=timeout)
-    except urllib.error.URLError as error:
-        if not isinstance(error.reason, ssl.SSLCertVerificationError) or urlsplit(url).hostname != UPDATE_HOST:
-            raise
-    context = ssl.create_default_context()
-    context.check_hostname = False
-    context.verify_mode = ssl.CERT_NONE
+    context = _sony_context() if urlsplit(url).hostname == UPDATE_HOST else None
     return urllib.request.urlopen(request, timeout=timeout, context=context)
 
 

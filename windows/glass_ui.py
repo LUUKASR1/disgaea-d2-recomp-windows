@@ -13,16 +13,22 @@ import tkinter as tk
 import tkinter.font as tkfont
 import uuid
 
-from glass_sprites import BAR_HEIGHT, BUTTON, CARD, ICON, MARGIN, NAV, RADIO, SEGMENT, SPRITES, SWITCH, WALL
+from glass_sprites import BAR_HEIGHT, BUTTON, MARGIN, RADIO, SPRITES, SWITCH, WALL
 
+# The colours of the Android app (MainActivity.java), so both launchers have one identity.
 THEMES = {
-    'dark': {'BG': '#0b0c12', 'PANEL': '#14121b', 'CARD': '#171923', 'TEXT': '#f4f1f8', 'MUTED': '#a9afc2', 'RED': '#b92338',
-             'GOLD': '#e7bc55', 'EDGE': '#464b5d', 'DISABLED': '#6d7285', 'THUMB': '#a07d2f', 'ONRED': '#ffffff', 'NOTICE': '#f2c864'},
-    'light': {'BG': '#eeebf2', 'PANEL': '#ffffff', 'CARD': '#f8f6fb', 'TEXT': '#16141f', 'MUTED': '#524d66', 'RED': '#9f1c32',
-              'GOLD': '#8a5a08', 'EDGE': '#cfc8d8', 'DISABLED': '#8a8596', 'THUMB': '#9b7a38', 'ONRED': '#ffffff', 'NOTICE': '#7a4800'},
+    'dark': {'BG': '#0a0c12', 'PANEL': '#141824', 'CARD': '#11141e', 'TEXT': '#f2f4f8', 'MUTED': '#9ea6b5', 'RED': '#c83246',
+             'GOLD': '#d9a648', 'EDGE': '#3e4554', 'DISABLED': '#6c7484', 'THUMB': '#d9a648', 'ONRED': '#f4f6fa', 'NOTICE': '#f0c35e',
+             'GOOD': '#6ce59a', 'BAD': '#e06c75', 'INKSHADOW': '#0a0b0e'},
+    'light': {'BG': '#ecebf2', 'PANEL': '#ffffff', 'CARD': '#f8f6fb', 'TEXT': '#16141f', 'MUTED': '#524d66', 'RED': '#9f1c32',
+              'GOLD': '#8a5a08', 'EDGE': '#c5c0d0', 'DISABLED': '#8a8596', 'THUMB': '#b98a30', 'ONRED': '#ffffff', 'NOTICE': '#7a4800',
+              'GOOD': '#17713a', 'BAD': '#a3222f', 'INKSHADOW': '#ffffff'},
 }
+# The sidebar: its background from top to bottom, and the line that separates it from the page.
+SIDE = {'dark': ('#151822', '#0c0e14', '#18121b'), 'light': ('#faf9fc', '#efedf4', '#f5ecef')}
+SIDE_LINE = {'dark': ('#3e4554', '#d9a648', '#a8b0bc', '#c83246', '#3e4554'), 'light': ('#c5c0d0', '#c9962f', '#a8b0bc', '#c83246', '#c5c0d0')}
 FONT = 'Segoe UI'
-CORNERS = {'card': (44, 58, 44, 44), 'notice': (44, 58, 44, 44), 'bar': (44, 0, 44, 0)}
+CORNERS = {'card': (44, 60, 44, 44), 'notice': (44, 60, 44, 44), 'bar': (44, 0, 44, 0)}
 
 
 # ---- the saved choice ------------------------------------------------------------------------------------------------
@@ -59,6 +65,14 @@ def save_theme(home, theme):
         os.replace(temporary, home / 'launcher-theme.json')
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def mix(colors, place):
+    """The colour at `place` (0 to 1) of a gradient through `colors`."""
+    at = max(0.0, min(1.0, place)) * (len(colors) - 1)
+    index = min(int(at), len(colors) - 2)
+    first, second = ([int(c[i:i + 2], 16) for i in (1, 3, 5)] for c in colors[index:index + 2])
+    return '#%02x%02x%02x' % tuple(round(a + (b - a) * (at - index)) for a, b in zip(first, second))
 
 
 # ---- pictures --------------------------------------------------------------------------------------------------------
@@ -164,7 +178,30 @@ class GlassUI:
 
     def card(self, target, name, x, y, w, h):
         """A card whose glass covers (x, y, w, h); its shadow falls outside."""
+        if name == 'rule':   # the line under a page's title
+            sx, sy, sw, sh = SPRITES[name]
+            _copy(target, self.sheet(), (sx, sy, sx + min(sw, w), sy + sh), x, y)
+            return
         self.nine(target, name, x - MARGIN, y - MARGIN, w + 2 * MARGIN, h + 2 * MARGIN, CORNERS[name])
+
+    def card_picture(self, w, h, name='card'):
+        """A card with see-through glass, for canvas items; place it MARGIN pixels up and to the left."""
+        picture = tk.PhotoImage(master=self.app, width=w + 2 * MARGIN, height=h + 2 * MARGIN)
+        self.card(picture, name, MARGIN, MARGIN, w, h)
+        return picture
+
+    def sidebar(self, w, h, rule):
+        """The sidebar's background: dark gradient, the line on its right edge and the gold one at height `rule`."""
+        picture = tk.PhotoImage(master=self.app, width=w, height=h)
+        for y in range(h):
+            place = y / max(1, h - 1)
+            picture.put(mix(SIDE[self.theme], place), to=(0, y, w - 2, y + 1))
+            picture.put(mix(SIDE_LINE[self.theme], place), to=(w - 2, y, w, y + 1))
+        under = mix(SIDE[self.theme], rule / max(1, h - 1))
+        colors = (under, self.color('GOLD'), self.color('RED'), under)
+        for x in range(12, w - 14):
+            picture.put(mix(colors, (x - 12) / (w - 27)), to=(x, rule, x + 1, rule + 2))
+        return picture
 
     def font(self, spec):
         if spec not in self._fonts:
@@ -193,7 +230,8 @@ class Surface:
     body stays a readable column in the middle and the wallpaper fills the sides."""
     COLUMN = 1040
 
-    def __init__(self, ui, canvas, body, window, origin):
+    def __init__(self, ui, canvas, body, window, origin, full=False):
+        self.full = full   # the body covers the whole page, whatever its width
         self.ui, self.canvas, self.body, self.window, self.origin = ui, canvas, body, window, origin
         self.signature, self.picture, self.left = None, None, 0
         self.behind = canvas.create_image(0, 0, anchor='nw')
@@ -250,7 +288,7 @@ class Surface:
                     widget.configure(image='', compound='center', bd=0, padx=0, pady=0, highlightthickness=0)
                     widget._text, widget._slice = text, None
         view_w, view_h = self.canvas.winfo_width(), self.canvas.winfo_height()
-        column = min(view_w, self.COLUMN)
+        column = view_w if self.full else min(view_w, self.COLUMN)
         self.left = (view_w - column) // 2
         self.canvas.coords(self.window, self.left, 0)
         self.canvas.itemconfigure(self.window, width=column)
@@ -555,22 +593,24 @@ class GlassScale(GlassCanvas):
 
 
 class NavButton(tk.Button):
-    """A sidebar entry. The Tk button is the (never shown) model; the pictures live on the sidebar's canvas."""
+    """A sidebar entry. The Tk button is the (never shown) model; the pictures live on the sidebar's canvas.
+    `sprites` = the pictures used while chosen, under the mouse and at rest (None: nothing)."""
 
-    def __init__(self, ui, canvas, x, y, icon, text, command, sprites=('nav-on', 'nav-hover'), size=11):
+    def __init__(self, ui, canvas, x, y, text, command, icon=None, sprites=('nav-on', 'nav-h', 'nav-n'), size=10, anchor='w'):
         super().__init__(canvas, text=text, command=command)
-        self.ui, self._cv, self._x, self._y, self._icon_name = ui, canvas, x, y, icon
-        self._on, self._hover = sprites
-        self._bw, self._bh = SPRITES[self._on][2:]
+        self.ui, self._cv, self._x, self._y, self._icon_name, self._sprites = ui, canvas, x, y, icon, sprites
+        self._bw, self._bh = SPRITES[sprites[0]][2:]
         self._selected, self._look = False, 'n'
         self._pill = canvas.create_image(x, y, anchor='nw')
-        self._icon = canvas.create_image(x + (12 if self._bw > 120 else 7), y + (self._bh - ICON) // 2, anchor='nw')
-        self._label = canvas.create_text(x + (44 if self._bw > 120 else 32), y + self._bh // 2, anchor='w', text=text, font=(FONT, size))
+        middle = y + (self._bh - 3) // 2
+        self._icon = canvas.create_image(x + 7, middle, anchor='w')
+        left = x + (self._bw // 2 if anchor == 'center' else 32 if icon else 13)
+        self._shadow, self._label = (canvas.create_text(left, middle + drop, anchor=anchor, text=text, font=(FONT, size, 'bold')) for drop in (1, 0))
         ui.listeners.append(self.draw)
         self.draw()
 
     def move(self, y):
-        for item in (self._pill, self._icon, self._label):
+        for item in (self._pill, self._icon, self._shadow, self._label):
             self._cv.move(item, 0, y - self._y)
         self._y = y
 
@@ -588,20 +628,46 @@ class NavButton(tk.Button):
         self._selected = selected
         self.draw()
 
+    def _picture(self):
+        """(sprite, ink) for the present state."""
+        chosen, over, rest = self._sprites
+        if self._selected:
+            return chosen, 'ONRED' if chosen == 'nav-on' else 'TEXT'
+        return over if self._look in 'hp' else rest, 'TEXT'
+
     def draw(self):
-        ui, red = self.ui, self._on == 'nav-on'
-        shown = self._on if self._selected else self._hover if self._look in 'hp' and self._hover else None
-        self._cv.itemconfigure(self._pill, image=ui.sprite(shown) if shown else '')
-        lit = self._selected and red
-        self._cv.itemconfigure(self._icon, image=ui.sprite('icon-%s%s' % (self._icon_name, '-on' if lit else '')))
-        self._cv.itemconfigure(self._label, fill=ui.color('ONRED' if lit else 'TEXT' if self._selected or self._look != 'n' else 'MUTED'))
+        sprite, ink = self._picture()
+        self._cv.itemconfigure(self._pill, image=self.ui.sprite(sprite) if sprite else '')
+        if self._icon_name:
+            self._cv.itemconfigure(self._icon, image=self.ui.sprite('icon-' + self._icon_name))
+        self._cv.itemconfigure(self._label, fill=self.ui.color(ink))
+        self._cv.itemconfigure(self._shadow, fill=self.ui.color('INKSHADOW') if ink != 'ONRED' else '#3d0912')
 
     def configure(self, cnf=None, **options):
         result = super().configure(cnf, **options) if (cnf or options) else super().configure()
-        if hasattr(self, '_label') and 'text' in options:
-            self._cv.itemconfigure(self._label, text=options['text'])
+        if hasattr(self, '_label'):
+            if 'text' in options:
+                for item in (self._shadow, self._label):
+                    self._cv.itemconfigure(item, text=options['text'])
+            if 'state' in options:
+                self.look('n')
         return result
     config = configure
+
+
+class PlayButton(NavButton):
+    """The big button of the sidebar: crimson when the game can start, slate while it still has to be installed."""
+
+    def __init__(self, ui, canvas, x, y, text, command):
+        self._kind = 'install'
+        super().__init__(ui, canvas, x, y, text, command, sprites=('play-install-n',) * 3, size=12, anchor='center')
+
+    def kind(self, kind):
+        self._kind = kind
+        self.draw()
+
+    def _picture(self):
+        return 'play-%s-%s' % (self._kind, 'd' if not self.enabled() else self._look), 'ONRED'
 
 
 class ScrollThumb(tk.Frame):

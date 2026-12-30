@@ -40,10 +40,9 @@ O texto acima descreve a prévia 0.1.13. Depois dela, o perfil passou a aceitar 
   ELF precisa ter o hash suportado. O caminho americano e o japonês continuam sem RPCS3.
 
 A atualização oficial pode vir do servidor da Sony (`{TITLE_ID}-ver.xml`). O certificado desse servidor é assinado por
-uma autoridade privada da Sony, que os PCs não conhecem; por isso, só nesse endereço, uma conexão não verificada é aceita.
-A proteção está no conteúdo: SHA-1 anunciado, título, versão e o SHA-256 fixo do executável. Esse SHA-1 vem da mesma
-lista, então ele detecta um download corrompido; quem garante o executável é o hash fixo. Os arquivos de dados do pacote
-não têm hash fixo neste projeto.
+uma autoridade da própria Sony (SCEI DNAS Root 05), que os PCs não conhecem; ela está fixada em `windows/game_files.py`,
+e a conexão da lista é verificada contra ela. Os pacotes vêm por HTTP comum, como no console: tamanho e SHA-1 precisam
+ser os da lista verificada, e depois valem as conferências do importador (título, versão e SHA-256 fixo do executável).
 
 ## Verificação
 
