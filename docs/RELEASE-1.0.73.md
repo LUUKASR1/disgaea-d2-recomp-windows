@@ -31,6 +31,7 @@ App **1.0.5** (código 33). Instale por cima: o jogo, o save e o programa já mo
 - **Texturas em HD (opcional, desligadas):** em Configurações, escolha só as letras ou letras, menus e cenários. São feitas no seu PC, a partir da sua cópia. Os personagens continuam com a arte original.
 - **Menos engasgos:** o jogo jogava fora texturas que usaria no quadro seguinte e as criava de novo. Agora guarda mais e descarta a mais antiga. Um quadro que ficava pronto logo depois da virada dos 60 Hz também não espera mais a virada seguinte.
 - **Pré-carregamento:** os shaders e efeitos das partidas anteriores são preparados quando o jogo abre, fora da thread que desenha. Um efeito visto pela primeira vez ainda pode causar uma pausa curta.
+- **Vídeo de abertura desligado:** em alguns computadores ele não aparecia direito. O jogo agora vai direto para a tela inicial, também para quem já usava o launcher. Para ver o vídeo, ligue **Tocar o vídeo de abertura** nas configurações.
 - **Tela cheia fora de 16:9:** o jogo não some mais da barra de tarefas nem abre numa janela sem bordas no meio da tela.
 - **Inglês e espanhol:** as mensagens da instalação e da preparação que ainda apareciam em português foram traduzidas.
 - **Launcher em pasta comum:** ele deixou de ser um arquivo único empacotado e usa o Python oficial. No ZIP, extraia a pasta inteira.
@@ -76,6 +77,7 @@ App **1.0.5** (code 33). Install it over the old one: your game, your save and t
 - **HD textures (optional, off):** in Settings, choose only the letters, or letters, menus and scenery. They are made on your PC from your own copy. The characters keep the original art.
 - **Less stutter:** the game threw away textures it needed in the next frame and created them again. It now keeps more of them and drops the oldest. A frame that was ready just after the 60 Hz tick also no longer waits for the next one.
 - **Preloading:** the shaders and effects of earlier sessions are prepared when the game opens, away from the thread that draws. An effect seen for the first time can still cause a short pause.
+- **Opening movie off:** on some computers it did not show properly. The game now goes straight to the title screen, also for those who already used the launcher. To see the movie, turn on **Play the opening movie** in the settings.
 - **Full screen on displays that are not 16:9:** the game no longer leaves the taskbar or opens as a borderless window in the middle of the screen.
 - **English and Spanish:** installation and preparation messages that still appeared in Portuguese were translated.
 - **Launcher as a plain folder:** it is no longer a single packed file, and it uses the official Python. With the ZIP, extract the whole folder.

@@ -121,9 +121,9 @@
       "id": "intro_movie",
       "group": "Gameplay",
       "label": "Opening Movie",
-      "help": "Play the H.264 opening movie at startup (START skips it).",
+      "help": "Play the H.264 opening movie at startup (START skips it). Off by default: it does not play on some computers.",
       "in": "main",
-      "defaults": { "intro_movie": "true" },
+      "defaults": { "intro_movie": "false" },
       "choices": [
         { "label": "On", "set": { "intro_movie": "true" } },
         { "label": "Skip", "set": { "intro_movie": "false" } }

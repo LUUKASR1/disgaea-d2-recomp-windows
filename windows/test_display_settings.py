@@ -17,11 +17,22 @@ WINDOWED = dict(display.DEFAULTS, mode='windowed', quality_preset='custom')
 
 
 class DisplayTests(unittest.TestCase):
-    def test_opening_movie_is_on_by_default_and_can_be_turned_off(self):
-        self.assertEqual(display.display_environment({'D2_MOVIE_SKIP': '1'}, display.DEFAULTS)['D2_MOVIE_SKIP'], '0')
-        self.assertEqual(display.display_environment({}, dict(display.DEFAULTS, intro_movie=False))['D2_MOVIE_SKIP'], '1')
+    def test_opening_movie_is_off_by_default_and_can_be_turned_on(self):
+        self.assertEqual(display.display_environment({'D2_MOVIE_SKIP': '0'}, display.DEFAULTS)['D2_MOVIE_SKIP'], '1')
+        self.assertEqual(display.display_environment({}, dict(display.DEFAULTS, intro_movie=True))['D2_MOVIE_SKIP'], '0')
         with self.assertRaises(ValueError):
             display.display_environment({}, dict(display.DEFAULTS, intro_movie='sim'))
+
+    def test_opening_movie_saved_as_on_by_an_earlier_version_is_turned_off_once(self):
+        with tempfile.TemporaryDirectory() as home:
+            path = Path(home) / 'launcher-settings.json'
+            for earlier in ({}, {'version': 2}):
+                path.write_text(json.dumps(dict({'intro_movie': True, 'vsync': True}, **earlier)))
+                loaded = display.load_settings(home)
+                self.assertFalse(loaded['intro_movie'])
+                self.assertTrue(loaded['vsync'])
+            display.save_settings(home, dict(loaded, intro_movie=True))   # turned on in this version
+            self.assertTrue(display.load_settings(home)['intro_movie'])
 
     def test_graphics_api_migration_persistence_and_launch_gate(self):
         self.assertEqual(display.validate_settings({})['graphics_api'], 'd3d12')

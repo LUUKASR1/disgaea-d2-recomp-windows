@@ -988,7 +988,7 @@ def run_gui(Backend, home, version, firmware_present, preview=False, official=Fa
     switch(video, 'VSync — reduzir cortes na imagem', vsync)
     label(video, 'Padrão: VSync desligado, como na build que você já utiliza. Ligar pode alterar o ritmo dos quadros.', 10, MUTED)
     switch(video, 'Tocar o vídeo de abertura', intro_movie)
-    label(video, 'Usa o decodificador de vídeo do próprio Windows. START pula o vídeo. Nas edições N do Windows sem o Media Feature Pack, ele é pulado sozinho.', 10, MUTED)
+    label(video, 'Desligado por padrão, porque em alguns computadores o vídeo não aparece direito. Usa o decodificador de vídeo do próprio Windows. START pula o vídeo. Nas edições N do Windows sem o Media Feature Pack, ele é pulado sozinho.', 10, MUTED)
     label(video, 'Taxa de atualização do monitor', bold=True)
     choice(video, refresh_rate, ('Nativo', *(rate+' Hz' for rate in REFRESH_RATES if rate!='native')))
     switch(video, 'Permitir VRR / G-SYNC / FreeSync quando suportado', vrr)

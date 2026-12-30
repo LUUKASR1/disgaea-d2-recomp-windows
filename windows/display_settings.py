@@ -105,8 +105,9 @@ def picture(settings, desktop=None):
 DEFAULTS = {'graphics_api': 'd3d12', 'resolution': '1280x720', 'mode': 'borderless', 'vsync': False,
             'render_resolution': 'native', 'upscaler': 'native', 'fsr_sharpness': 0.8, 'frame_generation': False,
             'hud_after_upscale': False, 'quality_preset': 'auto', 'frame_log': False, 'refresh_rate': 'native', 'fps_unlimited': False, 'vrr': False,
-            'intro_movie': True, 'game_language': 'original', 'hd_textures': 'off', 'version': 2}
+            'intro_movie': False, 'game_language': 'original', 'hd_textures': 'off', 'version': 3}
 # Up to 1.0.72 every start saved these, chosen or not. Version 2 opens in full screen at the size of the Windows desktop.
+# Version 3 starts without the opening movie, which does not play on some computers; it can be turned on again.
 OLD_DEFAULTS = {'resolution': '1280x720', 'mode': 'windowed', 'quality_preset': 'custom', 'render_resolution': 'native', 'upscaler': 'native', 'fsr_sharpness': 0.2}
 GAME_LANGUAGES = ('original', 'pt-BR')
 HD_TEXTURES = ('off', 'letters', 'all')   # hd_textures.py
@@ -170,6 +171,8 @@ def load_settings(home):
         value = json.loads(path.read_text(encoding='utf-8'))
         if isinstance(value, dict) and 'version' not in value and all(value.get(k, v) == v for k, v in OLD_DEFAULTS.items()):
             value.update({name: DEFAULTS[name] for name in OLD_DEFAULTS})
+        if isinstance(value, dict) and value.get('version') != DEFAULTS['version']:
+            value['intro_movie'] = DEFAULTS['intro_movie']   # saved as on by every earlier version, chosen or not
         return validate_settings(value)
     except (ValueError, TypeError) as error:
         raise ValueError('Não foi possível ler launcher-settings.json. Use Restaurar padrão na aba Vídeo.') from error
