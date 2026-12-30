@@ -1,6 +1,29 @@
 {
   "versoes": [
     {
+      "versao": "1.0.7",
+      "codigo": 35,
+      "data": "2026-12-30",
+      "notas": {
+        "en": [
+          "Restore Defaults, on the Video page of the game's menu, no longer turns the opening video back on: it stays off, which is the default since 1.0.6.",
+          "The game you already built keeps working: no need to build it again."
+        ],
+        "pt-BR": [
+          "Restaurar Padrões, na página Vídeo do menu do jogo, não liga mais o vídeo de abertura: ele continua desligado, que é o padrão desde a 1.0.6.",
+          "O jogo que você já montou continua valendo: não precisa montar de novo."
+        ],
+        "es": [
+          "Restaurar valores, en la página Vídeo del menú del juego, ya no vuelve a activar el vídeo de apertura: sigue desactivado, como es por defecto desde la 1.0.6.",
+          "El juego que ya montaste sigue sirviendo."
+        ],
+        "ja": [
+          "ゲーム内メニューのビデオページで初期設定に戻しても、オープニング動画がオンに戻らなくなりました（1.0.6以降の初期設定はオフです）。",
+          "構築済みのゲームはそのまま使えます。"
+        ]
+      }
+    },
+    {
       "versao": "1.0.6",
       "codigo": 34,
       "data": "2026-12-30",

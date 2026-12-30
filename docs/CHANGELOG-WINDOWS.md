@@ -1,4 +1,4 @@
-# Próxima versão
+# 1.0.74 — Botão de sair e imagens dos troféus (com o app Android 1.0.7)
 
 - Botão Sair do Jogo: última linha de Configurações → □ Tela e Controles → Sistema. No painel F1, que só abre quando o jogo não tem essa página (algumas versões japonesas), fica na aba Sistema. O primeiro aperto pede confirmação por 6 segundos; o segundo fecha pelo mesmo caminho do Alt+F4, que espera um save em andamento terminar. O app de Android já tinha.
 - Página Troféus do menu do jogo: à direita da lista, um cartão com a imagem do troféu escolhido, como no app de Android (colorida se conquistado, cinza se bloqueado). As imagens saem do TROPHY.TRP da cópia do jogador; sem esse arquivo, a lista fica como antes. O cartão não aparece nas capturas feitas com F12.
