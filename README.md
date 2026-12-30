@@ -1,7 +1,7 @@
 <p align="center"><img alt="Disgaea D2 Win + Android Recomp" src="https://raw.githubusercontent.com/LUUKASR1/disgaea-d2-recomp-windows/8f27692cedec62501bd9287abcdcf41049da9325/docs/images/banner-win-android.png" width="720"></p>
 
 <h1 align="center">Disgaea D2: A Brighter Darkness — Recomp</h1>
-<p align="center"><b>Windows (DX12) &amp; Android v1.0.5 (Vulkan)</b> · play your own PS3 disc, recompiled to run natively.<br>
+<p align="center"><b>Windows (DX12) &amp; Android v1.0.6 (Vulkan)</b> · play your own PS3 disc, recompiled to run natively.<br>
 <a href="#-english">English</a> · <a href="#-português">Português</a></p>
 
 <p align="center">
@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-<a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest"><b>⬇️ Download Latest (v1.0.72)</b></a> ·
+<a href="https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest"><b>⬇️ Download Latest (v1.0.73)</b></a> ·
 <a href="https://luukasr1.github.io/disgaea-d2-recomp-windows/compare.html"><b>🎚️ Interactive Comparison Sliders</b></a> ·
 <a href="#before--after--gallery">Gallery</a> ·
 <a href="#-compatibility">🎮 Compatibility</a> ·
@@ -39,9 +39,11 @@
 >
 > **No game files, updates, firmware, keys, saves, or compiled game binaries are distributed.** You must supply your own legal copy. Independent community project, not affiliated with the rights holders.
 
-### ✨ Latest Updates (v1.0.72 — The sound no longer stops)
+### ✨ Latest Updates (v1.0.73 — New launcher, sharper picture)
 
-- 🚀 **Android `v1.0.5` (`versionCode 33`):** much faster on phones. HD image mode did five times more work than needed, and the processor and the graphics chip waited for each other: on a POCO X6 Pro, the hall went from **24 to about 59 FPS**. New **Diagnostic Mode** for performance reports. The game you already built keeps working. Windows stays at `v1.0.72`.
+- 🖥️ **Windows (`v1.0.73`):** the launcher now looks like the Android app and shows **progress bars**; **quick install** of the game, update and DLC, from ISO, folder or PKG; full screen at the Windows resolution with a **sharper picture** (FSR 1); optional **HD textures**; less stutter. The opening movie is now off by default. This version comes **only as a ZIP**: an antivirus flagged the installer, which looks like a false positive.
+- 📱 **Android `v1.0.6` (`versionCode 34`):** the **opening video is now off by default**, because on some phones the screen stayed black with only the sound. Turn it on in the options. The game you already built keeps working.
+- 🚀 **Android `v1.0.5` (`versionCode 33`):** much faster on phones. HD image mode did five times more work than needed, and the processor and the graphics chip waited for each other: on a POCO X6 Pro, the hall went from **24 to about 59 FPS**. New **Diagnostic Mode** for performance reports. The game you already built keeps working.
 - 🔊 **Windows (`v1.0.72`) and Android `v1.0.4` (`versionCode 32`):** on slower or busy devices the music and the effects could disappear during the game, for example in a battle, until it was closed. Fixed. On Android, the game you already built keeps working.
 - 📱 **Android `v1.0.3` (`versionCode 31`, Vulkan):** devices with a MediaTek chip, such as the **Anbernic RG477M**, no longer restart when pressing Play; **DLC and updates** (`.pkg`) are installed as soon as you pick them, several at once; choosing the game again never loses the new copy. The game you already built keeps working.
 - 🖥️ **Windows (`v1.0.71`):** a new icon for the shortcut, the launcher and the game, whose window had none until now.
@@ -59,7 +61,7 @@
 
 ### 🎮 Compatibility
 
-| Game Version | Windows (DX12) | Android (`v1.0.5` / Vulkan) |
+| Game Version | Windows (DX12) | Android (`v1.0.6` / Vulkan) |
 |---|:---:|:---:|
 | **US** · BLUS31313 1.40 | ✅ Works | ✅ Works (**60 FPS** Odin 2 Portal · **58–60 FPS** RG477M Mali) |
 | **Europe** · BLES01939 1.00 | ✅ Works | ✅ Works |
@@ -73,14 +75,14 @@
 <tr><td width="50%" valign="top">
 
 **🖥️ Windows**
-1. Download `DisgaeaD2Launcher-Setup-Windows-x64.exe` or the portable ZIP from [Releases](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest).
+1. Download `DisgaeaD2Launcher-1.0.73-Windows-x64.zip` from [Releases](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest), extract the whole folder and open `DisgaeaD2Launcher.exe`. There is no installer in this version.
 2. Point the launcher at your own PS3 disc / ISO + update PKG (`1.40` US, `1.00` EU, or `1.30` JP).
 3. Click **Play** — the first run compiles your native Windows build.
 
 </td><td width="50%" valign="top">
 
 **📱 Android (`arm64-v8a`)**
-1. Download `DisgaeaD2-Android-arm64.apk` (`v1.0.5`) from [Releases](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest).
+1. Download `DisgaeaD2-Android-arm64.apk` (`v1.0.6`) from [Releases](https://github.com/LUUKASR1/disgaea-d2-recomp-windows/releases/latest).
 2. Open the app, import your own game folder / ISO (+ `1.40` PKG for US), and tap **Build game** — it compiles `libd2game.so` right on the device.
 3. Tap **Play**. Press `Back` or `L3+R3` to jump back to the launcher.
 
@@ -154,7 +156,7 @@ The phone will get warmer and use more battery, so switch back when you finish. 
 
 ### 🧩 Feature Matrix
 
-| | 🖥️ Windows (DX12) | 📱 Android (`v1.0.5` / Vulkan) |
+| | 🖥️ Windows (DX12) | 📱 Android (`v1.0.6` / Vulkan) |
 |---|---|---|
 | Launcher | **Gothic Obsidian** (matches Android), Light/Dark, player `PIC1.PNG`, trophy strip | **Gothic Obsidian**, player `ICON0`/`PIC1`, trophy strip, **full gamepad nav** |
 | Graphics | DirectX 12, Bilinear / **AMD FSR 1.0** / **Pixel Perfect**, **Picture Fit (16:10 / 21:9)** | Vulkan, Bilinear / **AMD FSR 1.0** / **Pixel Perfect**, **Picture Fit**, **SW BC1/2/3 decode (Mali)** |
@@ -183,8 +185,10 @@ Built on [Sean13128/disgaea-d2-recomp](https://github.com/Sean13128/disgaea-d2-r
 
 > **Nenhum arquivo do jogo, atualização, firmware, chave, save ou binário compilado é distribuído.** Você precisa da sua própria cópia legal.
 
-### ✨ Novidades (`v1.0.72` — O som não para mais)
-- **Android `v1.0.5` (`versionCode 33`):** bem mais rápido no celular. O modo de imagem HD fazia cinco vezes mais trabalho que o necessário, e o processador e a placa gráfica esperavam um pelo outro: num POCO X6 Pro, o Hall foi de **24 para cerca de 59 FPS**. **Modo Diagnóstico** novo, para relatórios de desempenho. O jogo já montado continua valendo. O Windows continua na `v1.0.72`.
+### ✨ Novidades (`v1.0.73` — Launcher novo e imagem mais nítida)
+- **Windows (`v1.0.73`):** o launcher ficou com a aparência do app de Android e mostra **barras de progresso**; **instalação rápida** do jogo, da atualização e das DLCs, por ISO, pasta ou PKG; tela cheia na resolução do Windows com **imagem mais nítida** (FSR 1); **texturas em HD** opcionais; menos engasgos. O vídeo de abertura agora vem desligado. Esta versão sai **só em ZIP**: um antivírus acusou o instalador, o que parece falso positivo.
+- **Android `v1.0.6` (`versionCode 34`):** o **vídeo de abertura agora vem desligado**, porque em alguns celulares a tela ficava preta, só com o som. Dá para ligar nas opções. O jogo já montado continua valendo.
+- **Android `v1.0.5` (`versionCode 33`):** bem mais rápido no celular. O modo de imagem HD fazia cinco vezes mais trabalho que o necessário, e o processador e a placa gráfica esperavam um pelo outro: num POCO X6 Pro, o Hall foi de **24 para cerca de 59 FPS**. **Modo Diagnóstico** novo, para relatórios de desempenho. O jogo já montado continua valendo.
 - **Windows (`v1.0.72`) e Android `v1.0.4` (`versionCode 32`):** em aparelhos mais lentos ou ocupados, a música e os efeitos podiam sumir no meio do jogo, por exemplo numa batalha, até fechar o jogo. Corrigido. No Android, o jogo já montado continua valendo.
 - **Android `v1.0.3` (`versionCode 31`, Vulkan):** aparelhos com chip MediaTek, como o **Anbernic RG477M**, não reiniciam mais ao apertar Jogar; **DLC e atualização** (`.pkg`) são instaladas assim que você escolhe os arquivos, vários de uma vez; escolher o jogo de novo não perde mais a cópia nova. O jogo já montado continua valendo.
 - **Windows (`v1.0.71`):** ícone novo no atalho, no launcher e no jogo, cuja janela não tinha ícone até agora.
