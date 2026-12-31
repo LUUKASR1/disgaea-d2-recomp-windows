@@ -358,6 +358,7 @@ if(ANDROID AND D2_ANDROID_RUNTIME_ONLY)
         stubs.cpp
         src/d2_psn.cpp
         src/d2_trophy_lock.cpp
+        src/d2_recomp_ach.cpp
         src/d2_mixer_wait.cpp
         src/d2_trophy_list.cpp
         src/d2_shader_trace.cpp
@@ -374,6 +375,7 @@ else()
         stubs.cpp
         src/d2_psn.cpp
         src/d2_trophy_lock.cpp
+        src/d2_recomp_ach.cpp
         src/d2_mixer_wait.cpp
         src/d2_trophy_list.cpp
         src/d2_movie.cpp
@@ -506,8 +508,19 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION")
+    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION" D2_RELEASE_VERSION_RAW)
+    string(STRIP "${D2_RELEASE_VERSION_RAW}" D2_RELEASE_VERSION)
+else()
+    set(D2_RELEASE_VERSION "0.0.0")
+endif()
+add_subdirectory(third_party/rl_achievements EXCLUDE_FROM_ALL)
+set_source_files_properties(src/d2_recomp_ach.cpp PROPERTIES
+    COMPILE_DEFINITIONS "D2_RELEASE_VERSION=\"${D2_RELEASE_VERSION}\"")
+
 target_link_libraries(${PROJECT_NAME} PRIVATE
     ps3recomp_runtime
+    rl_achievements
 )
 if(TARGET d2_vulkan_game)
     target_link_libraries(${PROJECT_NAME} PRIVATE d2_vulkan_game)

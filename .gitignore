@@ -257,3 +257,8 @@ __pycache__/
 !/android/app/src/main/java/org/disgaead2/
 !/android/app/src/main/java/org/disgaead2/port/
 !/android/app/src/main/java/org/disgaead2/port/*.java
+
+# Vendored Recomp Achievements SDK (asset-free, Recomp Achievements License 1.1).
+!/port/third_party/
+!/port/third_party/**
+

@@ -10,7 +10,7 @@ import os
 # Settings the in-game options menu now owns (window size, V-Sync) and per-run diagnostics never belong here.
 SKIP_NAMES = {'D2_OUTPUT_WIDTH', 'D2_OUTPUT_HEIGHT', 'D2_VSYNC', 'D2_GAME_ISO', 'D2_STOP_AFTER_SECONDS',
               'D2_VULKAN_FORCE_INIT_FAIL', 'D2_VULKAN_DUMP_DIR', 'D2_VULKAN_STATS', 'D2_VULKAN_VALIDATION',
-              'D2_CONSOLE'}
+              'D2_CONSOLE', 'RL_SESSION', 'RECOMPLAUNCHER', 'RECOMPLAUNCHER_DATA'}
 SKIP_PREFIXES = ('D2_CAPTURE', 'D2_DRAW_CAPTURE', 'RSX_CAP')
 
 
