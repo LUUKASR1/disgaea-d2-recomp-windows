@@ -1164,6 +1164,13 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
         try {
             if (trp != null && trp.isFile()) android.system.Os.setenv("D2_TROPHY_TRP", trp.getAbsolutePath(), true);
             else android.system.Os.unsetenv("D2_TROPHY_TRP");
+            Intent launch = getIntent();
+            String rlSession = launch != null ? launch.getStringExtra("RL_SESSION") : null;
+            if (rlSession != null && !rlSession.isEmpty()) android.system.Os.setenv("RL_SESSION", rlSession, true);
+            else android.system.Os.unsetenv("RL_SESSION");
+            String rlMarker = launch != null ? launch.getStringExtra("RECOMPLAUNCHER") : null;
+            if (rlMarker != null && !rlMarker.isEmpty()) android.system.Os.setenv("RECOMPLAUNCHER", rlMarker, true);
+            else android.system.Os.unsetenv("RECOMPLAUNCHER");
         } catch (android.system.ErrnoException ignored) { }
     }
 
@@ -4073,6 +4080,7 @@ public final class MainActivity extends Activity implements DisplayManager.Displ
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (!coreRunning && intent != null) setIntent(intent);
         if (coreRunning) { coreStarted = true; panelView.setVisibility(View.GONE); }   // launcher icon while the game runs
     }
 

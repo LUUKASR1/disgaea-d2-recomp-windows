@@ -94,6 +94,8 @@ void     ppu_sysprx_register(void);           /* boot-critical CRT (sys_initiali
 void     ppu_fs_register(void);               /* cellFs over the real game directory */
 void     lv2_init_syscalls(void);             /* the lv2 syscall table */
 void     d2_register_mixer_wait(void);
+void     d2_trophy_lock_tick(void);
+void     d2_recomp_ach_shutdown(void);
 int      ppu_run(uint32_t entry_opd, uint32_t stack_top);
 
 /* This project's own: load whatever real system PRX modules the title needs
@@ -443,6 +445,7 @@ static DWORD WINAPI frame_clock(LPVOID)
         if(d2_timing) { double t=d2_runtime_now(); d2_wait+=t-d2_t; d2_t=t; }
 #endif
         cellGcmTickVBlank();
+        d2_trophy_lock_tick();
         uint64_t vblank = cellGcmGetVBlankCount();
         ULONGLONG now = GetTickCount64();
         if (boot_trace && now >= next_report) {
@@ -1066,6 +1069,7 @@ int main(int argc, char** argv)
     WaitForSingleObject(frame_thread, INFINITE); CloseHandle(frame_thread);
 #endif
     printf("\n[boot] ppu_run returned %d (entry function unwound)\n", rc);
+    d2_recomp_ach_shutdown();
 
     /* A title that called sys_process_exit never reaches this line: that path
      * ends in the host exit(). Getting here means the entry function returned

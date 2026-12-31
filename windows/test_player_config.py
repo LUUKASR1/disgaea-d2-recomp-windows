@@ -9,7 +9,8 @@ class PlayerConfigTests(unittest.TestCase):
     def test_only_differences_are_stored(self):
         base = {'PATH': 'x', 'D2_OLD': '1'}
         env = {'PATH': 'x', 'PS3_VFS_ROOT': 'C:/Jogos/D2', 'D2_GRAPHICS_API': 'vulkan', 'D2_OUTPUT_WIDTH': '1920',
-               'D2_VSYNC': '0', 'D2_CAPTURE_F8': '1', 'D2_GAME_ISO': 'a.iso'}
+               'D2_VSYNC': '0', 'D2_CAPTURE_F8': '1', 'D2_GAME_ISO': 'a.iso',
+               'RL_SESSION': r'\\.\pipe\RecompLauncher-123', 'RECOMPLAUNCHER': '1', 'RECOMPLAUNCHER_DATA': 'C:/recompdata'}
         text = build_player_config(Path('C:/w/EBOOT.elf'), Path('C:/w'), 'C:/Jogos/D2.iso', env, base, ['D2_OLD', 'NOPE'])
         lines = text.splitlines()
         self.assertIn('env.PS3_VFS_ROOT=C:/Jogos/D2', lines)
@@ -17,7 +18,8 @@ class PlayerConfigTests(unittest.TestCase):
         self.assertIn('iso=C:/Jogos/D2.iso', lines)
         self.assertIn('unset.D2_OLD', lines)
         self.assertNotIn('unset.NOPE', lines)
-        for blocked in ('D2_OUTPUT_WIDTH', 'D2_VSYNC', 'D2_CAPTURE_F8', 'D2_GAME_ISO', 'PATH'):
+        for blocked in ('D2_OUTPUT_WIDTH', 'D2_VSYNC', 'D2_CAPTURE_F8', 'D2_GAME_ISO', 'PATH',
+                        'RL_SESSION', 'RECOMPLAUNCHER', 'RECOMPLAUNCHER_DATA'):
             self.assertFalse(any(line.startswith('env.' + blocked + '=') for line in lines), blocked)
 
     def test_fsr_render_size_is_not_stored(self):

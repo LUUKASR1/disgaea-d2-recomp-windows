@@ -96,3 +96,8 @@ user imports themselves. No GPU driver is bundled with the app.
 
 The letters of the project's icon are drawn with New Rocker (Copyright (c) 2011 Impallari Type), under the SIL Open
 Font License 1.1. The font and its license are in tools/icon.
+
+## Recomp Achievements SDK (`rl_achievements`)
+
+`port/third_party/rl_achievements/` contains the C SDK from [RecompAchievements](https://github.com/elripalda/RecompAchievements) (Copyright (c) 2026 Ripalda, Recomp Achievements License 1.1; full text in `port/third_party/rl_achievements/LICENSE`), together with its bundled third-party components: `cJSON` (MIT License) and `rcheevos` (MIT License, in `port/third_party/rl_achievements/third_party/rcheevos/LICENSE`).
+
